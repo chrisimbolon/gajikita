@@ -15,24 +15,28 @@ export interface SplOrder {
   source: string; source_label: string; note: string; status: "active" | "cancelled"; cancel_note: string;
   has_attachment: boolean; created_by: string; created_at: string;
   people: { employee: SplPerson; consent: "yes" | "pending" | "no";
-            days: { date: string; proposed: number; paid: number; state: SplDayState; over_plan: number }[] }[];
+            days: { date: string; proposed: number; paid: number; state: SplDayState; over_plan: number;
+                    rest_day?: boolean }[] }[];                                           // G24-4: rest_day
 }
 
 export interface SplUnmatched {
   day_id: string; employee: SplPerson; date: string; minutes: number; in: string | null; out: string | null;
+  rest_day?: boolean;                                                                          // G24-4
 }
 
 // G17-E3: the SPL log of one pay period (minutes as payroll pays them)
-export interface SplLogRow { name: string; orders: number; person_days: number; minutes: number }
+export interface SplLogRow { name: string; orders: number; person_days: number; minutes: number; rest_days?: number }
 export interface SplSummary {
   total_minutes: number; no_spl_minutes: number; over_limit: number;
+  total_rest_days?: number; no_spl_rest_days?: number;                                         // G24-4
   by_issuer: SplLogRow[]; by_work: SplLogRow[];
-  by_person: { employee: SplPerson; days: number; minutes: number; long_days: string[];
+  by_person: { employee: SplPerson; days: number; minutes: number; rest_days?: number; long_days: string[];
                heavy_weeks: { week: string; minutes: number }[] }[];
 }
 
 export interface SplPage {
   summary?: SplSummary;                 // G17-E3
+  rules?: { overtime_mode: string; overtime_rounding: string; rest_day_rate: string | null };   // G24-4
   mode: "decision" | "spl";
   period: { year: number; month: number; start: string; end: string };
   orders: SplOrder[];
