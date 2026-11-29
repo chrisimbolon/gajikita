@@ -29,7 +29,8 @@ export interface CkConflictPerson { employee: CkEmployee; items: CkConflict[] }
 export interface Checklist {
   month: string; label: string; start: string; end: string; prev: string; next: string;
   rules: { late_fine_per_minute: string; late_tolerance_minutes: number; fine_set: boolean; single_tap_half_day: boolean; overtime_cap_minutes: number | null;
-           long_late_half_day_minutes: number | null };
+           long_late_half_day_minutes: number | null;
+           overtime_mode?: string; overtime_rounding?: string; rest_day_rate?: string | null };   // G24-2
   no_track: CkNoTrack[];
   import: { days: number; people: number; employees: number; last_import: string | null; until: string; short: boolean };
   events: { existing: { id: string; start: string; end: string; kind: string; kind_label: string; reason: string }[]; suggestions: CkSuggestion[] };
