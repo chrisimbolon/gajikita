@@ -172,7 +172,7 @@ def page(org, month=None):
     index = S.spl_index(org.id, None, start, end)
     matches, unmatched = {}, []
     cap = cfg.overtime_daily_cap_minutes
-    paid_by_person, no_spl_minutes = {}, 0                                                   # G17-E3
+    paid_by_person, no_spl = {}, []          # G24-4: no_spl = [(minutes, rest_day)]                                                   # G17-E3
     for day, r in _period_days(org, start, end):
         ref = index.get((day.employee_id, day.date))
         proposed = r.overtime_proposed_minutes or 0
@@ -181,7 +181,7 @@ def page(org, month=None):
         decided_paid = (day.overtime_approved_minutes or 0) if day.decision == "approved" else 0
         paid_day = decided_paid or (0 if day.decision else spl_paid)                          # what payroll pays
         if paid_day:
-            paid_by_person.setdefault(day.employee_id, (day.employee, []))[1].append((day.date, paid_day))
+            paid_by_person.setdefault(day.employee_id, (day.employee, []))[1].append((day.date, paid_day, bool(rest)))  # G24-4
         if ref is not None:
             if day.decision:
                 state, paid = "decided", decided_paid
@@ -193,12 +193,12 @@ def page(org, month=None):
                 state, paid = "none", 0
             matches.setdefault((day.employee_id, ref.id), []).append(
                 {"date": day.date.isoformat(), "proposed": proposed, "paid": paid, "state": state,
-                 "over_plan": r.spl_over_plan})
+                 "over_plan": r.spl_over_plan, "rest_day": bool(rest)})                          # G24-4
         elif proposed and not day.decision and day.overtime_approved_minutes is None and not day.is_locked:
-            no_spl_minutes += proposed
+            no_spl.append((proposed, bool(rest)))                                              # G24-4
             unmatched.append({"day_id": str(day.pk), "employee": _person(day.employee), "date": day.date.isoformat(),
                               "minutes": proposed, "in": r.first_in.isoformat() if r.first_in else None,
-                              "out": r.last_out.isoformat() if r.last_out else None})
+                              "out": r.last_out.isoformat() if r.last_out else None, "rest_day": bool(rest)})  # G24-4
     unmatched.sort(key=lambda u: (u["date"], u["employee"]["full_name"]))
     orders = (OvertimeOrder.objects.filter(organization=org, start_date__lte=end, end_date__gte=start)
               .select_related("site", "created_by").prefetch_related("people__employee").order_by("-start_date", "-number"))
@@ -209,34 +209,44 @@ def page(org, month=None):
         "period": {"year": y, "month": mo, "start": start.isoformat(), "end": end.isoformat()},
         "orders": orders_json,
         "unmatched": unmatched,
-        "summary": summary(orders_json, paid_by_person, no_spl_minutes),                     # G17-E3
+        "summary": summary(orders_json, paid_by_person, no_spl, cfg.overtime_mode, cfg.overtime_rounding),  # G24-4
+        # G24-4: so the page shows hours as the payroll pays them (the same three fields as "Siap gajian?")
+        "rules": {"overtime_mode": cfg.overtime_mode, "overtime_rounding": cfg.overtime_rounding,
+                  "rest_day_rate": str(cfg.flat_rest_day) if cfg.overtime_mode == "flat" else None},                     # G17-E3
         "people": [_person(e) for e in people],
         "sites": [{"id": str(s.pk), "name": s.name} for s in Site.objects.filter(organization=org).order_by("name")],
     }
 
 
-def summary(orders_json, paid_by_person, no_spl_minutes):
+def summary(orders_json, paid_by_person, no_spl, mode, rounding):
     """G17-E3: the SPL log of one pay period: who orders overtime, for what, how long, and who goes past
-    UU 27/2026 Pasal 116 ayat 1 huruf c (4 h a day, 18 h a week). Paid minutes as payroll pays them."""
+    UU 27/2026 Pasal 116 ayat 1 huruf c (4 h a day, 18 h a week).
+    G24-4: hours as the payroll pays them (S.paid_time: each day rounded, a flat-rate rest day as "hari libur");
+    the 4 h / 18 h limits keep the minutes before rounding (the law counts the time worked)."""
     by_issuer, by_work = {}, {}
     for o in orders_json:
         if o["status"] != "active":
             continue
         days = [d for p in o["people"] for d in p["days"] if d["paid"]]
+        minutes, rest = S.paid_time([(d["paid"], d.get("rest_day")) for d in days], mode, rounding)
         for key, bucket in ((o["issued_by_name"] or "(tanpa nama)", by_issuer), (o["work"], by_work)):
-            b = bucket.setdefault(key, {"name": key, "orders": 0, "person_days": 0, "minutes": 0})
+            b = bucket.setdefault(key, {"name": key, "orders": 0, "person_days": 0, "minutes": 0, "rest_days": 0})
             b["orders"] += 1
             b["person_days"] += len(days)
-            b["minutes"] += sum(d["paid"] for d in days)
+            b["minutes"] += minutes
+            b["rest_days"] += rest
     persons = []
     for employee, days in paid_by_person.values():
-        long_days, heavy = S.over_limits(days)
-        persons.append({"employee": _person(employee), "days": len(days), "minutes": sum(m for _, m in days),
+        long_days, heavy = S.over_limits([(d, m) for d, m, _ in days])
+        minutes, rest = S.paid_time([(m, r) for _, m, r in days], mode, rounding)
+        persons.append({"employee": _person(employee), "days": len(days), "minutes": minutes, "rest_days": rest,
                         "long_days": [d.isoformat() for d in long_days],
                         "heavy_weeks": [{"week": w.isoformat(), "minutes": m} for w, m in heavy]})
-    persons.sort(key=lambda p: (-p["minutes"], p["employee"]["full_name"]))
+    persons.sort(key=lambda p: (-p["minutes"], -p["rest_days"], p["employee"]["full_name"]))
     order = lambda b: sorted(b.values(), key=lambda x: (-x["minutes"], x["name"]))
-    return {"total_minutes": sum(p["minutes"] for p in persons), "no_spl_minutes": no_spl_minutes,
+    no_spl_minutes, no_spl_rest = S.paid_time(no_spl, mode, rounding)
+    return {"total_minutes": sum(p["minutes"] for p in persons), "total_rest_days": sum(p["rest_days"] for p in persons),
+            "no_spl_minutes": no_spl_minutes, "no_spl_rest_days": no_spl_rest,
             "over_limit": sum(1 for p in persons if p["long_days"] or p["heavy_weeks"]),
             "by_issuer": order(by_issuer), "by_work": order(by_work), "by_person": persons}
 
