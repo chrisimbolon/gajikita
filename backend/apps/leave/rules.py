@@ -130,7 +130,7 @@ def check_request(*, kind, special_reason, start, end, days, annual_left, today,
             if days > most:
                 errors["end_date"] = f"Cuti khusus \"{label.lower()}\" paling banyak {most} hari kerja (ini {days} hari)."
     if kind == ANNUAL and days > annual_left:
-        errors["end_date"] = (f"Sisa cuti tahunan {annual_left} hari, pengajuan ini {days} hari."
+        errors["end_date"] = (f"Sisa cuti tahunan {str(annual_left).replace('.', ',')} hari, pengajuan ini {days} hari."
                               if annual_left > 0 else "Belum ada sisa cuti tahunan.")
     return errors
 
