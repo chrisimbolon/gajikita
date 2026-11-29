@@ -160,6 +160,10 @@ class AttendanceSettings(TenantScopedModel):
                                              related_name="attendance_settings")
     main_machine_site = models.ForeignKey("sites.Site", null=True, blank=True, on_delete=models.SET_NULL,
                                           related_name="+", verbose_name="Lokasi mesin utama")
+    # G25-0 (29 Nov 2026): workers tap Masuk / Pulang on the phone (GPS + selfie). Off = the company clocks on the
+    # fingerprint machine only: the phone app has no Masuk / Pulang (cuti, izin and G25 lembur stay) and
+    # POST /api/attendance/clock/ is refused. Default on = what every company had before.
+    phone_clock       = models.BooleanField(default=True, verbose_name="Absen lewat HP")
 
     class Meta:
         verbose_name = verbose_name_plural = "Pengaturan absensi"
