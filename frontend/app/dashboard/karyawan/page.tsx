@@ -7,6 +7,8 @@
 import {
   EMPLOYMENT_TYPE_LABEL, Employee, EmployeeInput, MEAL_RULE_OPTIONS, PAY_TYPE_LABEL, PTKP_OPTIONS, Shift, Site, hrApi, readErrors,
 } from "@/lib/api/hr";
+import { BulkPhoneResult } from "@/lib/api/hr";                                          // G25-0
+import PinSlips from "@/components/PinSlips";                                            // G25-0
 import { hhmm, rupiah, todayISO } from "@/lib/format";
 import EmployeeImport from "@/components/EmployeeImportWizard";     // G9d: template or the company's own file
 import { MAIN_MACHINE_NAME, Machine, machineApi } from "@/lib/api/machines";   // G12f.1b
@@ -74,6 +76,8 @@ export default function KaryawanPage() {
   const [editing, setEditing] = useState<Employee | "new" | null>(null);
   const [importing, setImporting] = useState(false);
   const [machines, setMachines] = useState<Machine[]>([]);       // G12f.1b: fingerprint machines besides Mesin utama
+  const [picked, setPicked] = useState<Set<string>>(new Set());     // G25-0: people ticked for a bulk action
+  const [slips, setSlips] = useState<BulkPhoneResult | null>(null);  // G25-0: PINs shown once
 
   const load = useCallback(async () => {
     try {
@@ -90,6 +94,8 @@ export default function KaryawanPage() {
   useEffect(() => { load(); }, [load]);
 
   const siteName = useMemo(() => Object.fromEntries(sites.map((s) => [s.id, s.name])), [sites]);
+  const empName = useMemo(() => Object.fromEntries(employees.map((e) => [e.id, e.full_name])), [employees]);   // G25-0
+  const togglePick = (id: string) => setPicked((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return employees;
@@ -125,6 +131,7 @@ export default function KaryawanPage() {
 
       {pageError && <div className="card" style={{ color: "var(--danger)", marginBottom: 16 }}>{pageError}</div>}
       {importing && <EmployeeImport onClose={() => setImporting(false)} onDone={() => { setEditing(null); load(); }} />}
+      {slips && <PinSlips result={slips} onClose={() => setSlips(null)} />}
 
       <div style={{ display: "grid", gridTemplateColumns: editing ? "minmax(0, 1fr) 440px" : "1fr", gap: 18, alignItems: "start" }}>
         <div className="card" style={{ padding: 0 }}>
@@ -133,6 +140,9 @@ export default function KaryawanPage() {
             <input className="input" style={{ border: "none", background: "transparent", padding: 4 }}
                    placeholder="Cari nama, no. karyawan atau no. HP" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
+          {picked.size > 0 && (
+            <BulkBar picked={picked} employees={employees} onClear={() => setPicked(new Set())} onDone={load} onSlips={setSlips} />
+          )}
           {loading ? (
             <div style={{ padding: 30, textAlign: "center", color: "var(--steel)" }}><Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /></div>
           ) : shown.length === 0 ? (
@@ -142,13 +152,18 @@ export default function KaryawanPage() {
           ) : (
             <table className="data-table">
               <thead>
-                <tr><th>No.</th><th>Nama</th>{!editing && <th>Upah</th>}{!editing && <th>Lokasi utama</th>}<th>Login</th></tr>
+                <tr><th style={{ width: 34 }}>
+                  <input type="checkbox" aria-label="Pilih semua yang tampil" checked={shown.length > 0 && shown.every((e) => picked.has(e.id))}
+                         onChange={(ev) => setPicked(ev.target.checked ? new Set(shown.map((e) => e.id)) : new Set())} /></th>
+                  <th>No.</th><th>Nama</th>{!editing && <th>Upah</th>}{!editing && <th>Lokasi utama</th>}{!editing && <th>Atasan</th>}<th>Login</th></tr>
               </thead>
               <tbody>
                 {shown.map((e) => (
                   <tr key={e.id} onClick={() => setEditing(e)} style={{ cursor: "pointer",
                       background: editing !== "new" && editing?.id === e.id ? "var(--paper)" : undefined,
                       opacity: hasLeft(e) ? 0.55 : 1 }}>
+                    <td onClick={(ev) => ev.stopPropagation()}>
+                      <input type="checkbox" aria-label={`Pilih ${e.full_name}`} checked={picked.has(e.id)} onChange={() => togglePick(e.id)} /></td>
                     <td className="mono" style={{ fontSize: 13, whiteSpace: "nowrap" }}>{e.employee_no}</td>
                     <td style={{ fontWeight: 600 }}>{e.full_name}{hasLeft(e) ? ` (keluar${e.end_date ? " " + e.end_date.split("-").reverse().join("/") : ""})` : ""}
                       {e.attendance_exempt && (
@@ -162,6 +177,7 @@ export default function KaryawanPage() {
                             style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>Ringkasan</Link></td>
                     {!editing && <td style={{ fontSize: 13, whiteSpace: "nowrap" }}>{PAY_TYPE_LABEL[e.pay_type]} · {rupiah(e.base_rate)}</td>}
                     {!editing && <td style={{ fontSize: 13 }}>{e.default_site ? siteName[e.default_site] ?? "-" : "-"}</td>}
+                    {!editing && <td style={{ fontSize: 13 }}>{e.mandor ? empName[e.mandor] ?? "-" : "-"}</td>}
                     <td style={{ whiteSpace: "nowrap" }}>{loginPill(e)}</td>
                   </tr>
                 ))}
@@ -175,6 +191,78 @@ export default function KaryawanPage() {
                          employees={employees} sites={sites} shifts={shifts} machines={machines}
                          onClose={() => setEditing(null)} onSaved={onSaved} />
         )}
+      </div>
+    </div>
+  );
+}
+
+// ── G25-0 (29 Nov 2026): many people at once ──
+// The atasan (SPV) who will order their lembur and approve their izin (G25), and phone login with a sheet of PINs.
+function BulkBar({ picked, employees, onClear, onDone, onSlips }: {
+  picked: Set<string>; employees: Employee[]; onClear: () => void; onDone: () => void; onSlips: (r: BulkPhoneResult) => void;
+}) {
+  const [atasan, setAtasan] = useState("");                    // "" = not chosen yet, "-" = remove the atasan
+  const [reset, setReset] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const ids = employees.filter((e) => picked.has(e.id)).map((e) => e.id);
+  const withLogin = employees.filter((e) => picked.has(e.id) && e.has_login).length;
+  const options = employees.filter((e) => e.status === "active" && !hasLeft(e));
+
+  const saveAtasan = async () => {
+    if (!atasan) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await hrApi.setAtasan(ids, atasan === "-" ? null : atasan);
+      const skipped = r.skipped.map((s) => `${s.full_name}: ${s.reason}`).join(" · ");
+      setMsg({ ok: r.skipped.length === 0, text: skipped ? `${r.message} ${skipped}` : r.message });
+      onDone();
+    } catch (err) {
+      setMsg({ ok: false, text: readErrors(err).summary });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const phones = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      onSlips(await hrApi.enablePhones(ids, reset));
+      setReset(false);
+      onDone();
+    } catch (err) {
+      setMsg({ ok: false, text: readErrors(err).summary });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--line)", background: "var(--paper)", fontSize: 13.5 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <b>{ids.length} dipilih</b>
+        <select className="input" value={atasan} onChange={(e) => setAtasan(e.target.value)} style={{ width: "auto", minWidth: 200, padding: "5px 8px" }}
+                aria-label="Atasan (SPV)">
+          <option value="">Pilih atasan (SPV)…</option>
+          <option value="-">Tanpa atasan (langsung ke HR)</option>
+          {options.map((e) => <option key={e.id} value={e.id}>{e.full_name} ({e.employee_no})</option>)}
+        </select>
+        <button className="btn-ghost" disabled={busy || !atasan} onClick={saveAtasan} style={{ padding: "5px 12px" }}>Atur atasan</button>
+        <span style={{ color: "var(--line)" }}>|</span>
+        <button className="btn-ghost" disabled={busy} onClick={phones} style={{ padding: "5px 12px", display: "flex", alignItems: "center", gap: 6 }}>
+          {busy ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <KeyRound size={14} />} Aktifkan HP
+        </button>
+        {withLogin > 0 && (
+          <label style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--steel)" }}>
+            <input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} />
+            PIN baru juga untuk {withLogin} yang sudah aktif
+          </label>
+        )}
+        <button className="btn-ghost" onClick={onClear} style={{ padding: "5px 10px", marginLeft: "auto" }}>Batal pilih</button>
+      </div>
+      {msg && <div style={{ marginTop: 6, color: msg.ok ? "#2E7D4F" : "var(--danger)" }}>{msg.text}</div>}
+      <div style={{ marginTop: 4, fontSize: 12, color: "var(--steel)" }}>
+        Atasan (SPV) nanti memberi perintah lembur dan menyetujui izin timnya lewat HP. PIN dibuat untuk yang punya No. HP dan
+        ditampilkan sekali untuk dicetak.
       </div>
     </div>
   );
@@ -450,7 +538,7 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
           Kosong = boleh di semua lokasi aktif. Lokasi utama selalu termasuk.
         </div>
       </div>
-      {select("mandor", "Mandor", mandorOptions.map((e): [string, string] => [e.id, `${e.full_name} (${e.employee_no})`]), true)}
+      {select("mandor", "Atasan (SPV)", mandorOptions.map((e): [string, string] => [e.id, `${e.full_name} (${e.employee_no})`]), true)}
       {select("status", "Status", [["active", "Aktif"], ["resigned", "Keluar"]])}
 
       {section("Bank & BPJS")}

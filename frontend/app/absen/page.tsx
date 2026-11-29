@@ -116,8 +116,12 @@ export default function AbsenPage() {
     return () => { window.removeEventListener("online", onOnline); window.clearInterval(timer); };
   }, [refresh, flush]);
 
+  // G25-0: "Absen lewat HP" off = the machine is the clock: no Masuk / Pulang, no GPS asked (null = not known yet)
+  const clockMode = today ? today.phone_clock !== false : null;
+
   // ── live GPS while the page is open ──
   useEffect(() => {
+    if (clockMode !== true) return;                                         // G25-0: only when taps come from here
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setGpsProblem("HP ini tidak bisa membaca lokasi di halaman ini (perlu https).");
       return;
@@ -135,7 +139,7 @@ export default function AbsenPage() {
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, []);
+  }, [clockMode]);
 
   // ── a tap ──
   const startTap = (kind: ClockKind) => {
@@ -225,9 +229,11 @@ export default function AbsenPage() {
         <div className="mono" style={{ fontSize: 13, color: "var(--on-dark-muted)" }}>
           {today.employee.employee_no}{today.shift ? ` · Shift ${today.shift.name} ${today.shift.start}–${today.shift.end}` : ""}
         </div>
-        <div style={{ marginTop: 14, fontSize: 14.5, fontWeight: 700, background: "rgba(255,255,255,0.10)", borderRadius: 10, padding: "9px 12px" }}>
-          {status}
-        </div>
+        {clockMode !== false && (
+          <div style={{ marginTop: 14, fontSize: 14.5, fontWeight: 700, background: "rgba(255,255,255,0.10)", borderRadius: 10, padding: "9px 12px" }}>
+            {status}
+          </div>
+        )}
         {offline && (
           <div style={{ marginTop: 8, fontSize: 13, color: "var(--marigold)" }}>
             <CloudOff size={14} style={{ verticalAlign: "-2px" }} /> Tidak ada sinyal, menampilkan data terakhir.
@@ -235,6 +241,13 @@ export default function AbsenPage() {
         )}
       </div>
 
+      {clockMode === false ? (
+        <div className="card" style={{ padding: 16, marginBottom: 14, fontSize: 14, lineHeight: 1.5 }}>
+          <div style={{ fontWeight: 700, marginBottom: 2 }}>Absen lewat mesin finger</div>
+          <div style={{ color: "var(--steel)" }}>Masuk dan pulang tetap di mesin finger. Di HP ini Anda bisa mengajukan cuti dan izin.</div>
+        </div>
+      ) : (
+      <>
       {/* GPS */}
       <div className="card" style={{ padding: 16, marginBottom: 14, display: "flex", gap: 12, alignItems: "flex-start" }}>
         <Navigation size={18} style={{ marginTop: 2, color: gps ? "var(--workshop)" : "var(--steel)" }} />
@@ -279,6 +292,8 @@ export default function AbsenPage() {
       <p style={{ fontSize: 12.5, color: "var(--steel)", textAlign: "center", margin: "0 0 14px" }}>
         Setelah menekan tombol, kamera depan terbuka untuk selfie.
       </p>
+      </>
+      )}
 
       {/* cuti / izin (G7) */}
       <Link href="/absen/cuti" className="card" style={{ padding: "14px 16px", marginBottom: 14, display: "flex", alignItems: "center",
@@ -316,8 +331,8 @@ export default function AbsenPage() {
         </div>
       )}
 
-      {/* today's taps */}
-      <div className="card" style={{ padding: 16 }}>
+      {/* today's taps (G25-0: not when the machine is the clock; its taps arrive with the import) */}
+      <div className="card" style={{ padding: 16, display: clockMode === false ? "none" : undefined }}>
         <div className="label" style={{ marginBottom: 10 }}>Absen hari ini</div>
         {today.events.length === 0 ? (
           <div style={{ fontSize: 14, color: "var(--steel)" }}>Belum ada.</div>

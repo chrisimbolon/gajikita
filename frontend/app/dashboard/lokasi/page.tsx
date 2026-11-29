@@ -7,6 +7,7 @@
 // =============================================================================
 import SiteMap, { MapPoint } from "@/components/SiteMap";
 import MachinesCard from "@/components/MachinesCard";
+import PhoneClockCard from "@/components/PhoneClockCard";              // G25-0
 import { SITE_KIND_LABEL, Site, SiteKind, hrApi, readErrors } from "@/lib/api/hr";
 import { dateTimeWIB } from "@/lib/format";
 import { Crosshair, Loader2, MapPin, Plus, Save } from "lucide-react";
@@ -120,6 +121,8 @@ export default function LokasiPage() {
         )}
       </div>
 
+      {/* G25-0: Masuk / Pulang on the phone, or the fingerprint machine only */}
+      <PhoneClockCard />
       {/* G12f.1b: the fingerprint machines of this company */}
       <MachinesCard sites={sites} />
     </div>
