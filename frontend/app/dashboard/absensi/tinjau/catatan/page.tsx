@@ -81,7 +81,7 @@ function GroupCard({ g, busy, onApply, onUndo }: { g: NoteGroup; busy: boolean;
                             </select>
                           )}
                           {r.balance_left !== undefined && (
-                            <div style={{ fontSize: 11.5, color: "var(--steel)", marginTop: 2 }}>Sisa cuti di SeeGaji: {r.balance_left} hari</div>
+                            <div style={{ fontSize: 11.5, color: "var(--steel)", marginTop: 2 }}>Sisa cuti di SeeGaji: {String(r.balance_left).replace(".", ",")} hari</div>
                           )}
                         </td>
                       )}
