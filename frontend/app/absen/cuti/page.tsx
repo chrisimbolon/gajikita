@@ -168,7 +168,7 @@ export default function CutiPage() {
         <div style={{ fontSize: 13.5, color: "var(--on-dark-muted)" }}>{data.employee.full_name}</div>
         <div style={{ marginTop: 12, background: "rgba(255,255,255,0.10)", borderRadius: 10, padding: "10px 12px", fontSize: 14 }}>
           {a.entitled > 0 ? (
-            <>Sisa cuti tahunan {a.year}: <b style={{ color: "var(--marigold)", fontSize: 17 }}>{a.left}</b> dari {a.entitled} hari</>
+            <>Sisa cuti tahunan {a.year}: <b style={{ color: "var(--marigold)", fontSize: 17 }}>{String(a.left).replace(".", ",")}</b> dari {a.entitled} hari</>
           ) : (
             <>Cuti tahunan mulai {periodText(a.from_date, a.from_date)} (setelah 12 bulan bekerja)</>
           )}
