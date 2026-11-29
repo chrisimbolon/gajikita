@@ -290,7 +290,10 @@ def build(org, month=None, now=None):
         "no_track": no_track,                                                                         # G17-7.1
         "rules": {"late_fine_per_minute": str(fine), "late_tolerance_minutes": tol, "fine_set": fine > 0,
                   "single_tap_half_day": cfg.single_tap_half_day, "overtime_cap_minutes": cap,
-                  "long_late_half_day_minutes": long_limit},                                                   # G13-4
+                  "long_late_half_day_minutes": long_limit,                                                    # G13-4
+                  # G24-2: so "Lembur dibayar" shows what the payroll pays (rounded; flat rate per rest day)
+                  "overtime_mode": cfg.overtime_mode, "overtime_rounding": cfg.overtime_rounding,
+                  "rest_day_rate": str(cfg.flat_rest_day) if cfg.overtime_mode == "flat" else None},
         "import": {"days": tapped_days, "people": len(tapped_people), "employees": len(emps),
                    "until": until.isoformat(), "short": bool(last_data) and bool(not_imported),             # G17-7.2.1
                    "last_import": timezone.localtime(last_import).isoformat() if last_import else None},
