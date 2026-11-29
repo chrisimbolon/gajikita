@@ -8,6 +8,7 @@
 import { readErrors } from "@/lib/api/hr";
 import { todayISO } from "@/lib/format";
 import { SplInput, SplLogRow, SplOrder, SplPage, splApi } from "@/lib/api/spl";
+import { paidMinutes, roundingText } from "@/lib/overtimeInput";                              // G24-4
 import { ArrowLeft, FilePlus2, Info, Loader2, Paperclip, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -19,6 +20,16 @@ const span = (a: string, b: string) => (a === b ? dateText(a) : `${dateText(a)} 
 const hours = (m: number) => { const h = Math.floor(m / 60), r = m % 60; return r ? `${h} j ${r} m` : `${h} jam`; };
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "-");
 const hint: CSSProperties = { fontSize: 12.5, color: "var(--steel)", marginTop: 3 };
+// G24-4 (29 Nov 2026): hours as the payroll PAYS them, the same rule as "Siap gajian?" and the Lembur page: each day
+// rounded the company's way (DKCB blok 15/45: 2 j 37 m -> 2 j 30 m); a rest day on a flat rate is one day at the day
+// rate. The finger time stays small and grey under it.
+type Rules = SplPage["rules"];
+const flatRest = (rules: Rules, rest?: boolean) => !!rest && rules?.overtime_mode === "flat";
+const paidText = (rules: Rules, minutes: number, rest?: boolean) =>
+  flatRest(rules, rest) ? "1 hari libur" : hours(paidMinutes(minutes, rules?.overtime_mode, rules?.overtime_rounding));
+const withRest = (minutes: number, rest?: number) =>
+  rest ? (minutes ? `${hours(minutes)} + ${rest} hari libur` : `${rest} hari libur`) : hours(minutes);
+const grey: CSSProperties = { fontSize: 12, color: "var(--steel)", fontWeight: 400 };
 const STATE: Record<string, { text: string; color: string }> = {
   spl: { text: "dibayar (SPL)", color: "#2E7D4F" },
   decided: { text: "keputusan HR", color: "var(--midnight)" },
@@ -128,18 +139,26 @@ export default function SplPageView() {
             </div>
           ) : (
           <table className="data-table" style={{ marginTop: 8 }}>
-            <thead><tr><th>Karyawan</th><th>Tanggal</th><th>Masuk–pulang</th><th>Lembur di finger</th><th /></tr></thead>
+            <thead><tr><th>Karyawan</th><th>Tanggal</th><th>Masuk–pulang</th>
+              <th title="Jam yang dibayar bila lembur ini disetujui, dibulatkan seperti payroll; jam finger di bawahnya">Lembur dibayar</th>
+              <th /></tr></thead>
             <tbody>
-              {data.unmatched.map((u) => (
-                <tr key={u.day_id}>
-                  <td>{u.employee.full_name}</td><td>{dateText(u.date)}</td>
-                  <td>{clock(u.in)}–{clock(u.out)}</td><td>{hours(u.minutes)}</td>
-                  <td><button className="btn-ghost" onClick={() => setEditing({ id: null, form: { ...blank(u.date), employee_ids: [u.employee.id] } })}>Buat SPL</button></td>
-                </tr>
-              ))}
+              {data.unmatched.map((u) => {
+                const paid = paidText(data.rules, u.minutes, u.rest_day);                                  // G24-4
+                return (
+                  <tr key={u.day_id}>
+                    <td>{u.employee.full_name}</td><td>{dateText(u.date)}{u.rest_day ? " · libur" : ""}</td>
+                    <td>{clock(u.in)}–{clock(u.out)}</td>
+                    <td style={{ whiteSpace: "nowrap" }}><b>{paid}</b>
+                      {paid !== hours(u.minutes) && <div style={grey}>finger {hours(u.minutes)}</div>}</td>
+                    <td><button className="btn-ghost" onClick={() => setEditing({ id: null, form: { ...blank(u.date), employee_ids: [u.employee.id] } })}>Buat SPL</button></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           )}
+          {data.unmatched.length > 0 && <div style={hint}>{roundingText(data.rules?.overtime_mode, data.rules?.overtime_rounding)}</div>}
         </div>
       )}
 
@@ -167,7 +186,7 @@ export default function SplPageView() {
                           {p.days.length === 0 ? <span style={{ color: "var(--steel)" }}>belum ada absen</span>
                             : p.days.map((d) => (
                               <span key={d.date} style={{ marginRight: 10, color: STATE[d.state].color }}>
-                                {dateText(d.date)}: {d.paid ? hours(d.paid) : ""} {STATE[d.state].text}
+                                {dateText(d.date)}: {d.paid ? paidText(data.rules, d.paid, d.rest_day) : ""} {STATE[d.state].text}
                                 {d.over_plan > 0 && <span style={{ color: "#2563A8" }}> (lewat rencana {hours(d.over_plan)})</span>}
                               </span>
                             ))}
@@ -213,15 +232,15 @@ function SplLog({ data }: { data: SplPage }) {
     const rows: (string | number)[][] = [
       [`Rekap lembur periode gaji ${name} (${data.period.start} s/d ${data.period.end})`],
       [],
-      ["Per atasan", "SPL", "Orang-hari", "Jam"],
-      ...s.by_issuer.map((r) => [r.name, r.orders, r.person_days, (r.minutes / 60).toFixed(2)]),
+      ["Per atasan", "SPL", "Orang-hari", "Jam dibayar", "Hari libur"],                       // G24-4
+      ...s.by_issuer.map((r) => [r.name, r.orders, r.person_days, (r.minutes / 60).toFixed(2), r.rest_days ?? 0]),
       [],
-      ["Per pekerjaan", "SPL", "Orang-hari", "Jam"],
-      ...s.by_work.map((r) => [r.name, r.orders, r.person_days, (r.minutes / 60).toFixed(2)]),
+      ["Per pekerjaan", "SPL", "Orang-hari", "Jam dibayar", "Hari libur"],
+      ...s.by_work.map((r) => [r.name, r.orders, r.person_days, (r.minutes / 60).toFixed(2), r.rest_days ?? 0]),
       [],
-      ["Karyawan", "No.", "Hari lembur", "Jam", "Hari > 4 jam", "Minggu > 18 jam"],
+      ["Karyawan", "No.", "Hari lembur", "Jam dibayar", "Hari libur", "Hari > 4 jam", "Minggu > 18 jam"],
       ...s.by_person.map((p) => [p.employee.full_name, p.employee.employee_no, p.days, (p.minutes / 60).toFixed(2),
-                                 p.long_days.length, p.heavy_weeks.length]),
+                                 p.rest_days ?? 0, p.long_days.length, p.heavy_weeks.length]),
     ];
     const blob = new Blob(["\ufeff" + rows.map((r) => r.map(csvCell).join(",")).join("\n")], { type: "text/csv" });
     const a = document.createElement("a");
@@ -234,9 +253,9 @@ function SplLog({ data }: { data: SplPage }) {
       <div style={{ fontWeight: 700, marginBottom: 4 }}>{title}</div>
       {rows.length === 0 ? <div style={hint}>Belum ada SPL.</div> : (
         <table className="data-table">
-          <thead><tr><th>{title.replace("Per ", "")}</th><th>SPL</th><th>Orang-hari</th><th>Jam</th></tr></thead>
+          <thead><tr><th>{title.replace("Per ", "")}</th><th>SPL</th><th>Orang-hari</th><th>Jam dibayar</th></tr></thead>
           <tbody>{rows.map((r) => (
-            <tr key={r.name}><td>{r.name}</td><td>{r.orders}</td><td>{r.person_days}</td><td style={{ whiteSpace: "nowrap" }}>{hours(r.minutes)}</td></tr>
+            <tr key={r.name}><td>{r.name}</td><td>{r.orders}</td><td>{r.person_days}</td><td style={{ whiteSpace: "nowrap" }}>{withRest(r.minutes, r.rest_days)}</td></tr>
           ))}</tbody>
         </table>
       )}
@@ -248,7 +267,7 @@ function SplLog({ data }: { data: SplPage }) {
         <div>
           <div style={{ fontWeight: 800, color: "var(--midnight)" }}>Rekap periode ini</div>
           <div style={hint}>
-            Lembur dibayar {hours(s.total_minutes)} · tanpa SPL {hours(s.no_spl_minutes)}
+            Lembur dibayar {withRest(s.total_minutes, s.total_rest_days)} · tanpa SPL {withRest(s.no_spl_minutes, s.no_spl_rest_days)}
             {s.over_limit > 0 ? ` · ${s.over_limit} orang melebihi batas UU` : ""}. Jam sesuai yang dibayar payroll.
           </div>
         </div>
@@ -261,11 +280,11 @@ function SplLog({ data }: { data: SplPage }) {
       <div style={{ fontWeight: 700, margin: "14px 0 4px" }}>Per karyawan</div>
       {s.by_person.length === 0 ? <div style={hint}>Belum ada lembur dibayar di periode ini.</div> : (
         <table className="data-table">
-          <thead><tr><th>Karyawan</th><th>Hari lembur</th><th>Jam</th><th>Batas UU (4 jam sehari, 18 jam seminggu)</th></tr></thead>
+          <thead><tr><th>Karyawan</th><th>Hari lembur</th><th>Jam dibayar</th><th>Batas UU (4 jam sehari, 18 jam seminggu)</th></tr></thead>
           <tbody>{s.by_person.map((p) => (
             <tr key={p.employee.id}>
               <td>{p.employee.full_name}<div style={hint}>{p.employee.employee_no}</div></td>
-              <td>{p.days}</td><td style={{ whiteSpace: "nowrap" }}>{hours(p.minutes)}</td>
+              <td>{p.days}</td><td style={{ whiteSpace: "nowrap" }}>{withRest(p.minutes, p.rest_days)}</td>
               <td style={{ fontSize: 13 }}>
                 {p.long_days.length === 0 && p.heavy_weeks.length === 0 ? <span style={{ color: "#2E7D4F" }}>sesuai</span> : (
                   <span style={{ color: "#2563A8" }}>
@@ -280,7 +299,7 @@ function SplLog({ data }: { data: SplPage }) {
           ))}</tbody>
         </table>
       )}
-      <div style={hint}>UU No. 27/2026 Pasal 116 ayat 1 huruf c. Tetap dibayar sesuai finger; sektor tertentu bisa dikecualikan (ayat 4).</div>
+      <div style={hint}>UU No. 27/2026 Pasal 116 ayat 1 huruf c, dihitung dari jam lembur sebelum dibulatkan. Tetap dibayar sesuai finger; sektor tertentu bisa dikecualikan (ayat 4).</div>
     </div>
   );
 }
