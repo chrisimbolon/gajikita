@@ -8,11 +8,24 @@
 // =============================================================================
 import { minutesText } from "@/lib/api/attendance";
 import { readErrors } from "@/lib/api/hr";
-import { OvertimeBasis, OvertimeMonth, OvertimePerson, overtimeApi } from "@/lib/api/overtime";
+import { OvertimeBasis, OvertimeDay, OvertimeMonth, OvertimePerson, overtimeApi } from "@/lib/api/overtime";
 import { rupiah } from "@/lib/format";
 import { AlertTriangle, ChevronDown, ChevronRight, Download, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
+
+// G24-2 (29 Nov 2026): show the hours that are PAID (rounded the company's way, e.g. blok 15/45), with the machine
+// time in grey under it when it differs. A rest day on a flat rate is paid per day, so it counts as "hari libur".
+const flatRest = (d: OvertimeDay) => d.mode === "flat" && d.rest_day;
+const paidOf = (d: OvertimeDay) => (flatRest(d) ? 0 : d.mode === "flat" ? (d.rounded_minutes ?? d.minutes) : d.minutes);
+function paidText(days: OvertimeDay[]): string {
+  const minutes = days.reduce((s, d) => s + paidOf(d), 0);
+  const rest = days.filter((d) => flatRest(d) && d.minutes > 0).length;
+  if (!rest) return minutesText(minutes);
+  return minutes ? `${minutesText(minutes)} + ${rest} hari libur` : `${rest} hari libur`;
+}
+const machine = (minutes: number, paid: string) =>
+  minutesText(minutes) === paid ? null : <div style={{ fontSize: 12, color: "var(--steel)", fontWeight: 400 }}>absen {minutesText(minutes)}</div>;
 
 const DAY_NAMES = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
@@ -101,7 +114,8 @@ export default function LemburPage() {
       ) : (
         <>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-            {[["Total upah lembur", rupiah(data.totals.amount)], ["Total jam lembur", minutesText(data.totals.minutes)],
+            {[["Total upah lembur", rupiah(data.totals.amount)],
+              ["Jam lembur dibayar", paidText(data.employees.flatMap((p) => p.days))],                  // G24-2
               ["Karyawan", String(data.totals.people)]].map(([label, value]) => (
               <div key={label} className="card" style={{ padding: "12px 16px", minWidth: 170 }}>
                 <div style={{ fontSize: 22, fontWeight: 800 }}>{value}</div>
@@ -130,7 +144,7 @@ export default function LemburPage() {
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: 18, alignItems: "start" }}>
               <div className="card" style={{ padding: 0 }}>
                 <table className="data-table">
-                  <thead><tr><th></th><th>Karyawan</th><th>Hari</th><th>Jam lembur</th><th>Upah/jam</th><th style={{ textAlign: "right" }}>Upah lembur</th></tr></thead>
+                  <thead><tr><th></th><th>Karyawan</th><th>Hari</th><th title="Jam yang dibayar (setelah pembulatan); jam absen di bawahnya bila berbeda">Jam dibayar</th><th>Upah/jam</th><th style={{ textAlign: "right" }}>Upah lembur</th></tr></thead>
                   <tbody>
                     {data.employees.map((p) => {
                       const isOpen = open === p.employee.id;
@@ -142,7 +156,7 @@ export default function LemburPage() {
                                 {warningsCount(p) > 0 && <AlertTriangle size={14} style={{ color: "var(--hazard-dark)", marginLeft: 6, verticalAlign: "-2px" }} />}</div>
                               <div className="mono" style={{ fontSize: 12, color: "var(--steel)" }}>{p.employee.employee_no}</div></td>
                             <td>{p.days.length}</td>
-                            <td>{minutesText(p.minutes)}</td>
+                            <td>{paidText(p.days)}{machine(p.minutes, paidText(p.days))}</td>
                             <td style={{ fontSize: 13 }}>{p.hourly_rate ? rupiah(p.hourly_rate) : "-"}</td>
                             <td style={{ textAlign: "right", fontWeight: 700 }}>{p.not_paid ? <span style={{ fontSize: 12.5, color: "var(--steel)", fontWeight: 400 }}>{p.not_paid}</span> : rupiah(p.amount)}</td>
                           </tr>
@@ -160,10 +174,11 @@ export default function LemburPage() {
                                       <td style={{ padding: "4px 0", whiteSpace: "nowrap" }} className="mono">{weekday(d.date)} {d.date}</td>
                                       <td>{d.rest_day ? <span className="pill soon">Hari libur</span> : "Hari kerja"}</td>
                                       <td>{d.site}</td>
-                                      <td>{minutesText(d.minutes)}</td>
+                                      <td>{flatRest(d) ? "1 hari libur" : minutesText(paidOf(d))}
+                                        {machine(d.minutes, flatRest(d) ? "" : minutesText(paidOf(d)))}</td>
                                       <td style={{ color: "var(--steel)" }}>
                                         {d.mode === "flat"
-                                          ? (d.rest_day ? "Tarif hari libur perusahaan" : `${minutesText(d.rounded_minutes ?? d.minutes)} × tarif perusahaan`)
+                                          ? (d.rest_day ? "Tarif hari libur perusahaan (per hari)" : `${minutesText(d.rounded_minutes ?? d.minutes)} × tarif perusahaan`)
                                             + (d.pp35_amount ? ` · PP 35: ${rupiah(d.pp35_amount)}` : "")
                                           : d.lines.map((l) => `${minutesText(l.minutes)} × ${l.multiplier.replace(".", ",")}`).join(" + ")}
                                       </td>

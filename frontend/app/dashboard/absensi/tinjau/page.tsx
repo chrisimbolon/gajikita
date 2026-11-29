@@ -22,7 +22,7 @@ import { eventApi } from "@/lib/api/events";
 import { exemptionApi } from "@/lib/api/exemptions";
 import { hrApi, readErrors } from "@/lib/api/hr";
 import { rupiah } from "@/lib/format";
-import { hoursText, parseHours } from "@/lib/overtimeInput";
+import { hoursText, paidMinutes, parseHours, roundingText } from "@/lib/overtimeInput";
 import { AlertTriangle, ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
          Loader2, Undo2, Wallet, X } from "lucide-react";
 import Link from "next/link";
@@ -141,36 +141,57 @@ function Exceptions({ rows, act, busy }: {
   );
 }
 
-function OvertimePerson({ p, cap, act, busy }: { p: CkOvertimePerson; cap: number | null; act: Act; busy: boolean }) {
-  const [box, setBox] = useState<Record<string, string>>(() => Object.fromEntries(p.days.map((d) => [d.day_id, hoursText(d.suggested)])));
+// G24-2 (29 Nov 2026): the box starts at what the payroll will PAY (rounded the company's way, e.g. blok 15/45),
+// with the machine time beside it, so nobody rounds in their head. Paying the rounded value changes no rupiah:
+// the payroll rounds again and gets the same number. A rest day on a flat rate shows the day rate instead.
+function OvertimePerson({ p, rules, act, busy }: { p: CkOvertimePerson; rules: Checklist["rules"]; act: Act; busy: boolean }) {
+  const cap = rules.overtime_cap_minutes;
+  const mode = rules.overtime_mode, rounding = rules.overtime_rounding;
+  const flatRest = (d: { rest_day: boolean }) => d.rest_day && mode === "flat" && rules.rest_day_rate != null;
+  const [box, setBox] = useState<Record<string, string>>(() =>
+    Object.fromEntries(p.days.map((d) => [d.day_id, hoursText(flatRest(d) ? d.suggested : paidMinutes(d.suggested, mode, rounding))])));
   const minutes = p.days.map((d) => parseHours(box[d.day_id] ?? ""));
   const bad = minutes.some((m) => m === null);
-  const total = minutes.reduce<number>((s, m) => s + (m ?? 0), 0);
+  const paid = p.days.map((d, i) => (minutes[i] == null || flatRest(d) ? 0 : paidMinutes(minutes[i]!, mode, rounding)));
+  const total = paid.reduce((s, m) => s + m, 0);
+  const restDays = p.days.filter((d, i) => flatRest(d) && (minutes[i] ?? 0) > 0).length;
   const ids = p.days.map((d) => d.day_id);
   return (
     <div style={{ padding: "4px 0 10px 24px" }}>
       <table className="data-table" style={{ fontSize: 13 }}>
-        <thead><tr><th>Tanggal</th><th>Jam absen</th><th>Usulan absen</th><th>Lembur dibayar</th></tr></thead>
+        <thead><tr><th>Tanggal</th><th>Jam absen</th><th title="Lama lembur menurut jam absen, belum dibulatkan">Lembur dari absen</th>
+          <th title="Jam yang dibayar. Ubah bila SPL berbeda, mis. 2 / 2,5 / 1:30">Lembur dibayar</th></tr></thead>
         <tbody>
-          {p.days.map((d, i) => (
-            <tr key={d.day_id}>
-              <td style={{ whiteSpace: "nowrap" }}>{dayText(d.date)}{d.rest_day ? " · libur" : ""}</td>
-              <td className="mono" style={{ whiteSpace: "nowrap" }}>{taps(d.in, d.out)}
-                {d.note && <div style={{ fontSize: 12, color: "var(--steel)", fontFamily: "inherit" }}>Catatan HR: {d.note.text || d.note.code}</div>}</td>
-              <td style={{ whiteSpace: "nowrap" }}>{minutesText(d.proposed)}</td>
-              <td style={{ whiteSpace: "nowrap" }}>
-                <input className="input" inputMode="decimal" value={box[d.day_id] ?? ""} onChange={(e) => setBox({ ...box, [d.day_id]: e.target.value })}
-                       style={{ width: 64, padding: "3px 8px", fontSize: 13, ...(minutes[i] === null ? { borderColor: "var(--danger)" } : {}) }} /> jam
-              </td>
-            </tr>
-          ))}
+          {p.days.map((d, i) => {
+            const m = minutes[i];
+            const rounded = m == null ? null : paidMinutes(m, mode, rounding);
+            return (
+              <tr key={d.day_id}>
+                <td style={{ whiteSpace: "nowrap" }}>{dayText(d.date)}{d.rest_day ? " · libur" : ""}</td>
+                <td className="mono" style={{ whiteSpace: "nowrap" }}>{taps(d.in, d.out)}
+                  {d.note && <div style={{ fontSize: 12, color: "var(--steel)", fontFamily: "inherit" }}>Catatan HR: {d.note.text || d.note.code}</div>}</td>
+                <td style={{ whiteSpace: "nowrap", color: "var(--steel)" }}>{minutesText(d.proposed)}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  <input className="input" inputMode="decimal" value={box[d.day_id] ?? ""} onChange={(e) => setBox({ ...box, [d.day_id]: e.target.value })}
+                         style={{ width: 64, padding: "3px 8px", fontSize: 13, ...(m === null ? { borderColor: "var(--danger)" } : {}) }} /> jam
+                  {flatRest(d) ? (
+                    <span style={{ fontSize: 12, color: "var(--steel)", marginLeft: 8 }}>
+                      {(m ?? 0) > 0 ? `hari libur: ${rupiah(rules.rest_day_rate!)} per hari` : "tidak dibayar"}</span>
+                  ) : rounded != null && rounded !== m ? (
+                    <span style={{ fontSize: 12, color: "var(--steel)", marginLeft: 8 }}>→ dibayar <b>{minutesText(rounded)}</b></span>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+      <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 6 }}>{roundingText(mode, rounding)}</div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
         <button className="btn-rust" disabled={busy || bad} style={{ padding: "5px 12px", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}
                 onClick={() => act({ action: "pay_overtime", ids, overtime: Object.fromEntries(p.days.map((d, i) => [d.day_id, minutes[i] ?? 0])) },
                                    (r) => `${p.employee.full_name}: lembur ${minutesText(r.overtime_minutes)} dibayar (${r.decided} hari)`)}>
-          <Wallet size={14} /> Bayar lembur · {minutesText(total)}</button>
+          <Wallet size={14} /> Bayar lembur · {minutesText(total)}{restDays ? ` + ${restDays} hari libur` : ""}</button>
         <button className="btn-ghost" disabled={busy} style={{ padding: "5px 12px", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}
                 onClick={() => act({ action: "no_overtime", ids }, (r) => `${p.employee.full_name}: ${r.decided} hari hadir, tanpa lembur`)}>
           <Ban size={14} /> Hadir, tanpa lembur</button>
@@ -421,7 +442,7 @@ export default function SiapGajianPage() {
           <div key={p.employee.id}>
             <Who href={ringkasanHref(p.employee.id, data.month)} name={p.employee.full_name} no={p.employee.employee_no} open={person === `ot-${p.employee.id}`} onClick={() => togglePerson(`ot-${p.employee.id}`)}
                  right={<>{p.days.length} hari · usulan <b>{minutesText(p.proposed)}</b></>} />
-            {person === `ot-${p.employee.id}` && <OvertimePerson p={p} cap={data.rules.overtime_cap_minutes} act={act} busy={busy} />}
+            {person === `ot-${p.employee.id}` && <OvertimePerson p={p} rules={data.rules} act={act} busy={busy} />}
           </div>
         ))}
       </Step>
