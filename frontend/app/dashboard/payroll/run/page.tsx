@@ -11,7 +11,7 @@ import { readErrors } from "@/lib/api/hr";
 import { LineDetail, RunDetail, dayLabel, payrollApi, periodLabel } from "@/lib/api/payroll";
 import { ringkasanHref } from "@/lib/api/ringkasan";                              // G21-1
 import { rupiah } from "@/lib/format";
-import { AlertTriangle, ArrowLeft, Download, Info, Landmark, Loader2, Lock, Printer, RefreshCw, Table, Trash2, Unlock, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Download, FileSpreadsheet, Info, Landmark, Loader2, Lock, Printer, RefreshCw, Table, Trash2, Unlock, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -252,6 +252,7 @@ export default function PayRunPage() {
   const [data, setData] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sheetBusy, setSheetBusy] = useState(false);                                           // G24-1
   const [open, setOpen] = useState<string | null>(null);
 
   const load = useCallback(async (runId: string) => {
@@ -372,6 +373,15 @@ export default function PayRunPage() {
           <Link href={`/dashboard/payroll/run/item?id=${id}`} className="btn-ghost"                 // G13
                 style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}><Table size={15} /> Item manual</Link>
           <button className="btn-ghost" onClick={download} style={{ display: "flex", alignItems: "center", gap: 6 }}><Download size={15} /> CSV</button>
+          <button className="btn-ghost" disabled={sheetBusy} style={{ display: "flex", alignItems: "center", gap: 6 }}   /* G24-1 */
+                  onClick={async () => {
+                    setSheetBusy(true);
+                    try { await payrollApi.daftarGaji(id!, `daftar-gaji-${run.name.replace(/\s+/g, "-").toLowerCase()}.xlsx`); }
+                    catch { setError("Daftar gaji gagal dibuat. Coba lagi."); }
+                    finally { setSheetBusy(false); }
+                  }}>
+            {sheetBusy ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <FileSpreadsheet size={15} />} Daftar gaji (Excel)
+          </button>
           <a href={`/cetak/slip?run=${id}`} target="_blank" rel="noreferrer" className="btn-ghost"
              style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}><Printer size={15} /> Slip gaji</a>
           {locked && (
