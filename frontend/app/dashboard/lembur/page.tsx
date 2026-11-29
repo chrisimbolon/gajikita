@@ -200,7 +200,7 @@ export default function LemburPage() {
                 <div className="label" style={{ marginBottom: 8 }}>Per lokasi</div>
                 {data.sites.map((s) => (
                   <div key={s.site} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderTop: "1px solid var(--line)", fontSize: 13.5 }}>
-                    <div><div style={{ fontWeight: 600 }}>{s.site}</div><div style={{ color: "var(--steel)", fontSize: 12.5 }}>{minutesText(s.minutes)}</div></div>
+                    <div><div style={{ fontWeight: 600 }}>{s.site}</div><div style={{ color: "var(--steel)", fontSize: 12.5 }}>{paidText(data.employees.flatMap((p) => p.days).filter((d) => d.site === s.site))}</div></div>
                     <div style={{ fontWeight: 700 }}>{rupiah(s.amount)}</div>
                   </div>
                 ))}

@@ -141,6 +141,19 @@ function Exceptions({ rows, act, busy }: {
   );
 }
 
+// G24-3: the paid total of proposed overtime (rounded per day like the payroll; flat-rate rest days counted as days)
+function paidTotal(people: CkOvertimePerson[], rules: Checklist["rules"]): string {
+  const mode = rules.overtime_mode, rounding = rules.overtime_rounding;
+  const flat = mode === "flat" && rules.rest_day_rate != null;
+  let minutes = 0, rest = 0;
+  for (const p of people) for (const d of p.days) {
+    if (d.rest_day && flat) { if (d.suggested > 0) rest += 1; }
+    else minutes += paidMinutes(d.suggested, mode, rounding);
+  }
+  if (!rest) return minutesText(minutes);
+  return minutes ? `${minutesText(minutes)} + ${rest} hari libur` : `${rest} hari libur`;
+}
+
 // G24-2 (29 Nov 2026): the box starts at what the payroll will PAY (rounded the company's way, e.g. blok 15/45),
 // with the machine time beside it, so nobody rounds in their head. Paying the rounded value changes no rupiah:
 // the payroll rounds again and gets the same number. A rest day on a flat rate shows the day rate instead.
@@ -170,10 +183,11 @@ function OvertimePerson({ p, rules, act, busy }: { p: CkOvertimePerson; rules: C
                 <td style={{ whiteSpace: "nowrap" }}>{dayText(d.date)}{d.rest_day ? " · libur" : ""}</td>
                 <td className="mono" style={{ whiteSpace: "nowrap" }}>{taps(d.in, d.out)}
                   {d.note && <div style={{ fontSize: 12, color: "var(--steel)", fontFamily: "inherit" }}>Catatan HR: {d.note.text || d.note.code}</div>}</td>
-                <td style={{ whiteSpace: "nowrap", color: "var(--steel)" }}>{minutesText(d.proposed)}</td>
+                <td style={{ whiteSpace: "nowrap", color: "var(--steel)", fontSize: 12 }}>{minutesText(d.proposed)}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   <input className="input" inputMode="decimal" value={box[d.day_id] ?? ""} onChange={(e) => setBox({ ...box, [d.day_id]: e.target.value })}
-                         style={{ width: 64, padding: "3px 8px", fontSize: 13, ...(m === null ? { borderColor: "var(--danger)" } : {}) }} /> jam
+                         style={{ width: 70, padding: "3px 8px", fontSize: 15, fontWeight: 700, ...(m === null ? { borderColor: "var(--danger)" } : {}) }} />
+                  <span style={{ fontWeight: 600, marginLeft: 4 }}>jam</span>
                   {flatRest(d) ? (
                     <span style={{ fontSize: 12, color: "var(--steel)", marginLeft: 8 }}>
                       {(m ?? 0) > 0 ? `hari libur: ${rupiah(rules.rest_day_rate!)} per hari` : "tidak dibayar"}</span>
@@ -432,7 +446,8 @@ export default function SiapGajianPage() {
 
       <Step n={++n} state={st.overtime} title="Lembur"
             summary={data.overtime.open_days
-              ? <><b>{data.overtime.open_days} hari</b> dari {data.overtime.people.length} orang menunggu keputusan · usulan dari jam absen {minutesText(data.overtime.proposed)}. Cocokkan dengan SPL.</>
+              ? <><b>{data.overtime.open_days} hari</b> dari {data.overtime.people.length} orang menunggu keputusan · lembur dibayar <b>{paidTotal(data.overtime.people, data.rules)}</b>
+                  {" "}(dibulatkan seperti payroll). Cocokkan dengan SPL.</>
               : <>Semua lembur sudah diputuskan{data.overtime.decided_days ? ` (${data.overtime.decided_days} hari dibayar)` : ""}.</>}
             ifNothing={data.overtime.open_days ? "lembur yang belum diputuskan tidak dibayar." : undefined}
             actions={<button className="btn-ghost" onClick={() => setOtImport(true)} style={{ padding: "5px 12px", fontSize: 13 }}>
@@ -441,7 +456,7 @@ export default function SiapGajianPage() {
         {data.overtime.people.map((p) => (
           <div key={p.employee.id}>
             <Who href={ringkasanHref(p.employee.id, data.month)} name={p.employee.full_name} no={p.employee.employee_no} open={person === `ot-${p.employee.id}`} onClick={() => togglePerson(`ot-${p.employee.id}`)}
-                 right={<>{p.days.length} hari · usulan <b>{minutesText(p.proposed)}</b></>} />
+                 right={<>{p.days.length} hari · dibayar <b>{paidTotal([p], data.rules)}</b></>} />
             {person === `ot-${p.employee.id}` && <OvertimePerson p={p} rules={data.rules} act={act} busy={busy} />}
           </div>
         ))}
