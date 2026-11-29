@@ -37,6 +37,15 @@ def _my_employee(user):
             .select_related("organization", "default_site", "default_shift").first())
 
 
+# G25-0 (29 Nov 2026): "Absen lewat HP" off = the fingerprint machine is the clock (DKCB)
+PHONE_CLOCK_OFF = "Absen masuk dan pulang di perusahaan ini memakai mesin finger, bukan HP."
+
+
+def phone_clock_on(employee):
+    from .models import AttendanceSettings
+    return AttendanceSettings.for_org(employee.organization).phone_clock
+
+
 def _message(event):
     text = DONE[event.kind]
     if Flag.OUTSIDE_SITE in event.flags:
@@ -53,6 +62,9 @@ class ClockView(APIView):
         employee = _my_employee(request.user)
         if employee is None:
             return Response({"success": False, "message": NOT_AN_EMPLOYEE}, status=status.HTTP_403_FORBIDDEN)
+        if not phone_clock_on(employee):                                                       # G25-0
+            return Response({"success": False, "code": "phone_clock_off", "message": PHONE_CLOCK_OFF},
+                            status=status.HTTP_403_FORBIDDEN)
         ser = ClockInputSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
@@ -97,6 +109,7 @@ class TodayView(APIView):
         return Response({
             "success": True,
             "must_change_pin": employee.must_change_pin,
+            "phone_clock": phone_clock_on(employee),                                            # G25-0
             "employee": {"id": str(employee.id), "employee_no": employee.employee_no, "full_name": employee.full_name},
             "shift": {"name": shift.name, "start": f"{shift.start_time:%H:%M}", "end": f"{shift.end_time:%H:%M}"}
                      if shift else None,
