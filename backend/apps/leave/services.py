@@ -88,11 +88,26 @@ def collective_dates(employee, year, cfg=None):
     return sorted(out)
 
 
+def half_days_used(employee, year):
+    """
+    G23-3 (Anthony, 27 Nov 2026, F9 d): a paid ½-day cuti HR set on a day ("½ hari cuti dibayar") takes ½ day of the
+    year's cuti tahunan. A rejected day has no ½ day (the decision clears it). -> days (0.5 each).
+    """
+    n = AttendanceDay.objects.filter(employee=employee, date__year=year, half_day_leave="paid").count()
+    return n / 2
+
+
+def tidy_days(value):
+    """11.0 -> 11, 11.5 -> 11.5: whole days stay whole numbers for the pages and the slip (G23-3)."""
+    return int(value) if float(value).is_integer() else float(value)
+
+
 def annual_used(employee, year, exclude=None):
     qs = LeaveRequest.objects.filter(employee=employee, kind=rules.ANNUAL, status__in=ACTIVE, start_date__year=year)
     if exclude is not None:
         qs = qs.exclude(pk=exclude.pk)
-    return (qs.aggregate(n=Sum("days"))["n"] or 0) + len(collective_dates(employee, year))     # G14-1
+    return tidy_days((qs.aggregate(n=Sum("days"))["n"] or 0) + len(collective_dates(employee, year))   # G14-1
+                     + half_days_used(employee, year))                                                  # G23-3
 
 
 def took_long_rest(employee, year):
@@ -149,7 +164,7 @@ def annual_balance(employee, on_date):
     return {
         "long_rest_year": took_long_rest(employee, on_date.year),                          # G14-2
         "long_rest": long_rest_balance(employee, on_date),
-        "year": on_date.year, "entitled": entitled, "used": used, "left": max(0, entitled - used),
+        "year": on_date.year, "entitled": entitled, "used": used, "left": tidy_days(max(0, entitled - used)),
         "collective": len(collective_dates(employee, on_date.year)),                            # G14-1
         "from_date": rules.one_year_after(employee.join_date).isoformat(),
     }
@@ -215,7 +230,7 @@ def create_leave(*, employee, kind, start, end, actor, special_reason="", reason
         days = count_days(employee, start, end, kind) if end >= start else 0                  # G14-2: kind
         annual_left = 0
         if kind == rules.ANNUAL and end >= start:
-            annual_left = max(0, annual_entitled(employee, start) - annual_used(employee, start.year))
+            annual_left = tidy_days(max(0, annual_entitled(employee, start) - annual_used(employee, start.year)))
         cfg = LeaveSettings.for_org(employee.organization)                               # G14-1
         errors = rules.check_request(kind=kind, special_reason=special_reason, start=start, end=end, days=days,
                                      annual_left=annual_left, today=today, by_worker=by_worker,
