@@ -104,6 +104,12 @@ class EmployeeSerializer(serializers.ModelSerializer):
         mandor = attrs.get("mandor")
         if mandor is not None and self.instance is not None and mandor.pk == self.instance.pk:
             raise serializers.ValidationError({"mandor": "Karyawan tidak bisa menjadi mandor untuk dirinya sendiri."})
+        if mandor is not None and self.instance is not None:                                 # G25-0: no circles
+            from . import crew
+            from .bulk_views import atasan_map
+            if crew.would_loop(str(self.instance.pk), str(mandor.pk), atasan_map(self.context["org"])):
+                raise serializers.ValidationError({"mandor": f"{mandor.full_name} ada di bawah {self.instance.full_name}; "
+                                                             "atasan tidak boleh melingkar."})
         end, start = attrs.get("end_date"), attrs.get("join_date", getattr(self.instance, "join_date", None))
         if end and start and end < start:
             raise serializers.ValidationError({"end_date": "Tanggal keluar tidak boleh sebelum tanggal masuk."})
@@ -185,6 +191,10 @@ class EmployeeLoginView(APIView):
         try:
             pin = enable_login(emp, request.data.get("phone") or emp.login_phone or emp.phone,
                                request.data.get("pin") or None)
+            from apps.core.audit import record_audit                                     # G25-0: never the PIN
+            record_audit(organization=request.hr_org, actor=request.user, action="employee.phone_login", target=emp,
+                         summary=f"{emp.full_name}: login HP diaktifkan / PIN baru ({emp.login_phone})",
+                         after={"login_phone": emp.login_phone})
         except ValueError as err:
             return Response({"success": False, "message": str(err)}, status=status.HTTP_400_BAD_REQUEST)
         emp.refresh_from_db()

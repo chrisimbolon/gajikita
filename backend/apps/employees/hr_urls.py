@@ -21,6 +21,8 @@ from apps.leave.hr_views import HrLeaveAttachmentView, HrLeaveBalanceView, HrLea
 from apps.leave.hr_views import HrLeaveSettingsView                                      # G14-1
 
 from .hr_views import EmployeeDetailView, EmployeeListView, EmployeeLoginView
+from .bulk_views import BulkAtasanView, BulkPhoneLoginView                                  # G25-0
+from apps.attendance.settings_views import AttendanceSettingsView                          # G25-0
 from .import_views import EmployeeImportView, EmployeeTemplateView
 from apps.attendance.fingerprint_views import FingerprintImportView
 from apps.attendance.fingerprint_delete_views import FingerprintDeleteView
@@ -46,6 +48,9 @@ urlpatterns = [
     path("employees/",                EmployeeListView.as_view(),   name="hr-employees"),
     path("employees/<uuid:pk>/",      EmployeeDetailView.as_view(), name="hr-employee"),
     path("employees/<uuid:pk>/login/", EmployeeLoginView.as_view(), name="hr-employee-login"),
+    path("employees/bulk/atasan/",      BulkAtasanView.as_view(),     name="hr-employees-bulk-atasan"),   # G25-0
+    path("employees/bulk/phone-login/", BulkPhoneLoginView.as_view(), name="hr-employees-bulk-phone"),    # G25-0
+    path("attendance/settings/",        AttendanceSettingsView.as_view(), name="hr-attendance-settings"),  # G25-0
     # imports (G9)
     path("employees/import/",          EmployeeImportView.as_view(),   name="hr-employee-import"),
     path("employees/import/template/", EmployeeTemplateView.as_view(), name="hr-employee-template"),
