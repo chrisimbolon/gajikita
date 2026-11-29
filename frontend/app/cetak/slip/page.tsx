@@ -152,7 +152,7 @@ export default function SlipPrintPage() {
 
             <div style={{ marginTop: 12 }}>
               <div className="row"><span className="l red">SISA PINJAMAN</span><span className="a red">{s.loan_balance ? rp(s.loan_balance) : "-"}</span></div>
-              <div className="row"><span className="l red">SISA CUTI</span><span className="a red">{s.leave_left === null ? "-" : `${s.leave_left} HARI`}</span></div>
+              <div className="row"><span className="l red">SISA CUTI</span><span className="a red">{s.leave_left === null ? "-" : `${String(s.leave_left).replace(".", ",")} HARI`}</span></div>
             </div>
           </div>
           <div style={{ textAlign: "center", padding: "4px 0 2px" }}>
