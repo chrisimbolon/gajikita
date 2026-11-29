@@ -418,7 +418,7 @@ export default function PayRunPage() {
       )}
       {(run.notes ?? 0) > 0 && (                                             /* G18-0 */
         <div style={{ background: "#E7F1FB", color: "var(--midnight)", borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 12 }}>
-          <Info size={14} style={{ verticalAlign: "-2px" }} /> <b>{run.notes} catatan aturan upah (UU No. 27/2026):</b>{" "}
+          <Info size={14} style={{ verticalAlign: "-2px" }} /> <b>{run.notes} catatan di slip:</b>{" "}                {/* G23-3: not only UU wage rules any more (PPh, meals, SPL) */}
           {data.rows.filter((r) => (r.note_count ?? 0) > 0).map((r) => r.employee.full_name).join(" · ")}.
           <div style={{ fontSize: 12.5, marginTop: 2 }}>
             Hanya info, tidak menghalangi payroll. Klik barisnya (tanda <Info size={12} style={{ verticalAlign: "-1px" }} />) untuk melihat.
