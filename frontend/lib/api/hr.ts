@@ -104,6 +104,15 @@ export const MEAL_RULE_OPTIONS: [string, string][] = [
 export type EmployeeInput = Omit<Employee, "id" | "login_phone" | "must_change_pin" | "has_login" | "login_locked"
                                   | "machine_ids" | "attendance_exempt">;   // saved through machineApi / exemptionApi
 
+// G25-0 (29 Nov 2026): many people at once (Karyawan → pilih → Atur atasan / Aktifkan HP), and "Absen lewat HP"
+export interface AttendanceSettingsView { phone_clock: boolean; employees: number; phone_logins: number }
+export interface BulkPerson { id: string; employee_no: string; full_name: string }
+export interface BulkAtasanResult { message: string; changed: BulkPerson[]; unchanged: number;
+                                    skipped: (BulkPerson & { reason: string })[] }
+export interface PinSlip extends BulkPerson { login_phone: string; pin: string; reset: boolean }
+export interface BulkPhoneResult { message: string; company: string; done: PinSlip[];
+                                   skipped: (BulkPerson & { reason: string })[] }
+
 export const hrApi = {
   // employees
   async employees(q = ""): Promise<Employee[]> {
@@ -121,6 +130,22 @@ export const hrApi = {
   async enableLogin(id: string, phone: string): Promise<{ pin: string; login_phone: string; employee: Employee }> {
     const { data } = await api.post(`/api/hr/employees/${id}/login/`, { phone });
     return data;
+  },
+  async setAtasan(ids: string[], atasan: string | null): Promise<BulkAtasanResult> {               // G25-0
+    const { data } = await api.post("/api/hr/employees/bulk/atasan/", { ids, atasan });
+    return data;
+  },
+  async enablePhones(ids: string[], reset: boolean): Promise<BulkPhoneResult> {                   // G25-0
+    const { data } = await api.post("/api/hr/employees/bulk/phone-login/", { ids, reset });
+    return data;
+  },
+  async attendanceSettings(): Promise<AttendanceSettingsView> {                                  // G25-0
+    const { data } = await api.get("/api/hr/attendance/settings/");
+    return data.settings;
+  },
+  async saveAttendanceSettings(body: { phone_clock: boolean }): Promise<AttendanceSettingsView> {
+    const { data } = await api.patch("/api/hr/attendance/settings/", body);
+    return data.settings;
   },
 
   // sites

@@ -38,6 +38,7 @@ export interface TodayView {
   shift:      { name: string; start: string; end: string } | null;
   sites:      SiteView[];
   clocked_in: boolean;
+  phone_clock?: boolean;      // G25-0: false = the company clocks on the fingerprint machine only
   date:       string;
   events:     ClockEventView[];
 }
