@@ -44,10 +44,12 @@ class SplLogTests(base.PayRunTests):
 
     def test_the_log(self):
         s = self.client.get(URL, {"month": "2026-10"}).data["summary"]
-        self.assertEqual(s["by_issuer"], [{"name": "SPV Plant", "orders": 1, "person_days": 1, "minutes": 210}])
+        self.assertEqual(s["by_issuer"], [{"name": "SPV Plant", "orders": 1, "person_days": 1, "minutes": 210,
+                                           "rest_days": 0}])                            # G24-4: rest_days
         self.assertEqual([w["name"] for w in s["by_work"]], ["Cor lantai 2"])
         people = {p["employee"]["full_name"]: p for p in s["by_person"]}
-        self.assertEqual((people["Eka"]["minutes"], people["Andi"]["minutes"]), (210, 276 + 256 + 337))
+        # G24-4: hours as paid; the test company rounds to the nearest ½ hour: 276 -> 270, 256 -> 270, 337 -> 330
+        self.assertEqual((people["Eka"]["minutes"], people["Andi"]["minutes"]), (210, 270 + 270 + 330))
         self.assertEqual(people["Andi"]["long_days"], ["2026-10-03", "2026-10-15", "2026-10-17"])
         self.assertEqual((s["no_spl_minutes"], s["over_limit"]), (120, 1))
 
