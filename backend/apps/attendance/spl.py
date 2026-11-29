@@ -95,6 +95,30 @@ def over_limits(days):
     return sorted(long_days), sorted((w, m) for w, m in weeks.items() if m > WEEK_LIMIT)
 
 
+def paid_time(days, mode, rounding):
+    """
+    G24-4 (29 Nov 2026): [(minutes, rest_day)] -> (minutes paid as hours, rest days paid per day), the way the payroll
+    pays them, so the SPL page says the same as "Siap gajian?" and the Lembur page:
+      Tarif tetap ("flat")  each day rounded on its own (engine.round_overtime; DKCB blok 15/45: 2 j 37 mnt -> 2 j 30),
+                            a rest day = one day at the company's day rate (its hours don't count as hours)
+      PP 35                 the exact minutes (as the Lembur page and frontend lib/overtimeInput.paidMinutes)
+    Rounding a rounded number gives the same number. The UU limits (4 h / 18 h) keep the minutes before rounding.
+    """
+    from apps.payroll.engine import FLAT, round_overtime
+    minutes = rest = 0
+    for m, rest_day in days:
+        m = int(m or 0)
+        if m <= 0:
+            continue
+        if mode != FLAT:
+            minutes += m
+        elif rest_day:
+            rest += 1
+        else:
+            minutes += round_overtime(m, rounding)
+    return minutes, rest
+
+
 def limit_text(name, long_days, heavy_weeks):
     parts = ([f"{len(long_days)} hari lebih dari 4 jam"] if long_days else []) + \
             ([f"{len(heavy_weeks)} minggu lebih dari 18 jam"] if heavy_weeks else [])
