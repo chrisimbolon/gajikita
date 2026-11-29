@@ -259,6 +259,14 @@ export const payrollApi = {
     const { data } = await api.get(`/api/hr/payroll/runs/${runId}/slips/`, { params: lineId ? { line: lineId } : {} });
     return data;
   },
+  async daftarGaji(runId: string, filename: string): Promise<void> {                          // G24-1
+    const { data } = await api.get(`/api/hr/payroll/runs/${runId}/daftar-gaji/`, { responseType: "blob", timeout: 120000 });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(data as Blob);
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  },
   async transfers(runId: string): Promise<TransferList> {
     const { data } = await api.get(`/api/hr/payroll/runs/${runId}/transfers/`);
     return data;
