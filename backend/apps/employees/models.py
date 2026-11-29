@@ -113,7 +113,7 @@ class Employee(TenantScopedModel):
     default_shift = models.ForeignKey("sites.Shift", null=True, blank=True, on_delete=models.SET_NULL,
                                       related_name="+", verbose_name="Shift Utama")
     mandor        = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL,
-                                      related_name="crew", verbose_name="Mandor")
+                                      related_name="crew", verbose_name="Atasan (SPV)")      # G25-0: the SPV (was "Mandor")
     # The login this worker uses to clock in (phone + PIN login comes in G2).
     user          = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True,
                                          on_delete=models.SET_NULL, related_name="employee")
