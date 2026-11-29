@@ -139,7 +139,7 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
           {kind === "annual" && balance && (
             <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 4 }}>
               {balance.long_rest_year ? `Tahun ${balance.year} ada istirahat panjang: tidak ada cuti tahunan (Pasal 118 ayat 4)`
-                : balance.entitled > 0 ? `Sisa cuti tahunan ${balance.year}: ${balance.left} dari ${balance.entitled} hari`
+                : balance.entitled > 0 ? `Sisa cuti tahunan ${balance.year}: ${String(balance.left).replace(".", ",")} dari ${balance.entitled} hari`
                                        : `Belum berhak cuti tahunan (mulai ${periodText(balance.from_date, balance.from_date)})`}
             </div>
           )}
