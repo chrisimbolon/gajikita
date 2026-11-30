@@ -1,45 +1,66 @@
 // =============================================================================
 // === frontend/lib/api/teamOvertime.ts ===
 // Lembur from the phone (G25-1, 30 Nov 2026). Mirrors backend/apps/attendance/team_views.py.
-// The atasan (SPV) orders lembur for his crew (up to 7 days after the work); each worker answers Setuju / Tidak.
+// G25-1b (Anthony's call, 30 Nov evening): the atasan (SPV) posts a rencana lembur, his crew tap "Ikut lembur",
+// he accepts (Lab / Pompa) or refuses each one and sends it to HR. Lembur nobody asked for he records from his
+// manual log ("Catat dari log", up to 7 days after the work); that record counts as the worker's consent.
 // =============================================================================
 import api from "@/lib/api";
 
 export type Consent = "yes" | "pending" | "no";
 export type PayAs = "overtime" | "incentive";            // Lab (jam lembur) / Pompa (insentif, bukan jam lembur)
+export type Approval = "approved" | "pending" | "rejected";   // G25-1b: the SPV's decision on a rencana
 
 export interface PhoneOrderHead {
   id: string; number: number; start_date: string; end_date: string; work: string;
   site: { id: string; name: string } | null; planned_start: string | null; planned_end: string | null;
   issued_by: string; from_phone: boolean; note: string;
+  kind: "order" | "plan"; sent_at: string | null;          // G25-1b
 }
-export interface MyOvertime { id: string; consent: Consent; pay_as: PayAs; order: PhoneOrderHead; can_answer: boolean }
-export interface TeamPerson { id: string; full_name: string; employee_no: string; consent: Consent; pay_as: PayAs }
-export interface TeamOrder extends PhoneOrderHead { can_change: boolean; change_note: string; people: TeamPerson[] }
+export interface MyOvertime {
+  id: string; consent: Consent; consent_via: string; pay_as: PayAs; approval: Approval; approval_note: string;
+  order: PhoneOrderHead; can_answer: boolean;
+}
+export interface PlanCard extends PhoneOrderHead {      // my atasan's open rencana
+  my: MyOvertime | null; can_join: boolean; can_leave: boolean; join_note: string;
+}
+export interface TeamPerson {
+  id: string; full_name: string; employee_no: string; consent: Consent; consent_via: string; pay_as: PayAs;
+  approval: Approval; approval_note: string; dual: boolean; eligible: boolean;
+}
+export interface TeamOrder extends PhoneOrderHead {
+  is_mine: boolean; can_change: boolean; can_edit: boolean; can_send: boolean; send_note: string; waiting: number;
+  change_note: string; people: TeamPerson[];
+}
 export interface CrewMember {
   id: string; full_name: string; employee_no: string; overtime_eligible: boolean; overtime_or_incentive: boolean;
 }
 export interface Unmatched {
   employee: { id: string; full_name: string; employee_no: string };
   date: string; minutes: number; rest_day: boolean; in: string | null; out: string | null;
+  asked: number | null;                                   // G25-1b: he asked on my rencana N, I haven't decided
 }
 export interface OvertimeRules { overtime_mode: string; overtime_rounding: string; rest_day_rate: string | null }
 export interface OvertimeHome {
   employee: { id: string; full_name: string };
   atasan: string | null;
   is_atasan: boolean;
+  plans: PlanCard[];
   mine: MyOvertime[];
   team?: {
-    crew: CrewMember[]; earliest: string; latest: string; max_days: number;
+    crew: CrewMember[]; today: string; earliest: string; latest: string; max_days: number; susulan_days: number;
     orders: TeamOrder[]; unmatched: Unmatched[]; sites: { id: string; name: string }[]; rules: OvertimeRules;
   };
   message?: string;
 }
-export interface OrderBody {
+export interface TermsBody {
   start_date: string; end_date: string; work: string; site: string | null;
   planned_start: string | null; planned_end: string | null; note: string;
+}
+export interface OrderBody extends TermsBody {
   people: { employee: string; pay_as: PayAs }[];
 }
+export interface Decision { employee: string; decision: "approved" | "rejected"; pay_as: PayAs; note: string }
 
 const HOME = "/api/worker/overtime/";
 
@@ -48,7 +69,7 @@ export const teamOvertimeApi = {
     const { data } = await api.get(HOME);
     return data;
   },
-  async brief(): Promise<{ is_atasan: boolean; to_answer: number }> {
+  async brief(): Promise<{ is_atasan: boolean; to_answer: number; to_join?: number; to_decide?: number }> {
     const { data } = await api.get(HOME, { params: { brief: "1" } });
     return data;
   },
@@ -56,6 +77,7 @@ export const teamOvertimeApi = {
     const { data } = await api.post(`${HOME}answer/${rowId}/`, { answer, reason });
     return data;
   },
+  // "Catat dari log"
   async create(body: OrderBody): Promise<OvertimeHome> {
     const { data } = await api.post(`${HOME}orders/`, body);
     return data;
@@ -68,10 +90,41 @@ export const teamOvertimeApi = {
     const { data } = await api.post(`${HOME}orders/${id}/cancel/`, { note });
     return data;
   },
+  // G25-1b: the rencana lembur
+  async createPlan(body: TermsBody): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}plans/`, body);
+    return data;
+  },
+  async updatePlan(id: string, body: TermsBody): Promise<OvertimeHome> {
+    const { data } = await api.patch(`${HOME}plans/${id}/`, body);
+    return data;
+  },
+  async join(id: string): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}plans/${id}/join/`, {});
+    return data;
+  },
+  async leave(id: string): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}plans/${id}/leave/`, {});
+    return data;
+  },
+  async decide(id: string, decisions: Decision[]): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}plans/${id}/decide/`, { decisions });
+    return data;
+  },
+  async send(id: string): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}plans/${id}/send/`, {});
+    return data;
+  },
 };
 
 export const CONSENT_TEXT: Record<Consent, { text: string; color: string }> = {
   yes: { text: "Setuju", color: "#2E7D4F" },
   pending: { text: "Belum menjawab", color: "#9A6700" },
   no: { text: "Tidak setuju", color: "var(--danger)" },
+};
+
+export const APPROVAL_TEXT: Record<Approval, { text: string; color: string }> = {
+  approved: { text: "Disetujui atasan", color: "#2E7D4F" },
+  pending: { text: "Menunggu atasan", color: "#9A6700" },
+  rejected: { text: "Ditolak atasan", color: "var(--danger)" },
 };

@@ -15,8 +15,10 @@ export interface SplOrder {
   planned_start: string | null; planned_end: string | null; issued_by_name: string;
   source: string; source_label: string; note: string; status: "active" | "cancelled"; cancel_note: string;
   has_attachment: boolean; created_by: string; created_at: string;
+  kind?: "order" | "plan"; plan_sent_at?: string | null;                                  // G25-1b: rencana lembur
   people: { employee: SplPerson; consent: "yes" | "pending" | "no";
             consent_via?: string; pay_as?: "overtime" | "incentive";                          // G25-1
+            approval?: "approved" | "pending" | "rejected"; approval_note?: string;           // G25-1b
             days: { date: string; proposed: number; paid: number; state: SplDayState; over_plan: number;
                     rest_day?: boolean }[] }[];                                           // G24-4: rest_day
 }
