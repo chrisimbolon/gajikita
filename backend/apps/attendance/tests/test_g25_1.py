@@ -1,8 +1,10 @@
 """
-G25-1 (30 Nov 2026) — lembur from the phone: the atasan (SPV) orders it for his own crew (up to 7 days after the
-work), each worker answers Setuju / Tidak setuju, and a pump operator's day can be "Pompa (insentif)": no lembur
-hours. HR's SPL page shows it all and never overwrites a worker's own answer. Made-up company, people and times
+G25-1 (30 Nov 2026) — lembur from the phone: the atasan (SPV) records lembur for his own crew (up to 7 days after the
+work), a worker answers Setuju / Tidak setuju on HR's SPL, and a pump operator's day can be "Pompa (insentif)": no
+lembur hours. HR's SPL page shows it all and never overwrites a worker's own answer. Made-up company, people and times
 (test_payrun's PT Beton Bintan: Andi is the atasan of Budi and Eka; "today" is 20 Oct 2026).
+G25-1b (30 Nov evening, Anthony's call): the SPV's order is now "Catat dari log": only work already done, and it
+counts as the worker's consent (nobody is asked afterwards). The rencana lembur is tested in test_g25_1b.py.
 """
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace as NS
@@ -94,7 +96,7 @@ class TeamOvertimeTests(base.PayRunTests):
         self.client.force_authenticate(e.user)
 
     def order(self, **kw):
-        body = {"start_date": "2026-10-21", "work": "Cor lantai 2", "planned_start": "17:00", "planned_end": "21:00",
+        body = {"start_date": "2026-10-19", "work": "Cor lantai 2", "planned_start": "17:00", "planned_end": "21:00",
                 "people": [{"employee": str(self.eka.pk)}, {"employee": str(self.budi.pk), "pay_as": "incentive"}]}
         body.update(kw)
         self.as_(self.andi)
@@ -106,7 +108,7 @@ class TeamOvertimeTests(base.PayRunTests):
     def test_the_atasan_sees_his_crew_the_worker_his_orders(self):
         self.as_(self.eka)
         body = self.client.get(HOME).data
-        self.assertEqual((body["is_atasan"], body["mine"], body["atasan"]), (False, [], "Andi"))
+        self.assertEqual((body["is_atasan"], body["mine"], body["plans"], body["atasan"]), (False, [], [], "Andi"))
         self.assertNotIn("team", body)
         self.as_(self.andi)
         team = self.client.get(HOME).data["team"]
@@ -115,12 +117,32 @@ class TeamOvertimeTests(base.PayRunTests):
         self.assertEqual([(u["employee"]["full_name"], u["date"]) for u in team["unmatched"]],
                          [("Eka", "2026-10-15"), ("Eka", "2026-10-14")])
 
-    def test_order_then_each_worker_answers(self):
+    def test_catat_dari_log_counts_as_consent(self):
         r = self.order()
         self.assertEqual(r.status_code, 201, r.data)
         x = OvertimeOrder.objects.get()
-        self.assertEqual((x.source, x.issued_by_id, x.issued_by_name), ("phone", self.andi.pk, "Andi"))
-        self.assertEqual((self.row(self.eka).consent, self.row(self.budi).pay_as), ("pending", "incentive"))
+        self.assertEqual((x.source, x.kind, x.issued_by_id, x.issued_by_name), ("phone", "order", self.andi.pk, "Andi"))
+        self.assertEqual((self.row(self.eka).consent, self.row(self.eka).consent_via, self.row(self.eka).approval),
+                         ("yes", "atasan", "approved"))
+        self.assertEqual(self.row(self.budi).pay_as, "incentive")
+        index = S.spl_index(self.org.id, None, date(2026, 10, 19), date(2026, 10, 19))
+        self.assertIn((self.eka.pk, date(2026, 10, 19)), index)
+        self.assertIn((self.budi.pk, date(2026, 10, 19)), index)
+        self.as_(self.eka)                                    # nothing to answer: the record is the consent
+        brief = self.client.get(HOME, {"brief": "1"}).data
+        self.assertEqual((brief["to_answer"], brief["to_join"]), (0, 0))
+        mine = self.client.get(HOME).data["mine"]
+        self.assertEqual([(m["consent_via"], m["can_answer"]) for m in mine], [("atasan", False)])
+        r = self.client.post(f"{HOME}answer/{self.row(self.eka).pk}/", {"answer": "no"}, format="json")
+        self.assertIn("dicatat atasan", r.data["message"])
+        self.assertEqual(self.row(self.eka).consent, "yes")
+
+    def test_a_worker_answers_hrs_spl_on_the_phone(self):
+        self.client.force_authenticate(self.hr)
+        r = self.client.post(SPL + "?month=2026-10", {"start_date": "2026-10-21", "work": "Cor", "consent": "pending",
+                                                      "employee_ids": [str(self.eka.pk), str(self.budi.pk)]},
+                             format="json")
+        self.assertEqual(r.status_code, 201, r.data)
         self.as_(self.eka)
         self.assertEqual(self.client.get(HOME, {"brief": "1"}).data["to_answer"], 1)
         r = self.client.post(f"{HOME}answer/{self.row(self.eka).pk}/", {"answer": "yes"}, format="json")
@@ -140,9 +162,10 @@ class TeamOvertimeTests(base.PayRunTests):
         self.assertIn("atasan Anda", self.order(people=[{"employee": str(self.andi.pk)}]).data["message"])
         self.assertEqual(self.order(people=[{"employee": str(self.citra.pk)}]).status_code, 400)     # not his crew
         self.assertIn("7 hari", self.order(start_date="2026-10-12").data["message"])
+        self.assertIn("Rencana lembur", self.order(start_date="2026-10-21").data["message"])        # G25-1b: not yet worked
         self.assertIn("Eka", self.order(people=[{"employee": str(self.eka.pk), "pay_as": "incentive"}]).data["message"])
         self.as_(self.eka)                                                                           # not an atasan
-        self.assertEqual(self.client.post(ORDERS, {"start_date": "2026-10-21", "work": "Cor", "people": []},
+        self.assertEqual(self.client.post(ORDERS, {"start_date": "2026-10-19", "work": "Cor", "people": []},
                                           format="json").status_code, 403)
         self.assertFalse(OvertimeOrder.objects.exists())
 
@@ -151,24 +174,20 @@ class TeamOvertimeTests(base.PayRunTests):
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual([u["date"] for u in r.data["team"]["unmatched"]], ["2026-10-14"])
 
-    def test_changing_the_work_asks_again_adding_people_does_not(self):
+    def test_changing_a_record_asks_nobody(self):
         self.order(people=[{"employee": str(self.eka.pk)}])
         x = OvertimeOrder.objects.get()
-        self.as_(self.eka)
-        self.client.post(f"{HOME}answer/{self.row(self.eka).pk}/", {"answer": "yes"}, format="json")
-        self.as_(self.andi)
-        both = [{"employee": str(self.eka.pk)}, {"employee": str(self.budi.pk)}]
-        r = self.client.patch(f"{ORDERS}{x.pk}/", {"start_date": "2026-10-21", "work": "Cor lantai 2",
+        both = [{"employee": str(self.eka.pk)}, {"employee": str(self.budi.pk), "pay_as": "incentive"}]
+        r = self.client.patch(f"{ORDERS}{x.pk}/", {"start_date": "2026-10-19", "work": "Cor lantai 3",
                                                     "planned_start": "17:00", "planned_end": "21:00", "people": both},
                               format="json")
         self.assertEqual(r.status_code, 200, r.data)
-        self.assertEqual((self.row(self.eka).consent, self.row(self.budi).consent), ("yes", "pending"))
-        r = self.client.patch(f"{ORDERS}{x.pk}/", {"start_date": "2026-10-21", "work": "Cor lantai 3",
-                                                    "planned_start": "17:00", "planned_end": "21:00", "people": both},
+        self.assertEqual([(self.row(e).consent, self.row(e).consent_via, self.row(e).pay_as) for e in (self.eka, self.budi)],
+                         [("yes", "atasan", "overtime"), ("yes", "atasan", "incentive")])
+        r = self.client.patch(f"{ORDERS}{x.pk}/", {"start_date": "2026-10-22", "work": "Cor", "people": both},
                               format="json")
-        self.assertIn("menjawab lagi", r.data["message"])
-        self.assertEqual(self.row(self.eka).consent, "pending")
-        r = self.client.post(f"{ORDERS}{x.pk}/cancel/", {"note": "Cor ditunda"}, format="json")
+        self.assertIn("Rencana lembur", r.data["message"])                    # a record can't move into the future
+        r = self.client.post(f"{ORDERS}{x.pk}/cancel/", {"note": "Salah catat"}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         x.refresh_from_db()
         self.assertEqual(x.status, "cancelled")
@@ -202,13 +221,15 @@ class TeamOvertimeTests(base.PayRunTests):
         self.assertEqual(self.client.post(f"{ORDERS}{x.pk}/cancel/", {}, format="json").status_code, 404)
 
     def test_hr_form_keeps_the_phone_answers_and_marks_pompa(self):
-        self.order(people=[{"employee": str(self.eka.pk)}, {"employee": str(self.budi.pk)}])
+        self.client.force_authenticate(self.hr)
+        body = {"start_date": "2026-10-21", "work": "Cor lantai 2", "consent": "pending",
+                "employee_ids": [str(self.eka.pk), str(self.budi.pk)]}
+        self.client.post(SPL + "?month=2026-10", body, format="json")
+        x = OvertimeOrder.objects.get()
         self.as_(self.budi)
         self.client.post(f"{HOME}answer/{self.row(self.budi).pk}/", {"answer": "no"}, format="json")
-        x = OvertimeOrder.objects.get()
         self.client.force_authenticate(self.hr)
-        body = {"start_date": "2026-10-21", "work": "Cor lantai 2", "consent": "yes",
-                "employee_ids": [str(self.eka.pk), str(self.budi.pk)], "incentive_ids": [str(self.budi.pk)]}
+        body = {**body, "consent": "yes", "incentive_ids": [str(self.budi.pk)]}
         r = self.client.patch(f"{SPL}{x.pk}/?month=2026-10", body, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual((self.row(self.budi).consent, self.row(self.budi).pay_as), ("no", "incentive"))
