@@ -4,9 +4,10 @@
 // =============================================================================
 import api from "@/lib/api";
 
-export interface SplPerson { id: string; full_name: string; employee_no: string; overtime_eligible: boolean }
+export interface SplPerson { id: string; full_name: string; employee_no: string; overtime_eligible: boolean;
+                             overtime_or_incentive?: boolean }                                  // G25-1
 
-export type SplDayState = "spl" | "decided" | "waiting" | "none";
+export type SplDayState = "spl" | "decided" | "waiting" | "none" | "incentive";            // G25-1: incentive
 
 export interface SplOrder {
   id: string; number: number; start_date: string; end_date: string; work: string;
@@ -15,6 +16,7 @@ export interface SplOrder {
   source: string; source_label: string; note: string; status: "active" | "cancelled"; cancel_note: string;
   has_attachment: boolean; created_by: string; created_at: string;
   people: { employee: SplPerson; consent: "yes" | "pending" | "no";
+            consent_via?: string; pay_as?: "overtime" | "incentive";                          // G25-1
             days: { date: string; proposed: number; paid: number; state: SplDayState; over_plan: number;
                     rest_day?: boolean }[] }[];                                           // G24-4: rest_day
 }
@@ -50,6 +52,7 @@ export interface SplInput {
   start_date: string; end_date: string; work: string; site: string | null;
   planned_start: string | null; planned_end: string | null; issued_by_name: string;
   employee_ids: string[]; consent: "yes" | "pending"; note: string;
+  incentive_ids?: string[];                                                                  // G25-1: Pompa
   attachment?: File | null; remove_attachment?: boolean;
 }
 
@@ -57,6 +60,7 @@ function toForm(body: SplInput): FormData {
   const f = new FormData();
   for (const [k, v] of Object.entries(body)) {
     if (k === "employee_ids") (v as string[]).forEach((id) => f.append("employee_ids", id));
+    else if (k === "incentive_ids") (v as string[]).forEach((id) => f.append("incentive_ids", id));   // G25-1
     else if (k === "attachment") { if (v) f.append("attachment", v as File); }
     else if (typeof v === "boolean") f.append(k, v ? "true" : "false");
     else f.append(k, v == null ? "" : String(v));

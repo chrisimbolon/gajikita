@@ -71,6 +71,7 @@ export interface Employee {
   ptkp_checked?:     boolean;                   // G16-2
   attendance_bonus?: string;
   overtime_eligible: boolean;
+  overtime_or_incentive?: boolean;   // G25-1: lembur can be paid as an incentive instead (pump operator)
   bpjs_tk_enrolled:  boolean;
   meal_rule:         "" | "none" | "present_day" | "overtime_day" | "late_out";   // G12d
   bank_name:         string;
