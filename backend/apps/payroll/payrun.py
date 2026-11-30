@@ -175,7 +175,7 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
         if day is not None and r.needs_review and not day.decision:
             nums["review_days"] += 1
         if day is not None and not day.decision and r.overtime_proposed_minutes and day.overtime_approved_minutes is None \
-                and not r.overtime_spl_minutes and not r.overtime_no_spl:             # G17-E1: SPL mode decides those
+                and not r.overtime_spl_minutes and not r.overtime_no_spl and not r.spl_incentive:   # G17-E1; G25-1
             nums["overtime_open_days"] += 1                                            # G17-7
         forgiven = day is not None and day.waive_late and day.decision != "rejected"   # G17-7: "Maafkan" alone
         one_tap = bool(cfg.single_tap_half_day and r.half_day and not forgiven)
