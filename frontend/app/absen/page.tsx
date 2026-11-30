@@ -56,12 +56,13 @@ export default function AbsenPage() {
   const kindRef = useRef<ClockKind>("in");
   const flushing = useRef(false);
   const [leaveWaiting, setLeaveWaiting] = useState(0);     // site manager: crew leave requests waiting (G7)
-  const [otAnswer, setOtAnswer] = useState(0);             // G25-1: lembur orders waiting for my answer
+  const [otAnswer, setOtAnswer] = useState(0);             // G25-1: lembur waiting for me (G25-1b: + rencana, decisions)
 
   useEffect(() => {
     if (!tokenStorage.getAccess()) return;
     workerLeaveApi.mine().then((m) => setLeaveWaiting(m.to_approve.length)).catch(() => { /* no signal: no badge */ });
-    teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer)).catch(() => { /* no signal: no badge */ });   // G25-1
+    teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0)))   // G25-1b
+      .catch(() => { /* no signal: no badge */ });
   }, []);
 
   // ── today's state from the server (or the last copy when there's no signal) ──
@@ -304,11 +305,11 @@ export default function AbsenPage() {
         <Timer size={20} style={{ color: "var(--midnight)" }} />
         <div style={{ flexGrow: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>Lembur</div>
-          <div style={{ fontSize: 13, color: "var(--steel)" }}>Perintah lembur dan persetujuan</div>
+          <div style={{ fontSize: 13, color: "var(--steel)" }}>Rencana lembur, ikut lembur, keputusan atasan</div>
         </div>
         {otAnswer > 0 && (
           <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999, padding: "2px 10px",
-                         fontWeight: 800, fontSize: 13 }}>{otAnswer} perlu dijawab</span>
+                         fontWeight: 800, fontSize: 13 }}>{otAnswer} menunggu Anda</span>
         )}
         <ChevronRight size={18} style={{ color: "var(--steel)" }} />
       </Link>

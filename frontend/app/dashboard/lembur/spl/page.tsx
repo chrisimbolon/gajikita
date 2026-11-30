@@ -177,6 +177,13 @@ export default function SplPageView() {
                   <td style={{ whiteSpace: "nowrap" }}>{span(o.start_date, o.end_date)}</td>
                   <td>{o.work}{o.site && <div style={hint}>{o.site.name}</div>}
                     {o.issued_by_name && <div style={hint}>Dari: {o.issued_by_name}{o.source === "phone" ? " (lewat HP)" : ""}</div>}
+                    {o.kind === "plan" && (                                                   /* G25-1b */
+                      <div style={{ ...hint, color: o.plan_sent_at ? "#2E7D4F" : "#9A6700" }}>
+                        Rencana lembur (karyawan ikut) · {o.plan_sent_at
+                          ? `dikirim ke HR ${new Date(o.plan_sent_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" })}`
+                          : "belum dikirim atasan"}
+                      </div>
+                    )}
                     {o.has_attachment && <button className="btn-ghost" style={{ marginTop: 4 }} onClick={() => openPhoto(o)}><Paperclip size={13} /> Foto SPL</button>}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{o.planned_start ? `${o.planned_start}–${o.planned_end}` : "-"}</td>
                   <td>
@@ -186,6 +193,9 @@ export default function SplPageView() {
                         {p.consent === "pending" && <span style={{ color: "#2563A8", fontSize: 12.5 }}> · persetujuan belum tercatat</span>}
                         {p.consent === "no" && <span style={{ color: "var(--danger)", fontSize: 12.5 }}> · tidak setuju (tidak dihitung SPL)</span>}
                         {p.consent === "yes" && p.consent_via === "phone" && <span style={{ color: "#2E7D4F", fontSize: 12.5 }}> · setuju lewat HP</span>}
+                        {p.consent === "yes" && p.consent_via === "atasan" && <span style={{ color: "#2E7D4F", fontSize: 12.5 }}> · dicatat atasan (log)</span>}
+                        {p.approval === "pending" && <span style={{ color: "#9A6700", fontSize: 12.5 }}> · menunggu keputusan atasan (belum dihitung)</span>}
+                        {p.approval === "rejected" && <span style={{ color: "var(--danger)", fontSize: 12.5 }}> · ditolak atasan{p.approval_note ? `: ${p.approval_note}` : ""} (tidak dihitung)</span>}
                         {p.pay_as === "incentive" && <span style={{ color: "#5B3F94", fontSize: 12.5, fontWeight: 700 }}> · Pompa (insentif)</span>}
                         <div style={{ fontSize: 12.5 }}>
                           {p.days.length === 0 ? <span style={{ color: "var(--steel)" }}>belum ada absen</span>
