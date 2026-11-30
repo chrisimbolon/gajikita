@@ -38,7 +38,7 @@ function npwpText(value: string): string {
 
 const blank = (): Form => ({
   employee_no: "", full_name: "", position: "", fingerprint_id: "", probation_end_date: "", nik: "", npwp: "", ptkp_status: "TK/0", gender: "", ptkp_checked: false, join_date: todayISO(), end_date: "",
-  employment_type: "pkwtt", pay_type: "monthly", base_rate: "0", fixed_allowance: "0", overtime_eligible: true, bpjs_tk_enrolled: true, meal_rule: "",
+  employment_type: "pkwtt", pay_type: "monthly", base_rate: "0", fixed_allowance: "0", overtime_eligible: true, overtime_or_incentive: false, bpjs_tk_enrolled: true, meal_rule: "",
   jht_by_company: false, pph21_by_company: false, pph21_gross_up: true, attendance_bonus: "0", bpjs_wage: null, jp_enrolled: false,                       // G13-3
   bank_name: "", bank_account_no: "",
   bank_account_name: "", bpjs_kesehatan_no: "", bpjs_tk_no: "", phone: "", sites: [], default_site: null,
@@ -50,6 +50,7 @@ const fromEmployee = (e: Employee): Form => ({
   probation_end_date: e.probation_end_date ?? "", nik: e.nik, npwp: e.npwp, ptkp_status: e.ptkp_status, gender: e.gender ?? "", ptkp_checked: !!e.ptkp_checked,
   join_date: e.join_date, end_date: e.end_date ?? "", employment_type: e.employment_type, pay_type: e.pay_type,
   base_rate: e.base_rate, fixed_allowance: e.fixed_allowance, overtime_eligible: e.overtime_eligible,
+  overtime_or_incentive: !!e.overtime_or_incentive,                                                // G25-1
   bpjs_tk_enrolled: e.bpjs_tk_enrolled, meal_rule: e.meal_rule ?? "",
   jht_by_company: !!e.jht_by_company, pph21_by_company: !!e.pph21_by_company, pph21_gross_up: e.pph21_gross_up ?? true, attendance_bonus: e.attendance_bonus ?? "0",
   bpjs_wage: e.bpjs_wage ?? null, jp_enrolled: !!e.jp_enrolled,                                   // G16-1
@@ -465,6 +466,13 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
         <input type="checkbox" checked={form.overtime_eligible} onChange={(e) => set("overtime_eligible", e.target.checked)} />
         Berhak upah lembur (PP 35/2021)
       </label>
+      {form.overtime_eligible && (                                                             /* G25-1 */
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 14, marginBottom: 12, marginTop: -4 }}>
+          <input type="checkbox" checked={!!form.overtime_or_incentive} onChange={(e) => set("overtime_or_incentive", e.target.checked)} />
+          <span>Lembur bisa diganti insentif
+            <span style={{ display: "block", fontSize: 12.5, color: "var(--steel)" }}>Mis. operator pompa: atasan memilih per perintah lembur, Lab (jam lembur) atau Pompa (insentif, bukan jam lembur).</span></span>
+        </label>
+      )}
       <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, marginBottom: 12 }}>
         <input type="checkbox" checked={form.bpjs_tk_enrolled} onChange={(e) => set("bpjs_tk_enrolled", e.target.checked)} />
         Terdaftar BPJS Ketenagakerjaan (JHT 2% dipotong dari gaji)

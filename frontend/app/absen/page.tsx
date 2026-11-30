@@ -18,7 +18,8 @@ import {
 } from "@/lib/attendance";
 import { tokenStorage } from "@/lib/auth";
 import { workerLeaveApi } from "@/lib/api/leave";
-import { CalendarOff, ChevronRight, CloudOff, Loader2, LogIn, LogOut, MapPin, Navigation, Repeat } from "lucide-react";
+import { CalendarOff, ChevronRight, CloudOff, Loader2, LogIn, LogOut, MapPin, Navigation, Repeat, Timer } from "lucide-react";
+import { teamOvertimeApi } from "@/lib/api/teamOvertime";                                  // G25-1
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -55,10 +56,12 @@ export default function AbsenPage() {
   const kindRef = useRef<ClockKind>("in");
   const flushing = useRef(false);
   const [leaveWaiting, setLeaveWaiting] = useState(0);     // site manager: crew leave requests waiting (G7)
+  const [otAnswer, setOtAnswer] = useState(0);             // G25-1: lembur orders waiting for my answer
 
   useEffect(() => {
     if (!tokenStorage.getAccess()) return;
     workerLeaveApi.mine().then((m) => setLeaveWaiting(m.to_approve.length)).catch(() => { /* no signal: no badge */ });
+    teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer)).catch(() => { /* no signal: no badge */ });   // G25-1
   }, []);
 
   // ── today's state from the server (or the last copy when there's no signal) ──
@@ -294,6 +297,21 @@ export default function AbsenPage() {
       </p>
       </>
       )}
+
+      {/* lembur (G25-1): orders to answer; an atasan orders lembur for his crew */}
+      <Link href="/absen/lembur" className="card" style={{ padding: "14px 16px", marginBottom: 10, display: "flex", alignItems: "center",
+                                                      gap: 12, textDecoration: "none", color: "var(--ink)" }}>
+        <Timer size={20} style={{ color: "var(--midnight)" }} />
+        <div style={{ flexGrow: 1 }}>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>Lembur</div>
+          <div style={{ fontSize: 13, color: "var(--steel)" }}>Perintah lembur dan persetujuan</div>
+        </div>
+        {otAnswer > 0 && (
+          <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999, padding: "2px 10px",
+                         fontWeight: 800, fontSize: 13 }}>{otAnswer} perlu dijawab</span>
+        )}
+        <ChevronRight size={18} style={{ color: "var(--steel)" }} />
+      </Link>
 
       {/* cuti / izin (G7) */}
       <Link href="/absen/cuti" className="card" style={{ padding: "14px 16px", marginBottom: 14, display: "flex", alignItems: "center",

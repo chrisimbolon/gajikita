@@ -35,11 +35,12 @@ const STATE: Record<string, { text: string; color: string }> = {
   decided: { text: "keputusan HR", color: "var(--midnight)" },
   waiting: { text: "menunggu HR", color: "#9A6700" },
   none: { text: "tidak ada lembur di finger", color: "var(--steel)" },
+  incentive: { text: "insentif pompa (bukan jam lembur)", color: "#5B3F94" },                // G25-1
 };
 
 function blank(date: string): SplInput {
   return { start_date: date, end_date: date, work: "", site: null, planned_start: null, planned_end: null,
-           issued_by_name: "", employee_ids: [], consent: "yes", note: "", attachment: null };
+           issued_by_name: "", employee_ids: [], consent: "yes", note: "", attachment: null, incentive_ids: [] };
 }
 
 export default function SplPageView() {
@@ -76,6 +77,7 @@ export default function SplPageView() {
     start_date: o.start_date, end_date: o.end_date, work: o.work, site: o.site?.id ?? null,
     planned_start: o.planned_start, planned_end: o.planned_end, issued_by_name: o.issued_by_name,
     employee_ids: o.people.map((p) => p.employee.id), consent: o.people.every((p) => p.consent === "yes") ? "yes" : "pending",
+    incentive_ids: o.people.filter((p) => p.pay_as === "incentive").map((p) => p.employee.id),   // G25-1
     note: o.note, attachment: null } });
 
   if (!data) {
@@ -174,14 +176,17 @@ export default function SplPageView() {
                   <td className="mono">{o.number}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{span(o.start_date, o.end_date)}</td>
                   <td>{o.work}{o.site && <div style={hint}>{o.site.name}</div>}
-                    {o.issued_by_name && <div style={hint}>Dari: {o.issued_by_name}</div>}
+                    {o.issued_by_name && <div style={hint}>Dari: {o.issued_by_name}{o.source === "phone" ? " (lewat HP)" : ""}</div>}
                     {o.has_attachment && <button className="btn-ghost" style={{ marginTop: 4 }} onClick={() => openPhoto(o)}><Paperclip size={13} /> Foto SPL</button>}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{o.planned_start ? `${o.planned_start}–${o.planned_end}` : "-"}</td>
                   <td>
                     {o.people.map((p) => (
                       <div key={p.employee.id} style={{ marginBottom: 4 }}>
                         <b>{p.employee.full_name}</b>
-                        {p.consent !== "yes" && <span style={{ color: "#2563A8", fontSize: 12.5 }}> · persetujuan belum tercatat</span>}
+                        {p.consent === "pending" && <span style={{ color: "#2563A8", fontSize: 12.5 }}> · persetujuan belum tercatat</span>}
+                        {p.consent === "no" && <span style={{ color: "var(--danger)", fontSize: 12.5 }}> · tidak setuju (tidak dihitung SPL)</span>}
+                        {p.consent === "yes" && p.consent_via === "phone" && <span style={{ color: "#2E7D4F", fontSize: 12.5 }}> · setuju lewat HP</span>}
+                        {p.pay_as === "incentive" && <span style={{ color: "#5B3F94", fontSize: 12.5, fontWeight: 700 }}> · Pompa (insentif)</span>}
                         <div style={{ fontSize: 12.5 }}>
                           {p.days.length === 0 ? <span style={{ color: "var(--steel)" }}>belum ada absen</span>
                             : p.days.map((d) => (
@@ -369,6 +374,16 @@ function SplDialog({ data, id, initial, month, onClose, onDone }: {
                                        color: p.overtime_eligible ? undefined : "var(--steel)" }}>
               <input type="checkbox" disabled={!p.overtime_eligible} checked={form.employee_ids.includes(p.id)} onChange={() => toggle(p.id)} />
               {p.full_name} <span style={{ fontSize: 12, color: "var(--steel)" }}>{p.employee_no}{p.overtime_eligible ? "" : " · tidak berhak upah lembur"}</span>
+              {p.overtime_or_incentive && form.employee_ids.includes(p.id) && (                     /* G25-1: Lab / Pompa */
+                <select className="input" value={(form.incentive_ids ?? []).includes(p.id) ? "incentive" : "overtime"}
+                        style={{ marginLeft: "auto", width: "auto", padding: "2px 6px", fontSize: 12.5 }}
+                        onChange={(e) => set("incentive_ids", e.target.value === "incentive"
+                          ? [...(form.incentive_ids ?? []).filter((x) => x !== p.id), p.id]
+                          : (form.incentive_ids ?? []).filter((x) => x !== p.id))}>
+                  <option value="overtime">Lab: jam lembur</option>
+                  <option value="incentive">Pompa: insentif</option>
+                </select>
+              )}
             </label>
           ))}
         </div>
