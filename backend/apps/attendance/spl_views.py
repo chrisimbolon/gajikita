@@ -58,7 +58,7 @@ def _t(t):
 
 def _person(e):
     return {"id": str(e.pk), "full_name": e.full_name, "employee_no": e.employee_no,
-            "overtime_eligible": e.overtime_eligible}
+            "overtime_eligible": e.overtime_eligible, "overtime_or_incentive": e.overtime_or_incentive}   # G25-1
 
 
 class SplInput(serializers.Serializer):
@@ -70,6 +70,8 @@ class SplInput(serializers.Serializer):
     planned_end = serializers.TimeField(required=False, allow_null=True)
     issued_by_name = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     employee_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=200)
+    incentive_ids = serializers.ListField(child=serializers.UUIDField(), required=False, default=list,
+                                          max_length=200)                              # G25-1: Pompa
     consent = serializers.ChoiceField(choices=[S.CONSENT_YES, S.CONSENT_PENDING], required=False,
                                       default=S.CONSENT_YES)
     note = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
@@ -80,6 +82,7 @@ class SplInput(serializers.Serializer):
         if hasattr(data, "getlist"):                       # multipart: employee_ids repeated, "" = no value
             plain = {k: data.get(k) for k in data.keys()}
             plain["employee_ids"] = [x for x in data.getlist("employee_ids") if x]
+            plain["incentive_ids"] = [x for x in data.getlist("incentive_ids") if x]            # G25-1
             for k in ("site", "planned_start", "planned_end", "end_date", "attachment"):
                 if plain.get(k) in ("", "null"):
                     plain[k] = None
@@ -135,6 +138,21 @@ def _resolve(org, d):
             people)
 
 
+def _incentive(d, people):
+    """G25-1: the people HR marks "Pompa" (an incentive that day, no lembur hours) -> a set of ids, or a message."""
+    ids = {str(i) for i in (d.get("incentive_ids") or [])}
+    if not ids:
+        return set()
+    by_id = {str(e.pk): e for e in people}
+    if ids - set(by_id):
+        return "Pompa (insentif) hanya untuk karyawan yang ada di SPL ini."
+    not_marked = [by_id[i].full_name for i in sorted(ids) if not by_id[i].overtime_or_incentive]
+    if not_marked:
+        return (f"Tidak ditandai \"Lembur bisa diganti insentif\" di data karyawan: {', '.join(not_marked)}. "
+                f"Lemburnya dibayar sebagai jam lembur.")
+    return ids
+
+
 def order_json(x, matches=None):
     people = sorted(x.people.all(), key=lambda p: p.employee.full_name)
     return {
@@ -145,6 +163,7 @@ def order_json(x, matches=None):
         "cancel_note": x.cancel_note, "has_attachment": bool(x.attachment),
         "created_by": getattr(x.created_by, "full_name", "") or "", "created_at": x.created_at.isoformat(),
         "people": [{"employee": _person(p.employee), "consent": p.consent,
+                    "consent_via": p.consent_via, "pay_as": p.pay_as,                               # G25-1
                     "days": (matches or {}).get((p.employee_id, str(x.pk)), [])} for p in people],
     }
 
@@ -187,6 +206,8 @@ def page(org, month=None):
                 state, paid = "decided", decided_paid
             elif r.overtime_spl_minutes:
                 state, paid = "spl", spl_paid
+            elif ref.pay_as == S.INCENTIVE and proposed:
+                state, paid = "incentive", 0                   # G25-1: Pompa: an incentive, no lembur hours
             elif proposed:
                 state, paid = "waiting", 0                     # "decision" mode: HR still decides
             else:
@@ -251,25 +272,39 @@ def summary(orders_json, paid_by_person, no_spl, mode, rounding):
             "by_issuer": order(by_issuer), "by_work": order(by_work), "by_person": persons}
 
 
-def _set_people(org, x, people, consent):
+def _set_people(org, x, people, consent, incentive=frozenset()):
+    """
+    G17-E1. G25-1: pay_as per person ("Pompa" = incentive), and HR's tick never overwrites a worker's own answer
+    from the phone: ticked confirms the people still waiting (on paper); unticked takes back only HR's own paper
+    "yes"; a "Tidak setuju" stays the worker's.
+    """
     keep = {p.employee_id: p for p in x.people.all()}
     wanted = {e.pk for e in people}
     OvertimeOrderPerson.objects.filter(order=x).exclude(employee_id__in=wanted).delete()
     now = timezone.now()
     for e in people:
+        pay_as = S.INCENTIVE if str(e.pk) in incentive else S.OVERTIME
         p = keep.get(e.pk)
         if p is None:
-            OvertimeOrderPerson.objects.create(organization=org, order=x, employee=e, consent=consent,
+            OvertimeOrderPerson.objects.create(organization=org, order=x, employee=e, consent=consent, pay_as=pay_as,
                                                consent_via="paper" if consent == S.CONSENT_YES else "",
                                                consent_at=now if consent == S.CONSENT_YES else None)
-        elif p.consent != consent:
-            p.consent = consent
-            p.consent_via = "paper" if consent == S.CONSENT_YES else ""
-            p.consent_at = now if consent == S.CONSENT_YES else None
-            p.save(update_fields=["consent", "consent_via", "consent_at"])
+            continue
+        changed = []
+        if p.pay_as != pay_as:
+            p.pay_as = pay_as
+            changed.append("pay_as")
+        if consent == S.CONSENT_YES and p.consent == S.CONSENT_PENDING:
+            p.consent, p.consent_via, p.consent_at = S.CONSENT_YES, "paper", now
+            changed += ["consent", "consent_via", "consent_at"]
+        elif consent == S.CONSENT_PENDING and p.consent == S.CONSENT_YES and p.consent_via in ("paper", ""):
+            p.consent, p.consent_via, p.consent_at = S.CONSENT_PENDING, "", None
+            changed += ["consent", "consent_via", "consent_at"]
+        if changed:
+            p.save(update_fields=changed)
 
 
-def _create_numbered(org, user, fields):
+def _create_numbered(org, user, fields, source=None):          # G25-1: source
     """The next SPL number of the company (1, 2, 3 ...). Two HR users saving at once: the unique
     (organization, number) pair refuses the second, which simply takes the next number."""
     from django.db import IntegrityError
@@ -278,7 +313,7 @@ def _create_numbered(org, user, fields):
         try:
             with transaction.atomic():
                 return OvertimeOrder.objects.create(organization=org, number=number, created_by=user,
-                                                    source=OvertimeOrder.Source.PAPER, **fields)
+                                                    source=source or OvertimeOrder.Source.PAPER, **fields)
         except IntegrityError:
             continue
     raise IntegrityError("SPL number")
@@ -299,6 +334,9 @@ class SplListView(APIView):
         if isinstance(got, str):
             return _bad(got)
         fields, people = got
+        incentive = _incentive(ser.validated_data, people)                                     # G25-1
+        if isinstance(incentive, str):
+            return _bad(incentive)
         problem = _locked(org, [(fields["start_date"], fields["end_date"])])
         if problem:
             return _bad(problem)
@@ -307,7 +345,7 @@ class SplListView(APIView):
             if ser.validated_data.get("attachment"):
                 x.attachment = ser.validated_data["attachment"]
                 x.save(update_fields=["attachment"])
-            _set_people(org, x, people, ser.validated_data["consent"])
+            _set_people(org, x, people, ser.validated_data["consent"], incentive)
             record_audit(organization=org, actor=request.user, action="attendance.spl_create", target=x,
                          summary=f"SPL {x.number}: {x.work}, {_d(x.start_date)}" +
                                  (f" s/d {_d(x.end_date)}" if x.end_date != x.start_date else "") +
@@ -332,6 +370,9 @@ class SplDetailView(APIView):
         if isinstance(got, str):
             return _bad(got)
         fields, people = got
+        incentive = _incentive(ser.validated_data, people)                                     # G25-1
+        if isinstance(incentive, str):
+            return _bad(incentive)
         problem = _locked(org, [(x.start_date, x.end_date), (fields["start_date"], fields["end_date"])])
         if problem:
             return _bad(problem)
@@ -344,7 +385,7 @@ class SplDetailView(APIView):
             elif ser.validated_data.get("remove_attachment"):
                 x.attachment = None
             x.save()
-            _set_people(org, x, people, ser.validated_data["consent"])
+            _set_people(org, x, people, ser.validated_data["consent"], incentive)
             x = OvertimeOrder.objects.prefetch_related("people__employee").get(pk=x.pk)
             record_audit(organization=org, actor=request.user, action="attendance.spl_update", target=x,
                          summary=f"SPL {x.number} diubah", before=before, after=_snapshot(x))

@@ -369,6 +369,10 @@ class OvertimeOrderPerson(TenantScopedModel):
     consent     = models.CharField(max_length=10, choices=Consent.choices, default=Consent.YES)
     consent_via = models.CharField(max_length=10, blank=True, default="", verbose_name="Persetujuan lewat")
     consent_at  = models.DateTimeField(null=True, blank=True)
+    # G25-1 (30 Nov 2026, D12): "Dibayar sebagai": jam lembur, or an incentive instead of lembur hours that day
+    # (the concrete-pump operator). Only for people marked "Lembur bisa diganti insentif".
+    pay_as      = models.CharField(max_length=10, default="overtime", verbose_name="Dibayar sebagai",
+                                   choices=[("overtime", "Jam lembur"), ("incentive", "Insentif (bukan jam lembur)")])
 
     class Meta:
         verbose_name = verbose_name_plural = "Karyawan di SPL"

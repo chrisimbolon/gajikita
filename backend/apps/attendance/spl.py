@@ -26,6 +26,7 @@ DECISION, SPL = "decision", "spl"
 OVER_PLAN_MINUTES = 60          # a note when the last clock-out is more than this past the SPL's planned end
 DAY_LIMIT, WEEK_LIMIT = 4 * 60, 18 * 60       # G17-E3: Pasal 116 ayat 1 huruf c
 CONSENT_YES, CONSENT_PENDING, CONSENT_NO = "yes", "pending", "no"
+OVERTIME, INCENTIVE = "overtime", "incentive"   # G25-1: "Dibayar sebagai" per person (Pompa = incentive, no hours)
 
 
 @dataclass(frozen=True)
@@ -36,10 +37,12 @@ class SplRef:
     planned_start: time = None
     planned_end: time = None
     consent: str = CONSENT_YES
+    pay_as: str = OVERTIME                                  # G25-1
 
     @property
     def label(self):
-        return f"SPL {self.number}" + (f" · {self.work}" if self.work else "")
+        return (f"SPL {self.number}" + (f" · {self.work}" if self.work else "")
+                + (" · insentif (bukan jam lembur)" if self.pay_as == INCENTIVE else ""))
 
 
 def planned_end_at(day, ref, tz):
@@ -68,7 +71,9 @@ def apply_spl(result, day, ref, *, spl_mode, decision="", overtime_approved=None
     if not spl_mode or not proposed or decision or overtime_approved is not None:
         return result
     reasons = [x for x in result.review_reasons if not (x.startswith("Lembur ") and "menunggu persetujuan" in x)]
-    if ref is not None:
+    if ref is not None and ref.pay_as == INCENTIVE:        # G25-1: Pompa: an incentive that day, no lembur hours
+        result.spl_incentive = True
+    elif ref is not None:
         result.overtime_spl_minutes = proposed
         end = planned_end_at(day, ref, tz) if tz is not None else None
         if end is not None and result.last_out is not None:
@@ -135,14 +140,14 @@ def spl_index(organization_id, employee_ids, start, end):
                   order__start_date__lte=end, order__end_date__gte=start)
           .exclude(consent=CONSENT_NO)
           .values("employee_id", "consent", "order_id", "order__number", "order__work", "order__start_date",
-                  "order__end_date", "order__planned_start", "order__planned_end")
+                  "order__end_date", "order__planned_start", "order__planned_end", "pay_as")
           .order_by("order__number"))
     if employee_ids is not None:
         qs = qs.filter(employee_id__in=list(employee_ids))
     out = {}
     for v in qs:
         ref = SplRef(str(v["order_id"]), v["order__number"], v["order__work"], v["order__planned_start"],
-                     v["order__planned_end"], v["consent"])
+                     v["order__planned_end"], v["consent"], v["pay_as"])
         d = max(v["order__start_date"], start)
         while d <= min(v["order__end_date"], end):
             out.setdefault((v["employee_id"], d), ref)

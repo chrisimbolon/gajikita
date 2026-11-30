@@ -104,6 +104,7 @@ class DayResult:
     overtime_spl_minutes: int = 0                      # G17-E1: SPL mode, undecided day: the overtime the SPL pays
     overtime_no_spl: bool = False                      # G17-E1: SPL mode: overtime in the taps but no SPL
     spl_over_plan: int = 0                             # G17-E1: minutes past the SPL's planned end (> 1 hour)
+    spl_incentive: bool = False                        # G25-1: SPL mode: the SPL says Pompa (incentive, no hours)
     inside_grace_minutes: int = 0                      # G20-1: came in after the shift start but inside its grace (info)
     night_excused_minutes: int = 0                     # G20-2: late by the normal start, but the G12e night rule moved it
     night_note: str = ""                               # G20-2: "Lembur malam sampai 00:06: masuk jam 10:00"
