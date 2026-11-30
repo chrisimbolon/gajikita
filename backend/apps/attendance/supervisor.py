@@ -2,27 +2,31 @@
 # === backend/apps/attendance/supervisor.py ===
 # =============================================================================
 """
-G25-1 (30 Nov 2026) — the rules for an atasan (SPV) ordering lembur from his phone. Pure: plain values in, a message
-out (None = fine), so they are tested in seconds and the phone screens and the API say the same thing.
+G25-1 (30 Nov 2026) — the rules for an atasan (SPV) and his crew doing lembur from the phone. Pure: plain values in,
+a message out (None = fine), so they are tested in seconds and the phone screens and the API say the same thing.
 
-Decided with Anthony / Chris (G25 design note v0.2):
-  * An SPV orders lembur only for his own crew (the people whose atasan he is), never for himself (D9).
-  * Afterwards ("susulan") at most SUSULAN_DAYS days back (D6); ahead at most AHEAD_DAYS days.
-  * One order covers at most MAX_DAYS days (the same as HR's SPL).
-  * "Dibayar sebagai" per person (D12): "overtime" (jam lembur, the default) or "incentive" (e.g. the concrete pump:
-    no lembur hours that day, an incentive instead). Only for people marked "Lembur bisa diganti insentif".
+Decided with Anthony / Chris (G25 design note v0.3):
+  * An SPV acts only for his own crew (the people whose atasan he is), never for himself (D9).
+  * G25-1b (Anthony's call, 30 Nov evening, D15-D17): the SPV posts a RENCANA lembur (today or later); his crew tap
+    "Ikut lembur" before the work (= the request and their consent); he accepts or refuses each one (Lab / Pompa) and
+    sends it to HR. The accepted people ARE the SPL. Lembur nobody asked for is recorded by the SPV from his manual log
+    ("Catat dari log": work already done, at most SUSULAN_DAYS back) and that record counts as the worker's consent.
+  * One order covers at most MAX_DAYS days (the same as HR's SPL); ahead at most AHEAD_DAYS days.
+  * "Dibayar sebagai" per person (D12): "overtime" (jam lembur, the default) or "incentive" (the concrete pump: no
+    lembur hours that day, an incentive instead). Only for people marked "Lembur bisa diganti insentif".
   * People who left or have no right to lembur pay are refused with their names.
 Locked payrolls and days already decided are checked by the views (they need the database).
 """
 from datetime import timedelta
 
-from .spl import INCENTIVE, OVERTIME          # "Dibayar sebagai": the same two words as the SPL itself
+from .spl import APPROVED, AWAITING, INCENTIVE, OVERTIME, REJECTED    # the same words as the SPL itself
 
-SUSULAN_DAYS = 7
+SUSULAN_DAYS = 7                 # visit sheet Q24 (7 Des): Anthony may change it
 AHEAD_DAYS = 31
 MAX_DAYS = 14
 MAX_PEOPLE = 100
 PAY_AS = (OVERTIME, INCENTIVE)
+DECISIONS = (APPROVED, REJECTED)
 
 
 def window(today):
@@ -37,11 +41,27 @@ def dates_problem(start, end, today):
         return f"Satu perintah lembur paling lama {MAX_DAYS} hari. Buat perintah baru untuk sisanya."
     earliest, latest = window(today)
     if start < earliest:
-        return (f"Perintah susulan paling lambat {SUSULAN_DAYS} hari setelah lembur "
+        return (f"Catatan susulan paling lambat {SUSULAN_DAYS} hari setelah lembur "
                 f"(mulai {earliest:%d-%m-%Y}). Yang lebih lama dicatat HR.")
     if end > latest:
         return f"Paling jauh {AHEAD_DAYS} hari ke depan (sampai {latest:%d-%m-%Y})."
     return None
+
+
+def record_dates_problem(start, end, today):
+    """G25-1b, "Catat dari log": only lembur that already happened (up to today), at most SUSULAN_DAYS back."""
+    if end >= start and end > today:
+        return ("\"Catat dari log\" hanya untuk lembur yang sudah terjadi (paling lambat hari ini). "
+                "Untuk lembur nanti, buat Rencana lembur supaya tim Anda bisa klik \"Ikut lembur\".")
+    return dates_problem(start, end, today)
+
+
+def plan_dates_problem(start, end, today):
+    """G25-1b, a rencana lembur: before the work, so it starts today or later."""
+    if end >= start and start < today:
+        return ("Rencana lembur dimulai hari ini atau nanti. "
+                "Lembur yang sudah terjadi dicatat lewat \"Catat dari log\".")
+    return dates_problem(start, end, today)
 
 
 def text_problem(work, planned_start, planned_end):
@@ -73,11 +93,18 @@ def people_problem(me_id, wanted, crew):
     if not_eligible:
         return f"Tidak berhak upah lembur: {', '.join(not_eligible)}."
     for e, pay_as in wanted:
-        if pay_as not in PAY_AS:
-            return "Pilih Lab (jam lembur) atau Pompa (insentif)."
-        if pay_as == INCENTIVE and not crew[e]["dual"]:
-            return (f"{crew[e]['name']} tidak ditandai \"Lembur bisa diganti insentif\" di data karyawan; "
-                    f"lemburnya dibayar sebagai jam lembur.")
+        problem = pay_as_problem(crew[e]["name"], pay_as, crew[e]["dual"])
+        if problem:
+            return problem
+    return None
+
+
+def pay_as_problem(name, pay_as, dual):
+    if pay_as not in PAY_AS:
+        return "Pilih Lab (jam lembur) atau Pompa (insentif)."
+    if pay_as == INCENTIVE and not dual:
+        return (f"{name} tidak ditandai \"Lembur bisa diganti insentif\" di data karyawan; "
+                f"lemburnya dibayar sebagai jam lembur.")
     return None
 
 
@@ -86,3 +113,77 @@ def changes_need_new_consent(before, after):
     before / after: dicts with start, end, work, planned_start, planned_end, site."""
     keys = ("start", "end", "work", "planned_start", "planned_end", "site")
     return any(before.get(k) != after.get(k) for k in keys)
+
+
+# ── G25-1b: the rencana lembur ────────────────────────────────────────────────────────────────────────────────
+def join_problem(plan, me, row, today):
+    """
+    May `me` tap "Ikut lembur" on this rencana?
+      plan: {"is_plan", "active", "sent", "atasan_id", "end"}   me: {"atasan_id", "eligible"}
+      row:  None (not asked yet) or {"approval", "consent"} (his row on it)
+    """
+    if not plan["is_plan"] or not plan["active"]:
+        return "Rencana lembur ini sudah tidak berlaku."
+    if plan["atasan_id"] is None or plan["atasan_id"] != me["atasan_id"]:
+        return "Rencana ini dari atasan lain. Anda hanya bisa ikut rencana lembur atasan Anda."
+    if row is not None and row["approval"] == REJECTED:
+        return "Atasan Anda sudah memutuskan: Anda tidak ikut lembur ini."
+    if plan["sent"]:
+        return "Rencana ini sudah dikirim ke HR, pendaftaran ditutup. Hubungi atasan Anda."
+    if plan["end"] < today:
+        return "Rencana lembur ini sudah lewat."
+    if not me["eligible"]:
+        return "Anda tidak berhak upah lembur (data karyawan). Hubungi HR bila ini keliru."
+    return None
+
+
+def leave_problem(plan, row):
+    """May the worker take back his "Ikut lembur"? Only while the SPV hasn't decided."""
+    if row is None:
+        return "Anda belum ikut rencana ini."
+    if not plan["active"]:
+        return "Rencana lembur ini sudah tidak berlaku."
+    if row["approval"] == APPROVED:
+        return "Atasan sudah menyetujui Anda. Kalau batal ikut, beri tahu atasan Anda supaya ia mengubahnya."
+    if row["approval"] == REJECTED:
+        return "Atasan Anda sudah memutuskan: Anda tidak ikut lembur ini."
+    return None
+
+
+def decide_problem(decisions, rows):
+    """
+    The SPV accepts or refuses the people who asked.
+      decisions: [(employee_id, "approved" | "rejected", pay_as)]
+      rows:      {employee_id: {"name", "eligible", "dual"}} for the people on this rencana
+    """
+    if not decisions:
+        return "Pilih minimal satu orang."
+    if len(decisions) > MAX_PEOPLE:
+        return f"Paling banyak {MAX_PEOPLE} orang sekaligus."
+    ids = [e for e, _, _ in decisions]
+    if len(set(ids)) != len(ids):
+        return "Ada nama yang dipilih dua kali."
+    if any(e not in rows for e in ids):
+        return "Ada nama yang tidak ikut rencana ini (atau sudah membatalkan). Muat ulang halaman."
+    for e, decision, pay_as in decisions:
+        if decision not in DECISIONS:
+            return "Pilih Setujui atau Tolak."
+        if decision == APPROVED:
+            if not rows[e]["eligible"]:
+                return f"Tidak berhak upah lembur: {rows[e]['name']}."
+            problem = pay_as_problem(rows[e]["name"], pay_as, rows[e]["dual"])
+            if problem:
+                return problem
+    return None
+
+
+def send_problem(sent, approvals):
+    """"Kirim ke HR": approvals = the approval of every person on the rencana."""
+    if sent:
+        return "Rencana ini sudah dikirim ke HR."
+    waiting = sum(1 for a in approvals if a == AWAITING)
+    if waiting:
+        return f"Masih ada {waiting} orang yang menunggu keputusan Anda (Setujui / Tolak)."
+    if not any(a == APPROVED for a in approvals):
+        return "Belum ada yang disetujui. Kalau lembur tidak jadi, batalkan rencananya."
+    return None
