@@ -27,6 +27,7 @@ OVER_PLAN_MINUTES = 60          # a note when the last clock-out is more than th
 DAY_LIMIT, WEEK_LIMIT = 4 * 60, 18 * 60       # G17-E3: Pasal 116 ayat 1 huruf c
 CONSENT_YES, CONSENT_PENDING, CONSENT_NO = "yes", "pending", "no"
 OVERTIME, INCENTIVE = "overtime", "incentive"   # G25-1: "Dibayar sebagai" per person (Pompa = incentive, no hours)
+APPROVED, AWAITING, REJECTED = "approved", "pending", "rejected"   # G25-1b: the SPV's decision on a rencana
 
 
 @dataclass(frozen=True)
@@ -132,13 +133,15 @@ def limit_text(name, long_days, heavy_weeks):
 
 # ── database ──
 def spl_index(organization_id, employee_ids, start, end):
-    """{(employee_id, date): SplRef} for active SPLs touching start..end (a declined person is not covered).
+    """{(employee_id, date): SplRef} for active SPLs touching start..end (a declined person is not covered; G25-1b:
+    nor someone who asked on a rencana and was not accepted by the SPV, or was refused).
     One query. When two SPLs cover the same person and day, the lower number is kept."""
     from .models import OvertimeOrder, OvertimeOrderPerson
     qs = (OvertimeOrderPerson.objects
           .filter(order__organization_id=organization_id, order__status=OvertimeOrder.Status.ACTIVE,
                   order__start_date__lte=end, order__end_date__gte=start)
           .exclude(consent=CONSENT_NO)
+          .filter(approval=APPROVED)                                                     # G25-1b
           .values("employee_id", "consent", "order_id", "order__number", "order__work", "order__start_date",
                   "order__end_date", "order__planned_start", "order__planned_end", "pay_as")
           .order_by("order__number"))

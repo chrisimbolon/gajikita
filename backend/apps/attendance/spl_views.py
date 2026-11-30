@@ -161,9 +161,11 @@ def order_json(x, matches=None):
         "planned_start": _t(x.planned_start), "planned_end": _t(x.planned_end), "issued_by_name": x.issued_by_name,
         "source": x.source, "source_label": x.get_source_display(), "note": x.note, "status": x.status,
         "cancel_note": x.cancel_note, "has_attachment": bool(x.attachment),
+        "kind": x.kind, "plan_sent_at": x.plan_sent_at.isoformat() if x.plan_sent_at else None,   # G25-1b
         "created_by": getattr(x.created_by, "full_name", "") or "", "created_at": x.created_at.isoformat(),
         "people": [{"employee": _person(p.employee), "consent": p.consent,
                     "consent_via": p.consent_via, "pay_as": p.pay_as,                               # G25-1
+                    "approval": p.approval, "approval_note": p.approval_note,                       # G25-1b
                     "days": (matches or {}).get((p.employee_id, str(x.pk)), [])} for p in people],
     }
 
