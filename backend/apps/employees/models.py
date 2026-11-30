@@ -72,6 +72,8 @@ class Employee(TenantScopedModel):
     fixed_allowance   = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0"),
                                             verbose_name="Tunjangan Tetap (sebulan)")
     overtime_eligible = models.BooleanField(default=True, verbose_name="Berhak Upah Lembur")
+    # G25-1 (30 Nov 2026): his lembur can be paid as an incentive instead of hours, per order (e.g. the pump operator)
+    overtime_or_incentive = models.BooleanField(default=False, verbose_name="Lembur bisa diganti insentif")
     bpjs_tk_enrolled  = models.BooleanField(default=True, verbose_name="Terdaftar BPJS Ketenagakerjaan")  # G8b
     # G13-3: what the company pays for this person instead of taking it from the pay (DKCB: Anthony)
     jht_by_company    = models.BooleanField(default=False, verbose_name="JHT 2% ditanggung perusahaan")
