@@ -325,6 +325,10 @@ class OvertimeOrder(TenantScopedModel):
         PAPER = "paper", "SPL kertas (dicatat HR)"
         PHONE = "phone", "Dari HP atasan"
 
+    class Kind(models.TextChoices):                       # G25-1b (30 Nov 2026)
+        ORDER = "order", "Perintah / catatan lembur"
+        PLAN  = "plan",  "Rencana lembur (karyawan ikut)"
+
     id            = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     number        = models.PositiveIntegerField(verbose_name="Nomor SPL")
     start_date    = models.DateField(verbose_name="Mulai")
@@ -337,6 +341,9 @@ class OvertimeOrder(TenantScopedModel):
     issued_by     = models.ForeignKey("employees.Employee", null=True, blank=True, on_delete=models.SET_NULL,
                                       related_name="+")                                  # E2: the mandor on the phone
     source        = models.CharField(max_length=10, choices=Source.choices, default=Source.PAPER)
+    # G25-1b: a rencana lembur (the SPV posts it, his crew tap "Ikut lembur", he accepts and sends it to HR)
+    kind          = models.CharField(max_length=10, choices=Kind.choices, default=Kind.ORDER, verbose_name="Jenis")
+    plan_sent_at  = models.DateTimeField(null=True, blank=True, verbose_name="Rencana dikirim ke HR")
     attachment    = models.FileField(upload_to=spl_path, blank=True, verbose_name="Foto SPL")
     note          = models.CharField(max_length=300, blank=True, default="")
     status        = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
@@ -363,6 +370,11 @@ class OvertimeOrderPerson(TenantScopedModel):
         PENDING = "pending", "Belum tercatat"
         NO      = "no",      "Menolak"
 
+    class Approval(models.TextChoices):                   # G25-1b: the SPV's decision on a rencana
+        APPROVED = "approved", "Disetujui atasan"
+        PENDING  = "pending",  "Menunggu keputusan atasan"
+        REJECTED = "rejected", "Ditolak atasan"
+
     id          = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     order       = models.ForeignKey(OvertimeOrder, on_delete=models.CASCADE, related_name="people")
     employee    = models.ForeignKey("employees.Employee", on_delete=models.CASCADE, related_name="overtime_orders")
@@ -373,6 +385,12 @@ class OvertimeOrderPerson(TenantScopedModel):
     # (the concrete-pump operator). Only for people marked "Lembur bisa diganti insentif".
     pay_as      = models.CharField(max_length=10, default="overtime", verbose_name="Dibayar sebagai",
                                    choices=[("overtime", "Jam lembur"), ("incentive", "Insentif (bukan jam lembur)")])
+    # G25-1b: only "approved" people are covered by the SPL. Every existing row, HR's SPLs and the SPV's
+    # "Catat dari log" are approved; "pending" = asked on a rencana ("Ikut lembur"), the SPV hasn't decided.
+    approval      = models.CharField(max_length=10, choices=Approval.choices, default=Approval.APPROVED,
+                                     verbose_name="Keputusan atasan")
+    approval_note = models.CharField(max_length=200, blank=True, default="", verbose_name="Alasan atasan")
+    approval_at   = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = verbose_name_plural = "Karyawan di SPL"
