@@ -15,6 +15,10 @@ export interface CkAtasanCut {                                                  
   note: string; atasan: string;
 }
 export interface CkAtasan { days: number; pompa_days: number; cuts: CkAtasanCut[] }
+export interface CkDLPerson {                                                               // G25-3
+  employee: CkEmployee; items: { id: string; date: string; reason: string; atasan: string }[];
+}
+export interface CkDL { days: number; people: CkDLPerson[] }
 export interface CkMissingDay extends CkDayBase { kind: string; forgiven: boolean; cut: boolean }
 export interface CkLateDay extends CkDayBase { late: number; early: number; charged: number; half: number; rupiah: number; forgiven: boolean }
 export interface CkOvertimePerson { employee: CkEmployee; days: CkOvertimeDay[]; proposed: number; atasan?: string | null }
@@ -43,6 +47,7 @@ export interface Checklist {
   notes: { total: number; todo: number } | null;
   overtime: { open_days: number; people: CkOvertimePerson[]; proposed: number; decided_days: number;
               atasan?: CkAtasan; unverified_days?: number; no_spl_days?: number };            // G25-2
+  dl?: CkDL;                                                                                 // G25-3
   missing: { days: number; cut_days: number; rupiah: number; people: CkMissingPerson[] };
   late: { count: number; minutes: number; half_days: number; rupiah: number; people: CkLatePerson[] };
   conflicts: { days: number; people: CkConflictPerson[] };                                  // G20-2

@@ -533,12 +533,17 @@ export default function SiapGajianPage() {
       </Step>
 
       <Step n={++n} state={st.late} title="Terlambat & pulang cepat"
-            summary={data.late.count
+            summary={<>{data.late.count
               ? <><b>{data.late.people.filter((p) => p.count).length} orang</b> · {data.late.count} kali · {data.late.minutes} menit
                   {data.late.half_days ? <> · {halves(data.late.half_days)} hari dipotong</> : null}
                   {data.rules.fine_set || data.late.half_days ? <> · <b>{rupiah(data.late.rupiah)}</b></>
                     : <> · denda terlambat belum diatur. <Link href="/dashboard/payroll/pengaturan" style={{ color: "var(--rust)" }}>Atur di Pengaturan payroll</Link></>}</>
               : "Tidak ada yang dipotong."}
+              {(data.dl?.days ?? 0) > 0 && (                                                  /* G25-3 */
+                <div style={{ marginTop: 2 }}>Tugas luar dari atasan (dihitung hadir penuh): <b>{data.dl!.days} hari</b> · {
+                  data.dl!.people.map((p) => `${p.employee.full_name} (${p.items.map((i) => `${dayText(i.date)}: ${i.reason}`).join("; ")})`).join(", ")}.
+                  <span style={{ color: "var(--steel)" }}> Salah? Hapus harinya di Karyawan → Tidak wajib absen.</span></div>
+              )}</>}
             ifNothing={data.late.count ? (data.rules.fine_set
               ? `dipotong sesuai aturan (toleransi ${data.rules.late_tolerance_minutes} menit untuk datang, ${rupiah(fine)}/menit${
                   data.rules.long_late_half_day_minutes ? `; lebih dari ${data.rules.long_late_half_day_minutes} menit = potong ½ hari` : ""}).`

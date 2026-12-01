@@ -23,6 +23,7 @@ import { tokenStorage } from "@/lib/auth";
 import { paidMinutes } from "@/lib/overtimeInput";
 import { ArrowLeft, Check, ClipboardList, Hand, Loader2, Plus, Send, X } from "lucide-react";
 import TeamVerify from "@/components/TeamVerify";                                         // G25-2
+import TeamDL from "@/components/TeamDL";                                                 // G25-3
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -553,6 +554,7 @@ export default function LemburPage() {
             ))}
 
           {team.verify && <TeamVerify rows={team.verify} days={team.verify_days ?? 35} onDone={done} />}
+          <TeamDL home={home} onDone={done} />
           <div style={{ fontSize: 13, fontWeight: 700, margin: "16px 0 2px" }}>Lembur tanpa pengajuan ({team.susulan_days} hari terakhir)</div>
           {team.unmatched.length === 0 ? <div style={small}>Tidak ada.</div> : team.unmatched.map((u) => (
             <UnmatchedRow key={`${u.employee.id}-${u.date}`} u={u} home={home}

@@ -50,6 +50,12 @@ export interface VerifyRow {
   paid: number | null; note: string; can_verify: boolean; why: string; rejected?: boolean; locked?: boolean;
 }
 export interface VerifyItem { day: string; minutes: number; note: string }
+/** G25-3: one tugas luar day the atasan recorded (backend team_dl.dl_rows). */
+export interface DLRow {
+  id: string; employee: { id: string; full_name: string; employee_no: string }; date: string; reason: string;
+  locked: boolean; can_cancel: boolean;
+}
+export interface DLBody { people: string[]; start_date: string; end_date: string; reason: string }
 export interface OvertimeRules { overtime_mode: string; overtime_rounding: string; rest_day_rate: string | null }
 export interface OvertimeHome {
   employee: { id: string; full_name: string };
@@ -60,6 +66,7 @@ export interface OvertimeHome {
   team?: {
     crew: CrewMember[]; today: string; earliest: string; latest: string; max_days: number; susulan_days: number;
     verify?: VerifyRow[]; verify_days?: number;                                            // G25-2
+    dl?: DLRow[];                                                                           // G25-3
     orders: TeamOrder[]; unmatched: Unmatched[]; sites: { id: string; name: string }[]; rules: OvertimeRules;
   };
   message?: string;
@@ -129,6 +136,15 @@ export const teamOvertimeApi = {
   // G25-2: the SPV verifies the hours (all or nothing)
   async verify(days: VerifyItem[]): Promise<OvertimeHome> {
     const { data } = await api.post(`${HOME}verify/`, { days });
+    return data;
+  },
+  // G25-3: tugas luar (DL) from the atasan
+  async createDL(body: DLBody): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}dl/`, body);
+    return data;
+  },
+  async cancelDL(id: string): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}dl/${id}/cancel/`, {});
     return data;
   },
 };
