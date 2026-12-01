@@ -57,6 +57,9 @@ from .models import ClockEvent, CompanyEvent, DayNote
 from .review import evaluate, evaluate_missing, night_context
 from .review_bulk import _period
 from .review_kinds import capped_overtime
+from . import spl as S                                                                    # G25-2
+from . import supervisor as V
+from .review_overtime import as_pending
 
 DISMISS = "attendance.event_dismiss"
 NOTRACK_DISMISS = "attendance.notrack_dismiss"                                              # G17-7.1
@@ -139,6 +142,16 @@ def build(org, month=None, now=None):
     covered_dates, off_for_all = set(), defaultdict(lambda: [0, 0])
     ot, miss, late = {}, {}, {}
     ot_decided = 0
+    # G25-2: which open days have an accepted SPL (waiting for the atasan's verify), and what the atasan verified
+    spl_cover = S.spl_index(org.id, ids, start, end)
+    from django.contrib.auth import get_user_model
+    from apps.employees.models import Employee as _Employee
+    decider_ids = {d.decided_by_id for per in days.values() for d in per.values() if d.decided_by_id}
+    atasan_users = (dict(get_user_model().objects.filter(pk__in=decider_ids, role="employee")
+                         .values_list("pk", "full_name")) if decider_ids else {})
+    mandor_names = dict(_Employee.objects.filter(pk__in={e.mandor_id for e in emps if e.mandor_id})
+                        .values_list("pk", "full_name"))
+    by_atasan = {"days": 0, "pompa_days": 0, "cuts": []}
 
     def note_of(emp_id, d):
         n = notes.get((emp_id, d))
@@ -186,12 +199,31 @@ def build(org, month=None, now=None):
             if proposed and not day.decision and day.overtime_approved_minutes is None and not r.overtime_spl_minutes \
                     and not r.spl_incentive:                                           # G25-1: Pompa in SPL mode
                 rest = Status.DAY_OFF_WORK in r.tags                    # G17-E1: a day paid by an SPL is not open
-                p = ot.setdefault(emp.id, {"employee": _emp(emp), "days": [], "proposed": 0})
+                p = ot.setdefault(emp.id, {"employee": _emp(emp), "days": [], "proposed": 0,
+                                           "atasan": mandor_names.get(emp.mandor_id)})            # G25-2
+                ref = spl_cover.get((emp.id, d))
                 p["days"].append({**base, "proposed": proposed,
-                                  "suggested": capped_overtime(proposed, None if rest else cap) or 0, "rest_day": rest})
+                                  "suggested": capped_overtime(proposed, None if rest else cap) or 0, "rest_day": rest,
+                                  "spl": ref.number if ref else None})
                 p["proposed"] += proposed
             elif day.decision == "approved" and day.overtime_approved_minutes:
                 ot_decided += 1
+            if day.decision == "approved" and day.decided_by_id in atasan_users:      # G25-2: the SPV verified it
+                ref = spl_cover.get((emp.id, d))
+                by_atasan["days"] += 1
+                if ref is not None and ref.pay_as == S.INCENTIVE:
+                    by_atasan["pompa_days"] += 1
+                else:
+                    pr = evaluate(as_pending(day), now, leave=lv[1] if lv else "", ctx=ctx)
+                    rest_a = Status.DAY_OFF_WORK in pr.tags or bool(pr.holiday)
+                    base_a = capped_overtime(pr.overtime_proposed_minutes or 0, None if rest_a else cap) or 0
+                    top = V.paid_minutes(base_a, rest_a, cfg.overtime_mode, cfg.overtime_rounding)
+                    got = V.paid_minutes(day.overtime_approved_minutes or 0, rest_a, cfg.overtime_mode,
+                                         cfg.overtime_rounding)
+                    if got < top:
+                        by_atasan["cuts"].append({"employee": _emp(emp), "date": d.isoformat(), "day_id": str(day.id),
+                                                  "finger": top, "paid": got, "rest_day": rest_a,
+                                                  "note": day.decision_note, "atasan": atasan_users[day.decided_by_id]})
             # one tap
             if r.half_day:
                 forgiven = day.waive_late and day.decision != "rejected"
@@ -301,7 +333,10 @@ def build(org, month=None, now=None):
         "events": {"existing": events, "suggestions": suggestions},
         "notes": note_step,
         "overtime": {"open_days": sum(len(p["days"]) for p in ot_rows), "people": ot_rows,
-                     "proposed": sum(p["proposed"] for p in ot_rows), "decided_days": ot_decided},
+                     "proposed": sum(p["proposed"] for p in ot_rows), "decided_days": ot_decided,
+                     "atasan": by_atasan,                                                                 # G25-2
+                     "unverified_days": sum(1 for p in ot_rows for x in p["days"] if x["spl"]),
+                     "no_spl_days": sum(1 for p in ot_rows for x in p["days"] if not x["spl"])},
         "missing": {"days": sum(len(p["days"]) for p in miss_rows), "cut_days": sum(p["cut_days"] for p in miss_rows),
                     "rupiah": sum(p["rupiah"] for p in miss_rows), "people": miss_rows},
         "late": {"count": sum(p["count"] for p in late_rows), "minutes": sum(p["minutes"] for p in late_rows),
