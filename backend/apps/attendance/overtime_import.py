@@ -19,6 +19,7 @@ Rules (the file is the truth for the people in it, over its own period)
   - never touched: locked (paid) days, rejected days (Kembalikan ke belum first), people not entitled to overtime
     pay (listed), days outside the person's employment, people without an overtime row (a plain machine export)
   - HR's late / one-tap / ½-day decisions on those days stay as they were; only the overtime is decided.
+  - G25-2: days the atasan verified on his phone are never overwritten (listed as "sudah diverifikasi atasan").
 """
 from collections import OrderedDict
 from datetime import timedelta
@@ -34,10 +35,11 @@ from .machines import AUTO, AUTO_NAME, MAIN, MAIN_NAME, assign, dept_owner_map, 
 from .models import AttendanceDay, FingerprintMachine
 from .name_match import check_names, distinct_names
 from .review import evaluate, leaves_between, night_context
-from .review_overtime import as_pending, new_batch, snapshot
+from .review_overtime import as_pending, by_atasan, new_batch, snapshot
 
 PAY, UNPAY, NONE, SAME = "pay", "unpay", "none", "same"
 LOCKED, REJECTED, NOT_ELIGIBLE, OUTSIDE = "locked", "rejected", "not_eligible", "outside"
+ATASAN = "atasan"                                                                 # G25-2
 TODO = (PAY, UNPAY, NONE)
 AUDIT_ACTION = "attendance.overtime_import"
 
@@ -62,6 +64,8 @@ def _line(emp, d, book, day, r, decided):
     elif day is not None and day.is_locked:
         changes = book != current or (not book and proposed and not decided)
         state = LOCKED if changes else None
+    elif day is not None and decided and by_atasan(day):              # G25-2: the SPV's verification stays
+        state = ATASAN if book != current else None
     elif book:
         if not emp.overtime_eligible:
             state = NOT_ELIGIBLE
@@ -111,7 +115,7 @@ def plan(org, of, machine=MAIN):
     emps = list(found)
     days = {(d.employee_id, d.date): d for d in AttendanceDay.objects.filter(
         organization=org, employee__in=emps, date__gte=start, date__lte=end)
-        .select_related("employee", "shift").prefetch_related("events__site")}
+        .select_related("employee", "shift", "decided_by").prefetch_related("events__site")}
     leaves = leaves_between(org.id, start, end)
     ctx = night_context(org.id, [e.id for e in emps], start, end)
     now = timezone.now()
@@ -150,7 +154,7 @@ def plan(org, of, machine=MAIN):
             "twice": sorted(set(twice)), "unreadable": unreadable,
             "proposed_minutes": sum(l["proposed"] for l in lines),
             "lines": lines, "todo": count(*TODO), "pay": count(PAY), "unpay": count(UNPAY), "none": count(NONE),
-            "same": count(SAME), "locked": count(LOCKED), "rejected": count(REJECTED),
+            "same": count(SAME), "locked": count(LOCKED), "rejected": count(REJECTED), "atasan": count(ATASAN),
             "not_eligible": count(NOT_ELIGIBLE), "outside": count(OUTSIDE),
         })
     people.sort(key=lambda x: (x["name_check"] != "bad", -x["todo"], x["sort"], x["employee"].full_name))
@@ -182,12 +186,14 @@ def public(p):
                     "twice": [d.isoformat() for d in x["twice"]],
                     "unreadable": [{"date": d.isoformat(), "text": t} for d, t in x["unreadable"]],
                     "proposed_minutes": x["proposed_minutes"],
-                    **{k: x[k] for k in ("todo", "pay", "unpay", "none", "same", "locked", "rejected", "not_eligible", "outside")},
+                    **{k: x[k] for k in ("todo", "pay", "unpay", "none", "same", "locked", "rejected", "not_eligible", "outside",
+                                         "atasan")},
                     "lines": [{**l, "date": l["date"].isoformat()} for l in x["lines"]]} for x in people],
         "totals": {"people": len(people), "unknown": len(p["unknown"]),
                    "unknown_with_overtime": sum(1 for u in p["unknown"] if u["minutes"]),
                    "file_minutes": total("file_minutes"),
-                   **{k: total(k) for k in ("todo", "pay", "unpay", "none", "same", "locked", "rejected", "not_eligible", "outside")},
+                   **{k: total(k) for k in ("todo", "pay", "unpay", "none", "same", "locked", "rejected", "not_eligible", "outside",
+                                            "atasan")},
                    "people_todo": sum(1 for x in people if x["todo"]),
                    "name_mismatch": sum(1 for x in people if x["name_check"] == "bad"),
                    "total_mismatch": sum(1 for x in people if x["total_mismatch"])},
@@ -212,7 +218,7 @@ def apply(org, p, actor, filename=""):
                         continue
                     day = AttendanceDay.objects.create(organization=org, employee=emp, date=l["date"],
                                                        shift=emp.default_shift)
-                if day.is_locked or day.decision == "rejected":    # changed since the preview
+                if day.is_locked or day.decision == "rejected" or by_atasan(day):    # changed since the preview
                     skipped += 1
                     continue
                 before = snapshot(day)
