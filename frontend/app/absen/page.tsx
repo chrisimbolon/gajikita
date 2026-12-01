@@ -61,7 +61,7 @@ export default function AbsenPage() {
   useEffect(() => {
     if (!tokenStorage.getAccess()) return;
     workerLeaveApi.mine().then((m) => setLeaveWaiting(m.to_approve.length)).catch(() => { /* no signal: no badge */ });
-    teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0)))   // G25-1b
+    teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0) + (b.to_verify ?? 0)))   // G25-2
       .catch(() => { /* no signal: no badge */ });
   }, []);
 

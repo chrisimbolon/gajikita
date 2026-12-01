@@ -22,6 +22,7 @@ import { errorMessage } from "@/lib/api/worker";
 import { tokenStorage } from "@/lib/auth";
 import { paidMinutes } from "@/lib/overtimeInput";
 import { ArrowLeft, Check, ClipboardList, Hand, Loader2, Plus, Send, X } from "lucide-react";
+import TeamVerify from "@/components/TeamVerify";                                         // G25-2
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -408,7 +409,8 @@ function TeamPlan({ o, onEdit, onCancel, onDone }: { o: TeamOrder; onEdit: () =>
                 style={{ ...big, width: "100%", marginTop: 10, borderRadius: 12 }}>
           {busy ? spin : <Send size={16} />} Kirim ke HR ({accepted} orang)</button>
       )}
-      {o.can_change && !o.can_send && !o.sent_at && o.send_note && <div style={{ ...small, marginTop: 6 }}>{o.send_note}</div>}
+      {o.can_change && !o.can_send && !o.sent_at && o.send_note && o.people.length > 0 &&      /* G25-2: not on a fresh rencana */
+        <div style={{ ...small, marginTop: 6 }}>{o.send_note}</div>}
       {error && <div style={{ color: "var(--danger)", fontSize: 13, marginTop: 6 }}>{error}</div>}
       {o.can_change ? (
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
@@ -504,6 +506,7 @@ export default function LemburPage() {
   const myPlans = team ? team.orders.filter((o) => o.kind === "plan" && o.is_mine) : [];
   const records = team ? team.orders.filter((o) => !myPlans.includes(o)) : [];
   const toDecide = myPlans.reduce((n, o) => n + (o.can_change ? o.waiting : 0), 0);
+  const toVerify = (team?.verify ?? []).filter((r) => r.state === "open" && r.can_verify).length;       // G25-2
 
   return (
     <div>
@@ -513,11 +516,12 @@ export default function LemburPage() {
         </Link>
         <div style={{ fontSize: 23, fontWeight: 800, marginTop: 10 }}>Lembur</div>
         <div style={{ fontSize: 13.5, color: "var(--on-dark-muted)" }}>{home.employee.full_name}{home.atasan ? ` · atasan: ${home.atasan}` : ""}</div>
-        {(toAnswer + toJoin + toDecide) > 0 && (
+        {(toAnswer + toJoin + toDecide + toVerify) > 0 && (
           <div style={{ marginTop: 12, background: "rgba(255,255,255,0.10)", borderRadius: 10, padding: "10px 12px", fontSize: 14, display: "grid", gap: 4 }}>
             {toJoin > 0 && <div><b style={{ color: "var(--marigold)" }}>{toJoin}</b> rencana lembur baru dari atasan</div>}
             {toAnswer > 0 && <div><b style={{ color: "var(--marigold)" }}>{toAnswer}</b> perlu Anda jawab</div>}
             {toDecide > 0 && <div><b style={{ color: "var(--marigold)" }}>{toDecide}</b> orang menunggu keputusan Anda</div>}
+            {toVerify > 0 && <div><b style={{ color: "var(--marigold)" }}>{toVerify}</b> hari lembur perlu diverifikasi</div>}
           </div>
         )}
       </div>
@@ -548,6 +552,7 @@ export default function LemburPage() {
                         onEdit={() => setDraft({ mode: "plan", id: o.id, body: termsOf(o) })} />
             ))}
 
+          {team.verify && <TeamVerify rows={team.verify} days={team.verify_days ?? 35} onDone={done} />}
           <div style={{ fontSize: 13, fontWeight: 700, margin: "16px 0 2px" }}>Lembur tanpa pengajuan ({team.susulan_days} hari terakhir)</div>
           {team.unmatched.length === 0 ? <div style={small}>Tidak ada.</div> : team.unmatched.map((u) => (
             <UnmatchedRow key={`${u.employee.id}-${u.date}`} u={u} home={home}
