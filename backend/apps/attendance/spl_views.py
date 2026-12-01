@@ -37,6 +37,7 @@ from .models import AttendanceDay, OvertimeOrder, OvertimeOrderPerson
 from .day_status import Status                                                         # G17-E3
 from .rekap import period_of
 from .review_kinds import capped_overtime
+from .review_overtime import by_atasan                                                  # G25-2
 from .review import evaluate, leaves_between, night_context
 
 MAX_DAYS = 14
@@ -182,7 +183,8 @@ def _period_days(org, start, end):
     leaves = leaves_between(org.id, start, end)
     now = timezone.now()
     days = (AttendanceDay.objects.filter(organization=org, date__gte=start, date__lte=end)
-            .select_related("employee", "employee__default_shift", "shift").prefetch_related("events__site"))
+            .select_related("employee", "employee__default_shift", "shift", "decided_by")
+            .prefetch_related("events__site"))
     return [(day, evaluate(day, now, leave=leaves.get((day.employee_id, day.date), ""), ctx=ctx)) for day in days]
 
 
@@ -205,7 +207,7 @@ def page(org, month=None):
             paid_by_person.setdefault(day.employee_id, (day.employee, []))[1].append((day.date, paid_day, bool(rest)))  # G24-4
         if ref is not None:
             if day.decision:
-                state, paid = "decided", decided_paid
+                state, paid = ("atasan" if by_atasan(day) else "decided"), decided_paid          # G25-2
             elif r.overtime_spl_minutes:
                 state, paid = "spl", spl_paid
             elif ref.pay_as == S.INCENTIVE and proposed:
