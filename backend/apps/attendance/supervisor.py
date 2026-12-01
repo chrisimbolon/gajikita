@@ -279,6 +279,44 @@ def dl_problem(me_id, people, crew_ids, reason):
     return None
 
 
+# ── G25-3b: the worker asks for tugas luar, his atasan approves (Anthony, WA 1 Des malam) ─────────────────────
+DL_LATE_DAYS = 2                 # a forgotten DL may still be asked this many days after (WA follow-up Q1)
+DL_ASK_PENDING, DL_ASK_APPROVED, DL_ASK_REJECTED, DL_ASK_CANCELLED = "pending", "approved", "rejected", "cancelled"
+
+
+def dl_ask_problem(start, end, today, has_atasan, task):
+    """The worker's "Ajukan tugas luar"."""
+    if not has_atasan:
+        return "Anda belum punya atasan di SeeGaji, jadi belum bisa mengajukan tugas luar. Minta HR mengaturnya."
+    if end < start:
+        return "Tanggal selesai tidak boleh sebelum tanggal mulai."
+    if (end - start).days + 1 > MAX_DAYS:
+        return f"Satu pengajuan tugas luar paling lama {MAX_DAYS} hari. Ajukan lagi untuk sisanya."
+    if start < today - timedelta(days=DL_LATE_DAYS):
+        return (f"Tugas luar paling lambat diajukan {DL_LATE_DAYS} hari setelahnya. "
+                f"Yang lebih lama, minta atasan Anda menghubungi HR.")
+    if end > today + timedelta(days=AHEAD_DAYS):
+        return f"Paling jauh {AHEAD_DAYS} hari ke depan."
+    text = (task or "").strip()
+    if not text:
+        return "Tulis tugasnya, mis. \"Belanja alat TMS\" atau \"Standby di office BSP\"."
+    if len(text) > DL_REASON_MAX:
+        return f"Tulisan tugasnya terlalu panjang (paling banyak {DL_REASON_MAX} huruf)."
+    return None
+
+
+def dl_decide_problem(status, decision, start, today):
+    """The atasan's Setujui / Tolak on a request."""
+    if decision not in (DL_ASK_APPROVED, DL_ASK_REJECTED):
+        return "Pilih Setujui atau Tolak."
+    if status != DL_ASK_PENDING:
+        return "Pengajuan ini sudah diputuskan atau dibatalkan. Muat ulang halaman."
+    earliest, _ = window(today)
+    if start < earliest:
+        return f"Sudah lebih dari {SUSULAN_DAYS} hari. Hubungi HR untuk mencatatnya."
+    return None
+
+
 def send_problem(sent, approvals):
     """"Kirim ke HR": approvals = the approval of every person on the rencana."""
     if sent:
