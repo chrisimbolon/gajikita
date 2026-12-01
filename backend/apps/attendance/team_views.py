@@ -230,7 +230,11 @@ def home(me, brief=False):
             to_decide = (OvertimeOrderPerson.objects
                          .filter(order__issued_by=me, order__kind=PLAN, order__status=ACTIVE,
                                  order__start_date__gte=earliest, approval=S.AWAITING).count())
-        return {"success": True, "is_atasan": bool(crew),
+        verifying = 0
+        if crew:                                                       # G25-2: days waiting for his verify
+            from .team_verify import to_verify, verify_rows
+            verifying = to_verify(verify_rows(me, org, crew, today))
+        return {"success": True, "is_atasan": bool(crew), "to_verify": verifying,
                 "to_answer": sum(1 for p in rows if p.consent == S.CONSENT_PENDING and p.consent_via != VIA_ATASAN),
                 "to_join": sum(1 for x in plans if x.pk not in by_order and me.overtime_eligible),
                 "to_decide": to_decide}
@@ -286,6 +290,7 @@ def home(me, brief=False):
                             "approval_note": p.approval_note,
                             "dual": p.employee.overtime_or_incentive, "eligible": p.employee.overtime_eligible}
                            for p in people]})
+        from .team_verify import verify_rows                                # G25-2
         body["team"] = {
             "crew": [{"id": str(e.pk), "full_name": e.full_name, "employee_no": e.employee_no,
                       "overtime_eligible": e.overtime_eligible, "overtime_or_incentive": e.overtime_or_incentive}
@@ -294,6 +299,7 @@ def home(me, brief=False):
             "max_days": V.MAX_DAYS, "susulan_days": V.SUSULAN_DAYS,
             "orders": team_orders,
             "unmatched": _unmatched(org, crew, earliest, today, me),
+            "verify": verify_rows(me, org, crew, today), "verify_days": V.VERIFY_DAYS,          # G25-2
             "sites": [{"id": str(s.pk), "name": s.name} for s in Site.objects.filter(organization=org, is_active=True)
                       .order_by("name")],
             "rules": _rules(org),
@@ -571,8 +577,10 @@ class PlanCreateView(APIView):
                          summary=f"Rencana lembur {x.number} dari HP {me.full_name}: {x.work}, {_dates(x)}",
                          after=_snapshot(x))
         eligible = sum(1 for e in crew if e.overtime_eligible)
+        who = (f"{eligible} orang" if eligible == len(crew)
+               else f"{eligible} dari {len(crew)} orang berhak lembur")                        # G25-2
         body = home(me)
-        body["message"] = (f"Rencana lembur {x.number} terkirim ke tim Anda ({eligible} orang). Yang mau lembur "
+        body["message"] = (f"Rencana lembur {x.number} terkirim ke tim Anda ({who}). Yang mau lembur "
                            f"klik \"Ikut lembur\" di HP-nya; Anda lalu memilih siapa yang disetujui.")
         return Response(body, status=status.HTTP_201_CREATED)
 
