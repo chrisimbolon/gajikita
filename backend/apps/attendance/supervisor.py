@@ -177,6 +177,68 @@ def decide_problem(decisions, rows):
     return None
 
 
+# ── G25-2: the SPV verifies the hours (design note v0.3, section 5.6) ─────────────────────────────────────────
+VERIFY_DAYS = 35                 # days back the SPV can verify (the finger is imported weekly or monthly)
+POMPA_NOTE = "Insentif pompa (bukan jam lembur)"
+
+
+def hours_text(minutes):
+    """150 -> "2 j 30 mnt", 180 -> "3 j", 0 -> "0 j" (as the phone's minutesText)."""
+    m = max(0, int(minutes or 0))
+    h, r = divmod(m, 60)
+    if not r:
+        return f"{h} j"
+    return f"{h} j {r} mnt" if h else f"{r} mnt"
+
+
+def paid_minutes(minutes, rest_day, mode, rounding):
+    """What the payroll pays for these minutes (engine.round_overtime on a working day under a flat rate;
+    a flat-rate rest day and PP 35 keep the minutes). The same rule as frontend lib/overtimeInput.paidMinutes."""
+    from apps.payroll.engine import FLAT, round_overtime
+    m = max(0, int(minutes or 0))
+    return round_overtime(m, rounding) if mode == FLAT and not rest_day else m
+
+
+def verify_choices(base, rest_day, mode, rounding):
+    """
+    The hours the SPV may pick, as the payroll pays them, highest first: the finger's value (base = the taps'
+    proposal, capped like HR's "Bayar lembur") rounded the company's way, then down in ½ hours to 0. Never more than
+    the finger (D18). A rest day under a flat rate is paid per day: [the day, 0].
+    """
+    from apps.payroll.engine import FLAT
+    top = paid_minutes(base, rest_day, mode, rounding)
+    if not top:
+        return [0]
+    if mode == FLAT and rest_day:
+        return [top, 0]
+    out, m = [top], (top - 1) // 30 * 30
+    while m > 0:
+        out.append(m)
+        m -= 30
+    return out + [0]
+
+
+def verify_problem(minutes, choices, note, pompa):
+    """minutes = what the SPV picked (paid minutes). A lower value needs a reason. A Pompa day has no hours."""
+    if pompa:
+        return None
+    if minutes not in choices:
+        if minutes > choices[0]:
+            return f"Tidak bisa lebih dari jam finger ({hours_text(choices[0])})."
+        return "Pilih salah satu jam yang tersedia."
+    if minutes < choices[0] and not (note or "").strip():
+        return "Tulis alasannya kalau jam dikurangi, mis. \"Cor selesai 21:00\"."
+    return None
+
+
+def stored_minutes(minutes, choices, base, pompa):
+    """What goes into overtime_approved_minutes: the finger's own minutes when the SPV keeps the top value (the payroll
+    rounds them to exactly that), the picked value when he lowers it (already a rounded value), 0 for Pompa."""
+    if pompa:
+        return 0
+    return base if minutes == choices[0] else minutes
+
+
 def send_problem(sent, approvals):
     """"Kirim ke HR": approvals = the approval of every person on the rencana."""
     if sent:
