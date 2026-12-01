@@ -33,7 +33,8 @@ const grey: CSSProperties = { fontSize: 12, color: "var(--steel)", fontWeight: 4
 const STATE: Record<string, { text: string; color: string }> = {
   spl: { text: "dibayar (SPL)", color: "#2E7D4F" },
   decided: { text: "keputusan HR", color: "var(--midnight)" },
-  waiting: { text: "menunggu HR", color: "#9A6700" },
+  waiting: { text: "belum diverifikasi (atasan / HR)", color: "#9A6700" },                    // G25-2
+  atasan: { text: "disetujui atasan", color: "#2E7D4F" },
   none: { text: "tidak ada lembur di finger", color: "var(--steel)" },
   incentive: { text: "insentif pompa (bukan jam lembur)", color: "#5B3F94" },                // G25-1
 };
