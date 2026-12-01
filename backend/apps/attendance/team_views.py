@@ -231,11 +231,13 @@ def home(me, brief=False):
             to_decide = (OvertimeOrderPerson.objects
                          .filter(order__issued_by=me, order__kind=PLAN, order__status=ACTIVE,
                                  order__start_date__gte=earliest, approval=S.AWAITING).count())
-        verifying = 0
+        verifying = dl_waiting = 0
         if crew:                                                       # G25-2: days waiting for his verify
             from .team_verify import to_verify, verify_rows
+            from .team_dl import waiting_count                       # G25-3b: DL requests waiting for him
             verifying = to_verify(verify_rows(me, org, crew, today))
-        return {"success": True, "is_atasan": bool(crew), "to_verify": verifying,
+            dl_waiting = waiting_count(org, crew)
+        return {"success": True, "is_atasan": bool(crew), "to_verify": verifying, "to_dl": dl_waiting,
                 "to_answer": sum(1 for p in rows if p.consent == S.CONSENT_PENDING and p.consent_via != VIA_ATASAN),
                 "to_join": sum(1 for x in plans if x.pk not in by_order and me.overtime_eligible),
                 "to_decide": to_decide}
@@ -262,9 +264,11 @@ def home(me, brief=False):
             "join_note": why or "",
         })
 
+    from .team_dl import my_dl_rows                                                     # G25-3b
     body = {"success": True, "employee": {"id": str(me.pk), "full_name": me.full_name},
             "atasan": me.mandor.full_name if me.mandor_id else None, "is_atasan": bool(crew),
             "plans": plan_cards,
+            "my_dl": my_dl_rows(me, today),                                                   # G25-3b
             "mine": [_mine(p, is_locked(p.order)) for p in rows if p.order_id not in open_ids]}
     if crew:
         crew_ids = [e.pk for e in crew]
@@ -292,7 +296,7 @@ def home(me, brief=False):
                             "dual": p.employee.overtime_or_incentive, "eligible": p.employee.overtime_eligible}
                            for p in people]})
         from .team_verify import verify_rows                                # G25-2
-        from .team_dl import dl_rows                                        # G25-3
+        from .team_dl import team_dl                                        # G25-3b
         body["team"] = {
             "crew": [{"id": str(e.pk), "full_name": e.full_name, "employee_no": e.employee_no,
                       "overtime_eligible": e.overtime_eligible, "overtime_or_incentive": e.overtime_or_incentive}
@@ -302,7 +306,7 @@ def home(me, brief=False):
             "orders": team_orders,
             "unmatched": _unmatched(org, crew, earliest, today, me),
             "verify": verify_rows(me, org, crew, today), "verify_days": V.VERIFY_DAYS,          # G25-2
-            "dl": dl_rows(me, org, today),                                                    # G25-3
+            "dl": team_dl(me, org, crew, today),                                              # G25-3b
             "sites": [{"id": str(s.pk), "name": s.name} for s in Site.objects.filter(organization=org, is_active=True)
                       .order_by("name")],
             "rules": _rules(org),

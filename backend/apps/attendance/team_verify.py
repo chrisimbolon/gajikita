@@ -38,7 +38,7 @@ from apps.payroll.models import PayrollSettings, PayRun
 from . import spl as S
 from . import supervisor as V
 from .day_status import Status
-from .models import AttendanceDay
+from .models import AttendanceDay, AttendanceExemption
 from .review import evaluate, leaves_between, night_context
 from .review_kinds import capped_overtime
 from .review_overtime import as_pending, new_batch, snapshot
@@ -53,6 +53,7 @@ WHY = {
     "hr": "Sudah diputuskan HR.",
     "not_eligible": "Tidak berhak upah lembur (data karyawan).",
     "locked": "Payroll periode itu sudah dikunci.",
+    "dl": "Tugas luar (DL): tidak ada lembur.",                                       # G25-3b
 }
 
 
@@ -82,6 +83,15 @@ def verify_rows(me, org, crew, today, cfg=None):
     ctx = night_context(org.id, list(by_id), start, today)
     leaves = leaves_between(org.id, start, today)
     locked_ranges = _locked_ranges(org, start, today)
+    dl_days = set()                                                     # G25-3b: a DL day has no lembur
+    for e_id, s, e in (AttendanceExemption.objects.filter(organization=org, employee_id__in=list(by_id),
+                                                          start__lte=today, end__gte=start,
+                                                          reason__startswith=V.DL_PREFIX)
+                       .values_list("employee_id", "start", "end")):
+        dd = max(s, start)
+        while dd <= min(e, today):
+            dl_days.add((e_id, dd))
+            dd += timedelta(days=1)
     now = timezone.now()
     rows = []
     for emp_id, d in sorted(index, key=lambda k: (-k[1].toordinal(), by_id[k[0]].full_name)):
@@ -123,6 +133,8 @@ def verify_rows(me, org, crew, today, cfg=None):
                 row["why"] = WHY["locked"]
             row["state"] = state
             row["can_verify"] = state in ("open", "mine") and not locked and bool(proposed)
+        if (emp_id, d) in dl_days and row["state"] in ("open", "none", "no_out", "waiting"):    # G25-3b
+            row["state"], row["can_verify"], row["why"] = "dl", False, ""
         if not row["why"] and row["state"] in WHY:
             row["why"] = WHY[row["state"]]
         rows.append(row)
