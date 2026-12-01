@@ -1,8 +1,9 @@
-"""/api/worker/overtime/ — lembur from the phone (G25-1; G25-1b: rencana lembur + "Ikut lembur")."""
+"""/api/worker/overtime/ — lembur from the phone (G25-1; G25-1b: rencana lembur + "Ikut lembur"; G25-2: verifikasi)."""
 from django.urls import path
 
 from .team_views import (AnswerView, OrderCancelView, OrderCreateView, OrderDetailView, OvertimeHomeView,
                          PlanCreateView, PlanDecideView, PlanDetailView, PlanJoinView, PlanLeaveView, PlanSendView)
+from .team_verify import VerifyView                                                     # G25-2
 
 urlpatterns = [
     path("",                          OvertimeHomeView.as_view(), name="worker-overtime"),
@@ -10,6 +11,7 @@ urlpatterns = [
     path("orders/",                   OrderCreateView.as_view(),  name="worker-overtime-orders"),
     path("orders/<uuid:pk>/",         OrderDetailView.as_view(),  name="worker-overtime-order"),
     path("orders/<uuid:pk>/cancel/",  OrderCancelView.as_view(),  name="worker-overtime-cancel"),
+    path("verify/",                   VerifyView.as_view(),       name="worker-overtime-verify"),   # G25-2
     # G25-1b
     path("plans/",                    PlanCreateView.as_view(),   name="worker-overtime-plans"),
     path("plans/<uuid:pk>/",          PlanDetailView.as_view(),   name="worker-overtime-plan"),
