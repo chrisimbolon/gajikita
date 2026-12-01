@@ -34,6 +34,7 @@ const STATE: Record<OtLine["state"], { text: string; color: string }> = {
   rejected: { text: "ditolak HR, dilewati", color: "var(--danger)" },
   not_eligible: { text: "tidak berhak upah lembur, dilewati", color: "var(--danger)" },
   outside: { text: "di luar masa kerja, dilewati", color: "var(--danger)" },
+  atasan: { text: "sudah diverifikasi atasan, dilewati", color: "var(--steel)" },                  // G25-2
 };
 
 function Shell({ onClose, children }: { onClose: () => void; children: ReactNode }) {
@@ -117,7 +118,7 @@ export default function OvertimeImport({ onClose, onDone }: { onClose: () => voi
   const mismatches = t?.name_mismatch ?? 0;
   const blocked = mismatches > 0 && !confirmNames;
   const suggest = result && !result.applied ? result.suggest_machine : null;
-  const skippedDays = t ? t.locked + t.rejected + t.not_eligible + t.outside : 0;
+  const skippedDays = t ? t.locked + t.rejected + t.not_eligible + t.outside + (t.atasan ?? 0) : 0;
   const unknownOt = result ? result.unknown.filter((u) => u.minutes > 0) : [];
 
   return (
@@ -208,7 +209,8 @@ export default function OvertimeImport({ onClose, onDone }: { onClose: () => voi
               <div style={{ color: "var(--hazard-dark)", fontSize: 13, marginTop: 4 }}>
                 Dilewati: {[t.locked && `${n(t.locked)} hari payroll dikunci`, t.rejected && `${n(t.rejected)} hari ditolak HR`,
                             t.not_eligible && `${n(t.not_eligible)} hari orang yang tidak berhak upah lembur`,
-                            t.outside && `${n(t.outside)} hari di luar masa kerja`].filter(Boolean).join(", ")}.
+                            t.outside && `${n(t.outside)} hari di luar masa kerja`,
+                            (t.atasan ?? 0) > 0 && `${n(t.atasan ?? 0)} hari sudah diverifikasi atasan`].filter(Boolean).join(", ")}.
               </div>
             )}
             {t.total_mismatch > 0 && (
