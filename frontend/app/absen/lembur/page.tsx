@@ -24,6 +24,7 @@ import { paidMinutes } from "@/lib/overtimeInput";
 import { ArrowLeft, Check, ClipboardList, Hand, Loader2, Plus, Send, X } from "lucide-react";
 import TeamVerify from "@/components/TeamVerify";                                         // G25-2
 import TeamDL from "@/components/TeamDL";                                                 // G25-3
+import MyDL from "@/components/MyDL";                                                     // G25-3b
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -508,6 +509,7 @@ export default function LemburPage() {
   const records = team ? team.orders.filter((o) => !myPlans.includes(o)) : [];
   const toDecide = myPlans.reduce((n, o) => n + (o.can_change ? o.waiting : 0), 0);
   const toVerify = (team?.verify ?? []).filter((r) => r.state === "open" && r.can_verify).length;       // G25-2
+  const toDL = (team?.dl?.waiting ?? []).filter((r) => r.can_decide).length;                            // G25-3b
 
   return (
     <div>
@@ -517,12 +519,13 @@ export default function LemburPage() {
         </Link>
         <div style={{ fontSize: 23, fontWeight: 800, marginTop: 10 }}>Lembur</div>
         <div style={{ fontSize: 13.5, color: "var(--on-dark-muted)" }}>{home.employee.full_name}{home.atasan ? ` · atasan: ${home.atasan}` : ""}</div>
-        {(toAnswer + toJoin + toDecide + toVerify) > 0 && (
+        {(toAnswer + toJoin + toDecide + toVerify + toDL) > 0 && (
           <div style={{ marginTop: 12, background: "rgba(255,255,255,0.10)", borderRadius: 10, padding: "10px 12px", fontSize: 14, display: "grid", gap: 4 }}>
             {toJoin > 0 && <div><b style={{ color: "var(--marigold)" }}>{toJoin}</b> rencana lembur baru dari atasan</div>}
             {toAnswer > 0 && <div><b style={{ color: "var(--marigold)" }}>{toAnswer}</b> perlu Anda jawab</div>}
             {toDecide > 0 && <div><b style={{ color: "var(--marigold)" }}>{toDecide}</b> orang menunggu keputusan Anda</div>}
             {toVerify > 0 && <div><b style={{ color: "var(--marigold)" }}>{toVerify}</b> hari lembur perlu diverifikasi</div>}
+            {toDL > 0 && <div><b style={{ color: "var(--marigold)" }}>{toDL}</b> pengajuan tugas luar menunggu Anda</div>}
           </div>
         )}
       </div>
@@ -578,6 +581,8 @@ export default function LemburPage() {
             : home.plans.map((p) => <PlanJoin key={p.id} p={p} onDone={done} />)}
         </div>
       )}
+
+      <MyDL home={home} onDone={done} />                                                    {/* G25-3b */}
 
       <div className="card" style={card}>
         <div className="label" style={{ marginBottom: 2 }}>Lembur saya</div>

@@ -61,7 +61,7 @@ export default function AbsenPage() {
   useEffect(() => {
     if (!tokenStorage.getAccess()) return;
     workerLeaveApi.mine().then((m) => setLeaveWaiting(m.to_approve.length)).catch(() => { /* no signal: no badge */ });
-    teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0) + (b.to_verify ?? 0)))   // G25-2
+    teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0) + (b.to_verify ?? 0) + (b.to_dl ?? 0)))   // G25-3b
       .catch(() => { /* no signal: no badge */ });
   }, []);
 
@@ -305,7 +305,7 @@ export default function AbsenPage() {
         <Timer size={20} style={{ color: "var(--midnight)" }} />
         <div style={{ flexGrow: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>Lembur</div>
-          <div style={{ fontSize: 13, color: "var(--steel)" }}>Rencana lembur, ikut lembur, keputusan atasan</div>
+          <div style={{ fontSize: 13, color: "var(--steel)" }}>Lembur dan tugas luar (DL)</div>
         </div>
         {otAnswer > 0 && (
           <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999, padding: "2px 10px",
