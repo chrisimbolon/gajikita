@@ -60,6 +60,17 @@ def as_pending(day):
     return c
 
 
+ATASAN_ROLE = "employee"          # G25-2: a phone login (the crew's atasan), never HR in the office
+
+
+def by_atasan(day):
+    """G25-2: the day was decided on the phone by the crew's atasan (his verification), not by HR. Any HR change
+    sets decided_by to the HR login, so the day then counts as HR's."""
+    if not day.decision or not day.decided_by_id:
+        return False
+    return getattr(day.decided_by, "role", "") == ATASAN_ROLE
+
+
 def snapshot(day):
     from .hr_views import _snapshot
     return _snapshot(day)
