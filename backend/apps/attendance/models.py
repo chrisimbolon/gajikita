@@ -315,6 +315,47 @@ def spl_path(instance, filename):
     return f"spl/{instance.organization_id}/{instance.start_date:%Y/%m}/{uuid.uuid4().hex}{ext}"
 
 
+class DutyRequest(TenantScopedModel):
+    """
+    G25-3b (1 Des 2026, Anthony): tugas luar (DL) asked by the worker on his phone and approved by his atasan. Final with
+    the atasan (HR approves nothing). Approving creates the one-day "Tugas luar: <tugas>" AttendanceExemption per date
+    (exactly HR's "Tandai tugas luar", G17-3), so the pay effect lives in one place; `exemptions` keeps their ids so a
+    later cancel removes exactly those days. Nothing is deleted: a withdrawn or cancelled request stays, with its status.
+    """
+    class Status(models.TextChoices):
+        PENDING   = "pending",   "Menunggu atasan"
+        APPROVED  = "approved",  "Disetujui atasan"
+        REJECTED  = "rejected",  "Ditolak atasan"
+        CANCELLED = "cancelled", "Dibatalkan"
+
+    id              = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee        = models.ForeignKey("employees.Employee", on_delete=models.CASCADE, related_name="duty_requests")
+    start           = models.DateField(verbose_name="Mulai")
+    end             = models.DateField(verbose_name="Sampai")
+    task            = models.CharField(max_length=200, verbose_name="Tugas")
+    status          = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    decided_by      = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                        related_name="+")
+    decided_by_name = models.CharField(max_length=100, blank=True, default="")
+    decided_at      = models.DateTimeField(null=True, blank=True)
+    decision_note   = models.CharField(max_length=200, blank=True, default="", verbose_name="Alasan atasan")
+    exemptions      = models.JSONField(default=list, blank=True)          # ids of the DL days approval created
+    created_at      = models.DateTimeField(auto_now_add=True)
+    updated_at      = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name        = "Pengajuan tugas luar"
+        verbose_name_plural = "Pengajuan tugas luar"
+        ordering            = ["-start", "-created_at"]
+        indexes             = [models.Index(fields=["organization", "status"], name="attendance_dutyreq_org_status")]
+
+    def __str__(self):
+        return f"{self.employee} {self.start}..{self.end}: {self.task[:40]} ({self.status})"
+
+    def _resolve_organization(self):
+        return self.employee.organization if self.employee_id else None
+
+
 class OvertimeOrder(TenantScopedModel):
     """G17-E1 (23 Nov 2026): an SPL (Surat Perintah Lembur) for one or more people (see spl.py)."""
     class Status(models.TextChoices):
