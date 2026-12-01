@@ -315,6 +315,17 @@ def build(org, month=None, now=None):
     late_rows = by_money(list(late.values()), "rupiah")
     last_import = (ClockEvent.objects.filter(organization=org, source="fingerprint", day__date__gte=start,
                                              day__date__lte=end).order_by("-received_at").values_list("received_at", flat=True).first())
+    # G25-3: tugas luar the atasan recorded on his phone (a one-day "tidak wajib absen" saved by a phone login)
+    from .models import AttendanceExemption as _Exemption
+    dl_people = {}
+    for x in (_Exemption.objects.filter(organization=org, start__gte=start, start__lte=end,
+                                        reason__startswith=V.DL_PREFIX, created_by__role="employee")
+              .select_related("employee", "created_by").order_by("start")):
+        p = dl_people.setdefault(x.employee_id, {"employee": _emp(x.employee), "items": []})
+        p["items"].append({"id": str(x.pk), "date": x.start.isoformat(), "reason": x.reason[len(V.DL_PREFIX):],
+                           "atasan": x.created_by.full_name})
+    dl_step = {"days": sum(len(p["items"]) for p in dl_people.values()),
+               "people": sorted(dl_people.values(), key=lambda p: p["employee"]["full_name"])}
     run = PayRun.objects.filter(organization=org, period_end__year=end.year, period_end__month=end.month).first()
     from .attendance_log import period_traces                                               # G21-3a: traced once
     _, traced = period_traces(org, start, end, now)
@@ -332,6 +343,7 @@ def build(org, month=None, now=None):
                    "last_import": timezone.localtime(last_import).isoformat() if last_import else None},
         "events": {"existing": events, "suggestions": suggestions},
         "notes": note_step,
+        "dl": dl_step,                                                                                    # G25-3
         "overtime": {"open_days": sum(len(p["days"]) for p in ot_rows), "people": ot_rows,
                      "proposed": sum(p["proposed"] for p in ot_rows), "decided_days": ot_decided,
                      "atasan": by_atasan,                                                                 # G25-2
