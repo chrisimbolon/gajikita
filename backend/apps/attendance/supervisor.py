@@ -239,6 +239,46 @@ def stored_minutes(minutes, choices, base, pompa):
     return base if minutes == choices[0] else minutes
 
 
+# ── G25-3: tugas luar (DL) from the atasan (design note v0.3, section 6) ───────────────────────────────────────
+DL_PREFIX = "Tugas luar: "       # the same words as HR's "Tandai tugas luar" (G17-3), so every screen reads it alike
+DL_REASON_MAX = 200 - len(DL_PREFIX)
+
+
+def dl_dates_problem(start, end, today):
+    """A DL can be recorded up to SUSULAN_DAYS days after (as lembur) and up to AHEAD_DAYS ahead; MAX_DAYS long."""
+    if end < start:
+        return "Tanggal selesai tidak boleh sebelum tanggal mulai."
+    if (end - start).days + 1 > MAX_DAYS:
+        return f"Satu catatan tugas luar paling lama {MAX_DAYS} hari. Buat catatan baru untuk sisanya."
+    earliest, latest = window(today)
+    if start < earliest:
+        return (f"Tugas luar paling lambat dicatat {SUSULAN_DAYS} hari setelahnya "
+                f"(mulai {earliest:%d-%m-%Y}). Yang lebih lama dicatat HR.")
+    if end > latest:
+        return f"Paling jauh {AHEAD_DAYS} hari ke depan (sampai {latest:%d-%m-%Y})."
+    return None
+
+
+def dl_problem(me_id, people, crew_ids, reason):
+    """people: the employee ids he picked; crew_ids: his crew still working."""
+    if not people:
+        return "Pilih minimal satu orang dari tim Anda."
+    if len(people) > MAX_PEOPLE:
+        return f"Paling banyak {MAX_PEOPLE} orang sekaligus."
+    if len(set(people)) != len(people):
+        return "Ada nama yang dipilih dua kali."
+    if me_id in people:
+        return "Tugas luar Anda sendiri dicatat oleh atasan Anda (atau HR), bukan oleh Anda."
+    if any(p not in crew_ids for p in people):
+        return "Ada nama yang bukan anggota tim Anda (atau sudah keluar). Muat ulang halaman, lalu pilih lagi."
+    text = (reason or "").strip()
+    if not text:
+        return "Tulis tugasnya, mis. \"Belanja alat TMS\" atau \"Standby di office BSP\"."
+    if len(text) > DL_REASON_MAX:
+        return f"Tulisan tugasnya terlalu panjang (paling banyak {DL_REASON_MAX} huruf)."
+    return None
+
+
 def send_problem(sent, approvals):
     """"Kirim ke HR": approvals = the approval of every person on the rencana."""
     if sent:
