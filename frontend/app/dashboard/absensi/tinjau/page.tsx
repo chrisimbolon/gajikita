@@ -16,7 +16,7 @@
 import FingerprintImport from "@/components/FingerprintImport";
 import OvertimeImport from "@/components/OvertimeImport";                       // G17-8
 import { attendanceApi, BulkDecideResult, minutesText } from "@/lib/api/attendance";
-import { Checklist, CkConflictPerson, CkLatePerson, CkMissingPerson, CkOvertimePerson, CkSaranPerson, checklistApi } from "@/lib/api/checklist";
+import { Checklist, CkAtasan, CkConflictPerson, CkLatePerson, CkMissingPerson, CkOvertimePerson, CkSaranPerson, checklistApi } from "@/lib/api/checklist";
 import { ringkasanHref } from "@/lib/api/ringkasan";                              // G21-1
 import { eventApi } from "@/lib/api/events";
 import { exemptionApi } from "@/lib/api/exemptions";
@@ -154,6 +154,41 @@ function paidTotal(people: CkOvertimePerson[], rules: Checklist["rules"]): strin
   return minutes ? `${minutesText(minutes)} + ${rest} hari libur` : `${rest} hari libur`;
 }
 
+// G25-2 (1 Des 2026): what the atasan (SPV) verified on his phone. Final (D3): only the cuts are listed, so HR can
+// read the reason; a correction is HR's own decision (Tinjau per periode). Pompa days carry no hours: the incentive
+// goes in Item manual.
+function AtasanBlock({ a, rules, month }: { a: CkAtasan; rules: Checklist["rules"]; month: string }) {
+  const paid = (m: number, rest: boolean) =>
+    rest && rules.overtime_mode === "flat" ? (m > 0 ? "1 hari libur" : "tanpa lembur") : (m > 0 ? minutesText(m) : "tanpa lembur");
+  return (
+    <div style={{ padding: "6px 0 12px 0", fontSize: 13.5 }}>
+      <div><b>Disetujui atasan: {a.days} hari.</b> Tidak perlu diputuskan lagi.</div>
+      {a.pompa_days > 0 && <div style={{ color: "var(--hazard-dark)" }}>{a.pompa_days} hari insentif pompa (bukan jam lembur): isi insentifnya di Item manual.</div>}
+      {a.cuts.length > 0 && (
+        <>
+          <div style={{ marginTop: 6, color: "var(--steel)" }}>Jam yang dikurangi atasan:</div>
+          <table className="data-table" style={{ fontSize: 13, marginTop: 4 }}>
+            <thead><tr><th>Nama</th><th>Tanggal</th><th>Finger</th><th>Dibayar</th><th>Alasan</th><th>Atasan</th></tr></thead>
+            <tbody>
+              {a.cuts.map((c) => (
+                <tr key={c.day_id}>
+                  <td><Link href={ringkasanHref(c.employee.id, month)} style={{ color: "inherit" }}>{c.employee.full_name}</Link></td>
+                  <td style={{ whiteSpace: "nowrap" }}>{dayText(c.date)}</td>
+                  <td style={{ whiteSpace: "nowrap", color: "var(--steel)" }}>{paid(c.finger, c.rest_day)}</td>
+                  <td style={{ whiteSpace: "nowrap", fontWeight: 700 }}>{paid(c.paid, c.rest_day)}</td>
+                  <td>{c.note || "-"}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{c.atasan}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 4 }}>Perlu koreksi? Ubah di Tinjau per periode: keputusannya jadi keputusan HR.</div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // G24-2 (29 Nov 2026): the box starts at what the payroll will PAY (rounded the company's way, e.g. blok 15/45),
 // with the machine time beside it, so nobody rounds in their head. Paying the rounded value changes no rupiah:
 // the payroll rounds again and gets the same number. A rest day on a flat rate shows the day rate instead.
@@ -180,7 +215,9 @@ function OvertimePerson({ p, rules, act, busy }: { p: CkOvertimePerson; rules: C
             const rounded = m == null ? null : paidMinutes(m, mode, rounding);
             return (
               <tr key={d.day_id}>
-                <td style={{ whiteSpace: "nowrap" }}>{dayText(d.date)}{d.rest_day ? " · libur" : ""}</td>
+                <td style={{ whiteSpace: "nowrap" }}>{dayText(d.date)}{d.rest_day ? " · libur" : ""}
+                  <div style={{ fontSize: 12, color: d.spl ? "#9A6700" : "var(--steel)" }}>
+                    {d.spl ? `SPL ${d.spl} · belum diverifikasi atasan` : "tanpa SPL"}</div></td>
                 <td className="mono" style={{ whiteSpace: "nowrap" }}>{taps(d.in, d.out)}
                   {d.note && <div style={{ fontSize: 12, color: "var(--steel)", fontFamily: "inherit" }}>Catatan HR: {d.note.text || d.note.code}</div>}</td>
                 <td style={{ whiteSpace: "nowrap", color: "var(--steel)", fontSize: 12 }}>{minutesText(d.proposed)}</td>
@@ -445,18 +482,29 @@ export default function SiapGajianPage() {
       )}
 
       <Step n={++n} state={st.overtime} title="Lembur"
-            summary={data.overtime.open_days
+            summary={<>{data.overtime.open_days
               ? <><b>{data.overtime.open_days} hari</b> dari {data.overtime.people.length} orang menunggu keputusan · lembur dibayar <b>{paidTotal(data.overtime.people, data.rules)}</b>
                   {" "}(dibulatkan seperti payroll). Cocokkan dengan SPL.</>
               : <>Semua lembur sudah diputuskan{data.overtime.decided_days ? ` (${data.overtime.decided_days} hari dibayar)` : ""}.</>}
+            {(data.overtime.atasan?.days ?? 0) > 0 && (
+              <div style={{ marginTop: 2 }}>Disetujui atasan lewat HP: <b>{data.overtime.atasan!.days} hari</b>
+                {data.overtime.atasan!.cuts.length ? ` · ${data.overtime.atasan!.cuts.length} dikurangi` : ""}
+                {data.overtime.atasan!.pompa_days ? ` · ${data.overtime.atasan!.pompa_days} insentif pompa` : ""}.</div>
+            )}
+            {(data.overtime.unverified_days ?? 0) > 0 && (
+              <div style={{ marginTop: 2, color: "var(--steel)" }}>{data.overtime.unverified_days} hari ada SPL tapi belum diverifikasi atasan
+                {data.overtime.no_spl_days ? `, ${data.overtime.no_spl_days} hari tanpa SPL` : ""}.</div>
+            )}</>}
             ifNothing={data.overtime.open_days ? "lembur yang belum diputuskan tidak dibayar." : undefined}
             actions={<button className="btn-ghost" onClick={() => setOtImport(true)} style={{ padding: "5px 12px", fontSize: 13 }}>
                        Ambil lembur dari file rekap</button>}
-            open={!!open.overtime} onToggle={data.overtime.open_days ? () => setOpen({ ...open, overtime: !open.overtime }) : undefined}>
+            open={!!open.overtime}
+            onToggle={data.overtime.open_days || (data.overtime.atasan?.days ?? 0) > 0 ? () => setOpen({ ...open, overtime: !open.overtime }) : undefined}>
+        {(data.overtime.atasan?.days ?? 0) > 0 && <AtasanBlock a={data.overtime.atasan!} rules={data.rules} month={data.month} />}
         {data.overtime.people.map((p) => (
           <div key={p.employee.id}>
             <Who href={ringkasanHref(p.employee.id, data.month)} name={p.employee.full_name} no={p.employee.employee_no} open={person === `ot-${p.employee.id}`} onClick={() => togglePerson(`ot-${p.employee.id}`)}
-                 right={<>{p.days.length} hari · dibayar <b>{paidTotal([p], data.rules)}</b></>} />
+                 right={<>{p.days.length} hari · dibayar <b>{paidTotal([p], data.rules)}</b>{p.atasan ? ` · atasan ${p.atasan}` : ""}</>} />
             {person === `ot-${p.employee.id}` && <OvertimePerson p={p} rules={data.rules} act={act} busy={busy} />}
           </div>
         ))}
