@@ -5,7 +5,8 @@
 // =============================================================================
 import api from "@/lib/api";
 
-export type OtLineState = "pay" | "unpay" | "none" | "same" | "locked" | "rejected" | "not_eligible" | "outside";
+export type OtLineState = "pay" | "unpay" | "none" | "same" | "locked" | "rejected" | "not_eligible" | "outside"
+  | "atasan";                                                                                   // G25-2
 
 export interface OtLine {
   date: string; state: OtLineState;
@@ -37,7 +38,7 @@ export interface OvertimeImportResult {
   people: OtPerson[];
   totals: { people: number; unknown: number; unknown_with_overtime: number; file_minutes: number;
             todo: number; pay: number; unpay: number; none: number; same: number;
-            locked: number; rejected: number; not_eligible: number; outside: number;
+            locked: number; rejected: number; not_eligible: number; outside: number; atasan?: number;
             people_todo: number; name_mismatch: number; total_mismatch: number };
   applied?: { decided: number; skipped: number; minutes: number; batch: string | null };
 }

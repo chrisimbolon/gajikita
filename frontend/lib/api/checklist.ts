@@ -8,10 +8,16 @@ import api from "@/lib/api";
 export interface CkEmployee { id: string; employee_no: string; full_name: string }
 export interface CkNote { code: string; text: string }
 interface CkDayBase { day_id: string; date: string; in: string | null; out: string | null; note: CkNote | null }
-export interface CkOvertimeDay extends CkDayBase { proposed: number; suggested: number; rest_day: boolean }
+export interface CkOvertimeDay extends CkDayBase { proposed: number; suggested: number; rest_day: boolean;
+  spl?: number | null }                                                    // G25-2: an accepted SPL covers it
+export interface CkAtasanCut {                                                              // G25-2
+  employee: CkEmployee; date: string; day_id: string; finger: number; paid: number; rest_day: boolean;
+  note: string; atasan: string;
+}
+export interface CkAtasan { days: number; pompa_days: number; cuts: CkAtasanCut[] }
 export interface CkMissingDay extends CkDayBase { kind: string; forgiven: boolean; cut: boolean }
 export interface CkLateDay extends CkDayBase { late: number; early: number; charged: number; half: number; rupiah: number; forgiven: boolean }
-export interface CkOvertimePerson { employee: CkEmployee; days: CkOvertimeDay[]; proposed: number }
+export interface CkOvertimePerson { employee: CkEmployee; days: CkOvertimeDay[]; proposed: number; atasan?: string | null }
 export interface CkMissingPerson { employee: CkEmployee; days: CkMissingDay[]; cut_days: number; rupiah: number }
 export interface CkLatePerson { employee: CkEmployee; days: CkLateDay[]; minutes: number; rupiah: number; count: number; half_days: number }
 export interface CkSuggestion { start: string; end: string; people: number; peak: number; names: string[]; absent: number; one_tap: number }
@@ -35,7 +41,8 @@ export interface Checklist {
   import: { days: number; people: number; employees: number; last_import: string | null; until: string; short: boolean };
   events: { existing: { id: string; start: string; end: string; kind: string; kind_label: string; reason: string }[]; suggestions: CkSuggestion[] };
   notes: { total: number; todo: number } | null;
-  overtime: { open_days: number; people: CkOvertimePerson[]; proposed: number; decided_days: number };
+  overtime: { open_days: number; people: CkOvertimePerson[]; proposed: number; decided_days: number;
+              atasan?: CkAtasan; unverified_days?: number; no_spl_days?: number };            // G25-2
   missing: { days: number; cut_days: number; rupiah: number; people: CkMissingPerson[] };
   late: { count: number; minutes: number; half_days: number; rupiah: number; people: CkLatePerson[] };
   conflicts: { days: number; people: CkConflictPerson[] };                                  // G20-2

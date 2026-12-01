@@ -40,6 +40,16 @@ export interface Unmatched {
   date: string; minutes: number; rest_day: boolean; in: string | null; out: string | null;
   asked: number | null;                                   // G25-1b: he asked on my rencana N, I haven't decided
 }
+/** G25-2: one day of my crew to verify (backend team_verify.verify_rows). Minutes are PAID minutes. */
+export interface VerifyRow {
+  employee: { id: string; full_name: string; employee_no: string };
+  date: string; spl: number; work: string; pompa: boolean; day_id: string | null;
+  in: string | null; out: string | null; finger: number; rest_day: boolean; flat_rest: boolean;
+  choices: number[];                                      // highest first: the finger as paid, then down to 0
+  state: "open" | "mine" | "hr" | "waiting" | "no_out" | "none" | "not_eligible";
+  paid: number | null; note: string; can_verify: boolean; why: string; rejected?: boolean; locked?: boolean;
+}
+export interface VerifyItem { day: string; minutes: number; note: string }
 export interface OvertimeRules { overtime_mode: string; overtime_rounding: string; rest_day_rate: string | null }
 export interface OvertimeHome {
   employee: { id: string; full_name: string };
@@ -49,6 +59,7 @@ export interface OvertimeHome {
   mine: MyOvertime[];
   team?: {
     crew: CrewMember[]; today: string; earliest: string; latest: string; max_days: number; susulan_days: number;
+    verify?: VerifyRow[]; verify_days?: number;                                            // G25-2
     orders: TeamOrder[]; unmatched: Unmatched[]; sites: { id: string; name: string }[]; rules: OvertimeRules;
   };
   message?: string;
@@ -69,7 +80,7 @@ export const teamOvertimeApi = {
     const { data } = await api.get(HOME);
     return data;
   },
-  async brief(): Promise<{ is_atasan: boolean; to_answer: number; to_join?: number; to_decide?: number }> {
+  async brief(): Promise<{ is_atasan: boolean; to_answer: number; to_join?: number; to_decide?: number; to_verify?: number }> {
     const { data } = await api.get(HOME, { params: { brief: "1" } });
     return data;
   },
@@ -113,6 +124,11 @@ export const teamOvertimeApi = {
   },
   async send(id: string): Promise<OvertimeHome> {
     const { data } = await api.post(`${HOME}plans/${id}/send/`, {});
+    return data;
+  },
+  // G25-2: the SPV verifies the hours (all or nothing)
+  async verify(days: VerifyItem[]): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}verify/`, { days });
     return data;
   },
 };
