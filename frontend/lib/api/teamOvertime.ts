@@ -46,27 +46,30 @@ export interface VerifyRow {
   date: string; spl: number; work: string; pompa: boolean; day_id: string | null;
   in: string | null; out: string | null; finger: number; rest_day: boolean; flat_rest: boolean;
   choices: number[];                                      // highest first: the finger as paid, then down to 0
-  state: "open" | "mine" | "hr" | "waiting" | "no_out" | "none" | "not_eligible";
+  state: "open" | "mine" | "hr" | "waiting" | "no_out" | "none" | "not_eligible" | "dl";
   paid: number | null; note: string; can_verify: boolean; why: string; rejected?: boolean; locked?: boolean;
 }
 export interface VerifyItem { day: string; minutes: number; note: string }
-/** G25-3: one tugas luar day the atasan recorded (backend team_dl.dl_rows). */
-export interface DLRow {
-  id: string; employee: { id: string; full_name: string; employee_no: string }; date: string; reason: string;
-  locked: boolean; can_cancel: boolean;
+/** G25-3b: a tugas luar request: the worker asks, his atasan approves (backend team_dl). */
+export interface DLRequest {
+  id: string; employee: { id: string; full_name: string; employee_no: string }; start: string; end: string;
+  task: string; status: "pending" | "approved" | "rejected" | "cancelled"; status_text: string;
+  decided_by: string; decision_note: string;
+  can_withdraw?: boolean; can_decide?: boolean; why?: string; can_cancel?: boolean;
 }
-export interface DLBody { people: string[]; start_date: string; end_date: string; reason: string }
+export interface DLAskBody { start_date: string; end_date: string; task: string }
 export interface OvertimeRules { overtime_mode: string; overtime_rounding: string; rest_day_rate: string | null }
 export interface OvertimeHome {
   employee: { id: string; full_name: string };
   atasan: string | null;
   is_atasan: boolean;
   plans: PlanCard[];
+  my_dl?: DLRequest[];                                                                   // G25-3b
   mine: MyOvertime[];
   team?: {
     crew: CrewMember[]; today: string; earliest: string; latest: string; max_days: number; susulan_days: number;
     verify?: VerifyRow[]; verify_days?: number;                                            // G25-2
-    dl?: DLRow[];                                                                           // G25-3
+    dl?: { waiting: DLRequest[]; recent: DLRequest[] };                                     // G25-3b
     orders: TeamOrder[]; unmatched: Unmatched[]; sites: { id: string; name: string }[]; rules: OvertimeRules;
   };
   message?: string;
@@ -87,7 +90,7 @@ export const teamOvertimeApi = {
     const { data } = await api.get(HOME);
     return data;
   },
-  async brief(): Promise<{ is_atasan: boolean; to_answer: number; to_join?: number; to_decide?: number; to_verify?: number }> {
+  async brief(): Promise<{ is_atasan: boolean; to_answer: number; to_join?: number; to_decide?: number; to_verify?: number; to_dl?: number }> {
     const { data } = await api.get(HOME, { params: { brief: "1" } });
     return data;
   },
@@ -138,9 +141,17 @@ export const teamOvertimeApi = {
     const { data } = await api.post(`${HOME}verify/`, { days });
     return data;
   },
-  // G25-3: tugas luar (DL) from the atasan
-  async createDL(body: DLBody): Promise<OvertimeHome> {
+  // G25-3b: tugas luar (DL): the worker asks, his atasan decides
+  async askDL(body: DLAskBody): Promise<OvertimeHome> {
     const { data } = await api.post(`${HOME}dl/`, body);
+    return data;
+  },
+  async withdrawDL(id: string): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}dl/${id}/withdraw/`, {});
+    return data;
+  },
+  async decideDL(id: string, decision: "approved" | "rejected", note: string): Promise<OvertimeHome> {
+    const { data } = await api.post(`${HOME}dl/${id}/decide/`, { decision, note });
     return data;
   },
   async cancelDL(id: string): Promise<OvertimeHome> {
