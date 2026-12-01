@@ -132,7 +132,8 @@ def change_problem(x, me, today):
     if _locked(x.organization, [(x.start_date, x.end_date)]):
         return LOCKED
     if _decided(x):
-        return "Sudah ada hari yang diputuskan untuk perintah ini. Hubungi HR untuk mengubahnya."
+        return ("Lembur di perintah ini sudah diverifikasi atau diputuskan HR, jadi perintahnya tidak bisa diubah "
+                "lagi. Koreksi jam lewat Ubah di Verifikasi lembur (atau HR).")                         # G25-3
     return None
 
 
@@ -291,6 +292,7 @@ def home(me, brief=False):
                             "dual": p.employee.overtime_or_incentive, "eligible": p.employee.overtime_eligible}
                            for p in people]})
         from .team_verify import verify_rows                                # G25-2
+        from .team_dl import dl_rows                                        # G25-3
         body["team"] = {
             "crew": [{"id": str(e.pk), "full_name": e.full_name, "employee_no": e.employee_no,
                       "overtime_eligible": e.overtime_eligible, "overtime_or_incentive": e.overtime_or_incentive}
@@ -300,6 +302,7 @@ def home(me, brief=False):
             "orders": team_orders,
             "unmatched": _unmatched(org, crew, earliest, today, me),
             "verify": verify_rows(me, org, crew, today), "verify_days": V.VERIFY_DAYS,          # G25-2
+            "dl": dl_rows(me, org, today),                                                    # G25-3
             "sites": [{"id": str(s.pk), "name": s.name} for s in Site.objects.filter(organization=org, is_active=True)
                       .order_by("name")],
             "rules": _rules(org),
