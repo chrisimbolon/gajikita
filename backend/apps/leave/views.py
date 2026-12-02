@@ -73,6 +73,12 @@ def choices_payload(organization=None, employee=None):
         if not cfg.long_rest:
             hidden.add(rules.LONG_REST)
         extra["maternity_extension_pay"] = cfg.maternity_extension_pay
+        if employee is not None:                                          # G25-4: the phone's date limit
+            today = timezone.localdate()
+            earliest = rules.notice_earliest(cfg.notice_days, today)
+            extra["notice"] = {"days": cfg.notice_days, "kinds": list(rules.NOTICE_KINDS),
+                               "earliest": earliest.isoformat() if earliest else None,
+                               "text": rules.notice_text(cfg.notice_days, today)}
     if employee is not None:
         hidden |= set(rules.HR_ONLY)
         if employee.gender != "P":

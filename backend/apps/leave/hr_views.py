@@ -116,11 +116,13 @@ class HrLeaveAttachmentView(APIView):
 
 
 SETTING_FIELDS = ("collective_leave_reduces_annual", "paternity_extra_days", "menstrual_leave",
-                  "maternity_extension_pay", "long_rest", "long_leave_keeps_attendance_bonus")          # G14-2
+                  "maternity_extension_pay", "long_rest", "long_leave_keeps_attendance_bonus",          # G14-2
+                  "notice_days")                                                                       # G25-4
 SETTING_WORDS = {"collective_leave_reduces_annual": "cuti bersama mengurangi cuti tahunan",
                  "paternity_extra_days": "tambahan cuti istri melahirkan", "menstrual_leave": "cuti haid",
                  "maternity_extension_pay": "upah perpanjangan cuti melahirkan", "long_rest": "istirahat panjang",
-                 "long_leave_keeps_attendance_bonus": "tunjangan kehadiran saat cuti panjang"}
+                 "long_leave_keeps_attendance_bonus": "tunjangan kehadiran saat cuti panjang",
+                 "notice_days": "batas pengajuan cuti dari HP"}                                        # G25-4
 
 
 def settings_json(cfg):
@@ -134,6 +136,7 @@ class LeaveSettingsInput(serializers.Serializer):
     maternity_extension_pay = serializers.IntegerField(required=False, min_value=0, max_value=100)      # G14-2
     long_rest = serializers.BooleanField(required=False)
     long_leave_keeps_attendance_bonus = serializers.BooleanField(required=False)
+    notice_days = serializers.ChoiceField(choices=list(rules.NOTICE_CHOICES), required=False)        # G25-4
 
 
 class HrLeaveSettingsView(APIView):
