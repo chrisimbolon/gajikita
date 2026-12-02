@@ -22,7 +22,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.attendance.day_status import Status
+from apps.attendance.day_status import DL_PREFIX, Status                                  # G25-4: DL_PREFIX
 from apps.attendance.models import AttendanceDay
 from apps.attendance.rekap_codes import day_cell, outside_cell
 from apps.attendance.review import evaluate, evaluate_missing, night_context
@@ -118,6 +118,7 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
     nums = {"working_days": 0, "present_days": 0, "absent_days": 0, "unpaid_leave_days": 0, "outside_days": 0, "paid_leave_days": 0,
             "overtime": [], "late_raw": [], "meal_days": 0, "breakfast_days": 0, "review_days": 0, "leave": {},
             "exempt_days": 0, "exempt_reason": "", "half_days": 0,                     # G12i, G17-1
+            "dl_days": 0, "dl_task": "",                                              # G25-4: tugas luar
             "disrupted_days": 0, "disrupted_reason": "", "holiday_days": 0, "holiday_reason": "",   # G17-2
             "permit_half_days": 0, "overtime_open_days": 0,                          # G17-4, G17-7
             "sick_days": 0,                                                           # G13-3
@@ -165,8 +166,12 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
         elif r.status == Status.EXEMPT:                     # G12i: tidak wajib absen = worked
             nums["present_days"] += 1
             present = True
-            nums["exempt_days"] += 1
-            nums["exempt_reason"] = nums["exempt_reason"] or r.note.replace("Tidak wajib absen: ", "", 1)
+            if r.exempt_reason.startswith(DL_PREFIX):       # G25-4: tugas luar (DL), a normal working day
+                nums["dl_days"] += 1
+                nums["dl_task"] = nums["dl_task"] or r.exempt_reason[len(DL_PREFIX):]
+            else:
+                nums["exempt_days"] += 1
+                nums["exempt_reason"] = nums["exempt_reason"] or r.exempt_reason
         elif absent:
             nums["absent_days"] += 1
         elif r.first_in or r.last_out or r.disrupted or r.half_leave:   # G17-1 lone clock-out; G17-2; G17-4
@@ -240,6 +245,7 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
                 "leave_kind": leave[0] if leave else "", "leave_label": label,
                 "absent": absent, "unpaid_leave": bool(r.status == Status.LEAVE and leave and leave[0] == UNPAID),
                 "exempt": r.status == Status.EXEMPT, "meal": meal, "breakfast": got_breakfast, "overtime": ot,
+                "exempt_label": r.label if r.status == Status.EXEMPT else "",                    # G25-4
                 "meal_rule": meal_rule, "meal_wait": meal_wait,                                 # G23-1
                 "overtime_open": bool(day is not None and not day.decision and r.overtime_proposed_minutes),
                 "present": present, "holiday": bool(r.holiday), "disrupted": bool(r.disrupted),       # G21-1
@@ -345,6 +351,9 @@ def calculate_line(line, cfg):
     if nums.get("half_days"):                                                        # G17-1: never silent
         slip.warnings.insert(0, f"Tap sekali {nums['half_days']} hari: dipotong ½ hari per hari (aturan perusahaan). "
                                 f"Maafkan di Perlu Tinjau bila ada alasannya (mis. mati lampu).")
+    if nums.get("dl_days"):                                                          # G25-4: a note, not a warning
+        slip.notes.append(f"Tugas luar (DL) {nums['dl_days']} hari ({nums.get('dl_task') or '-'}): dihitung hadir "
+                          f"seperti hari kerja biasa, tanpa lembur.")
     if nums.get("exempt_days"):                                                      # G12i: never silent
         slip.warnings.insert(0, f"Tidak wajib absen ({nums.get('exempt_reason') or '-'}): {nums['exempt_days']} hari "
                                 f"kerja dihitung hadir tanpa tap. Pastikan masih berlaku.")
