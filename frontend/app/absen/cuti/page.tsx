@@ -145,6 +145,13 @@ export default function CutiPage() {
 
   const afterDecision = async (n: Notice) => { setNotice(n); await load(); };
 
+  useEffect(() => {                                   // G25-4: start no earlier than the company's limit (H-1...)
+    const earliest = data?.notice?.earliest;
+    if (!earliest || !data?.notice?.kinds.includes(kind)) return;
+    setStart((s) => (s < earliest ? earliest : s));
+    setEnd((e) => (e < earliest ? earliest : e));
+  }, [data, kind]);
+
   if (!data) {
     return (
       <div style={{ paddingTop: 80, textAlign: "center", color: "var(--steel)" }}>
@@ -156,6 +163,7 @@ export default function CutiPage() {
 
   const a = data.annual;
   const kindOptions = data.kinds;
+  const rule = data.notice?.earliest && data.notice.kinds.includes(kind) ? data.notice : null;          // G25-4
 
   return (
     <div>
@@ -242,7 +250,8 @@ export default function CutiPage() {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
           <label>
             <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mulai</div>
-            <input className="input" type="date" value={start} style={{ width: "100%", fontSize: 15 }}
+            <input className="input" type="date" value={start} min={rule?.earliest ?? undefined}
+                   style={{ width: "100%", fontSize: 15 }}
                    onChange={(e) => { setStart(e.target.value); if (e.target.value > end) setEnd(e.target.value); }} />
           </label>
           <label>
@@ -251,6 +260,8 @@ export default function CutiPage() {
                    onChange={(e) => setEnd(e.target.value)} />
           </label>
         </div>
+
+        {rule && <div style={{ fontSize: 13, color: "var(--steel)", marginTop: -4, marginBottom: 12 }}>{rule.text}</div>}
 
         <label style={{ display: "block", marginBottom: 12 }}>
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Keterangan</div>

@@ -10,6 +10,12 @@ import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+// G25-4: mirrors backend/apps/leave/rules.py NOTICE_CHOICES
+const NOTICE: [number, string][] = [
+  [3, "H-3 (3 hari sebelumnya)"], [2, "H-2 (2 hari sebelumnya)"], [1, "H-1 (sehari sebelumnya)"],
+  [0, "Hari H (boleh di hari itu juga)"], [-30, "Boleh sesudahnya (paling lama 30 hari)"],
+];
+
 function Law({ ok, text }: { ok: boolean; text: string }) {
   return ok ? (
     <div style={{ fontSize: 12, color: "#2E7D4F", marginTop: 4 }}>
@@ -60,6 +66,22 @@ export default function LeaveSettingsPage() {
       {!form && !message && <div style={{ padding: 24 }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>}
       {form && (
         <>
+          {/* G25-4 */}
+          <div className="card" style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>Batas pengajuan dari HP</div>
+            <div style={{ fontSize: 13, color: "var(--steel)", margin: "2px 0 10px" }}>
+              Untuk cuti tahunan dan izin tanpa upah yang diajukan karyawan di HP. Sakit dan cuti khusus (keluarga
+              meninggal, istri melahirkan…) tetap boleh diajukan sesudahnya, paling lama 30 hari. HR tetap bisa
+              mencatat formulir kertas untuk tanggal berapa pun.
+            </div>
+            <label className="label" htmlFor="notice">Cuti tahunan dan izin tanpa upah diajukan paling lambat</label>
+            <select id="notice" className="input" style={{ width: "100%" }} value={form.notice_days}
+                    onChange={(e) => setForm({ ...form, notice_days: Number(e.target.value) })}>
+              {NOTICE.map(([n, text]) => <option key={n} value={n}>{text}</option>)}
+            </select>
+            <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 4 }}>Aturan perusahaan.</div>
+          </div>
+
           <div className="card" style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>Cuti bersama</div>
             <div style={{ fontSize: 13, color: "var(--steel)", margin: "2px 0 10px" }}>
