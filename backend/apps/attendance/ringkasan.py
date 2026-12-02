@@ -204,8 +204,10 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
         if not daily:
             add("Tidak hadir", -rates.per_day, "cut")
     elif t["exempt"]:
-        chip("exempt", "Tidak wajib absen", "sky")
-        why.append("Tidak wajib absen: dihitung hadir tanpa melihat tap.")
+        xl = t.get("exempt_label") or "Tidak wajib absen"                          # G25-4: "Tugas luar · <tugas>"
+        chip("exempt", xl, "sky")
+        why.append(f"{xl}: dihitung hadir seperti hari kerja biasa, tanpa lembur." if xl.startswith("Tugas luar")
+                   else "Tidak wajib absen: dihitung hadir tanpa melihat tap.")
         if daily:
             add("Upah harian", rates.per_day, "wage")
     elif t["present"]:
