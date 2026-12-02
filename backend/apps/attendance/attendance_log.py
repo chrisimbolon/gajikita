@@ -214,7 +214,7 @@ def meal_days(trace, rates, late_after=None, breakfast_before=None):
         elif rule == "present_day" and t["working"] and not t["unpaid_leave"] and t["status"] != "leave" \
                 and (t["first_in"] or t["last_out"] or t["exempt"]):
             if t["exempt"]:
-                why = "Tidak wajib absen (tap tidak dihitung)"
+                why = f"{t.get('exempt_label') or 'Tidak wajib absen'} (tap tidak dihitung)"      # G25-4
             elif t["rejected"]:
                 why = "Ditolak HR"
             elif t["first_in"] is None:
