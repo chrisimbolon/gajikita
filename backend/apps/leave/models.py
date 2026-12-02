@@ -106,6 +106,9 @@ class LeaveSettings(TenantScopedModel):
     long_rest = models.BooleanField(default=True, verbose_name="Istirahat panjang")
     long_leave_keeps_attendance_bonus = models.BooleanField(
         default=False, verbose_name="Tunjangan kehadiran tetap dibayar saat cuti melahirkan / istirahat")
+    # G25-4: cuti tahunan / izin tanpa upah from the phone: 3/2/1 = H-3/H-2/H-1, 0 = Hari H, -30 = also afterwards
+    notice_days = models.SmallIntegerField(default=rules.NOTICE_ANY, choices=list(rules.NOTICE_CHOICES.items()),
+                                           verbose_name="Batas pengajuan cuti dari HP")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
