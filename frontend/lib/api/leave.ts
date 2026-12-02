@@ -40,6 +40,7 @@ export interface LeaveChoices {
   kinds:           { value: LeaveKind; label: string; paid: boolean }[];
   special_reasons: { value: string; label: string; days: number }[];
   maternity_extension_pay?: number;     // G14-2: % paid in months 5-6 (HR only)
+  notice?: { days: number; kinds: LeaveKind[]; earliest: string | null; text: string };   // G25-4: phone only
 }
 
 export interface AnnualBalance { year: number; entitled: number; used: number; left: number; from_date: string;
@@ -86,6 +87,7 @@ export interface LeaveSettings {
   maternity_extension_pay:         number;    // G14-2: % in months 5-6 (law 75)
   long_rest:                       boolean;   // G14-2
   long_leave_keeps_attendance_bonus: boolean; // G14-2
+  notice_days:                     number;    // G25-4: 3/2/1 = H-3/H-2/H-1, 0 = Hari H, -30 = boleh sesudahnya
 }
 export const leaveSettingsApi = {
   async get(): Promise<LeaveSettings> {
