@@ -93,7 +93,47 @@ def annual_entitlement(join_date, on_date):
     return ANNUAL_DAYS if on_date >= one_year_after(join_date) else 0
 
 
-def check_request(*, kind, special_reason, start, end, days, annual_left, today, by_worker, reasons=None):
+# ── G25-4 (2 Des 2026): how early a worker must ask from the phone, chosen per company on Pengaturan cuti.
+# Anthony (DKCB, WA 1 Des): cuti at least H-1. Only the leave a worker can plan; sakit and cuti khusus (a death
+# in the family, a wife giving birth) can't be asked ahead, so they keep "up to 30 days after". HR's paper form
+# is never limited. The default keeps SeeGaji as it was before G25-4.
+NOTICE_KINDS = (ANNUAL, UNPAID)
+NOTICE_ANY = -WORKER_BACKDATE_DAYS
+NOTICE_CHOICES = {3: "H-3 (3 hari sebelumnya)", 2: "H-2 (2 hari sebelumnya)", 1: "H-1 (sehari sebelumnya)",
+                  0: "Hari H (boleh di hari itu juga)",
+                  NOTICE_ANY: f"Boleh sesudahnya (paling lama {WORKER_BACKDATE_DAYS} hari)"}
+NOTICE_SHORT = {3: "H-3", 2: "H-2", 1: "H-1", 0: "Hari H"}
+
+
+def notice_earliest(notice_days, today):
+    """The first start date the phone accepts for NOTICE_KINDS, or None when asking afterwards is allowed."""
+    if notice_days is None or notice_days < 0:
+        return None
+    return today + timedelta(days=notice_days)
+
+
+def notice_text(notice_days, today):
+    """The line under the dates on the phone. Empty when there is no limit."""
+    earliest = notice_earliest(notice_days, today)
+    if earliest is None:
+        return ""
+    when = ("hari ini" if earliest == today else "besok" if earliest == today + timedelta(days=1)
+            else f"{earliest:%d-%m-%Y}")
+    return (f"Cuti tahunan dan izin tanpa upah diajukan paling lambat {NOTICE_SHORT.get(notice_days, notice_days)}: "
+            f"mulai paling cepat {when}.")
+
+
+def notice_problem(kind, start, today, notice_days):
+    """Why the phone refuses this start date, or None."""
+    earliest = notice_earliest(notice_days, today)
+    if kind not in NOTICE_KINDS or earliest is None or start >= earliest:
+        return None
+    return (f"{KIND_LABELS[kind]} diajukan paling lambat {NOTICE_SHORT.get(notice_days, notice_days)}: mulai paling "
+            f"cepat {earliest:%d-%m-%Y}. Untuk tanggal sebelumnya, hubungi HR.")
+
+
+def check_request(*, kind, special_reason, start, end, days, annual_left, today, by_worker, reasons=None,
+                  notice_days=None):
     """
     Every reason this request can't be made, as {field: message}. Empty = fine.
     annual_left: annual days still free in the start date's year (only used for annual leave).
@@ -117,6 +157,10 @@ def check_request(*, kind, special_reason, start, end, days, annual_left, today,
         return errors
     if by_worker and start < today - timedelta(days=WORKER_BACKDATE_DAYS):
         errors["start_date"] = f"Tanggal mulai paling lama {WORKER_BACKDATE_DAYS} hari yang lalu. Hubungi HR untuk yang lebih lama."
+        return errors
+    late = notice_problem(kind, start, today, notice_days) if by_worker else None             # G25-4
+    if late:
+        errors["start_date"] = late
         return errors
     if days == 0:
         errors["end_date"] = "Semua tanggal itu hari libur shift, tidak perlu cuti."

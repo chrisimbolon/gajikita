@@ -234,6 +234,7 @@ def create_leave(*, employee, kind, start, end, actor, special_reason="", reason
         cfg = LeaveSettings.for_org(employee.organization)                               # G14-1
         errors = rules.check_request(kind=kind, special_reason=special_reason, start=start, end=end, days=days,
                                      annual_left=annual_left, today=today, by_worker=by_worker,
+                                     notice_days=cfg.notice_days,                                # G25-4
                                      reasons=rules.special_reasons(cfg.paternity_extra_days, cfg.menstrual_leave))
         if errors:
             raise LeaveError(errors)
