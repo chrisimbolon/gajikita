@@ -52,6 +52,18 @@ STATUS_LABELS = {
     Status.EXEMPT: "Tidak wajib absen", Status.NO_CLOCK_IN: "Tidak absen masuk",          # G17-1
 }
 
+# G25-4: a "tidak wajib absen" day whose reason starts with these words is tugas luar (DL): HR's "Tandai tugas
+# luar" (G17-3) or a DL the atasan approved (G25-3b). The same words as supervisor.DL_PREFIX.
+DL_PREFIX = "Tugas luar: "
+
+
+def exempt_label(reason):
+    """"Tugas luar · Belanja alat TMS" for a DL day, else "Tidak wajib absen"."""
+    if reason and reason.startswith(DL_PREFIX):
+        return "Tugas luar · " + reason[len(DL_PREFIX):].strip()
+    return STATUS_LABELS[Status.EXEMPT]
+
+
 # Which status is shown first when a day has several (late AND early out, say).
 _PRECEDENCE = (Status.NO_CLOCK_IN, Status.NO_CLOCK_OUT, Status.LATE, Status.EARLY_OUT, Status.WORKING)
 
@@ -109,11 +121,14 @@ class DayResult:
     night_excused_minutes: int = 0                     # G20-2: late by the normal start, but the G12e night rule moved it
     night_note: str = ""                               # G20-2: "Lembur malam sampai 00:06: masuk jam 10:00"
     night_rule: str = ""                               # G21-1: the G12e night rule applied to this day (its note), excused or not
+    exempt_reason: str = ""                            # G25-4: the "tidak wajib absen" reason ("Tugas luar: ..." = DL)
 
     @property
     def label(self):
         if self.status == Status.LEAVE and self.leave:
             return self.leave
+        if self.status == Status.EXEMPT:                                    # G25-4
+            return exempt_label(self.exempt_reason)
         return STATUS_LABELS.get(self.status, self.status)
 
 
@@ -222,7 +237,8 @@ def _evaluate_day(day, shift, taps, now, tz, *, hr_in=None, hr_out=None, decisio
         if leave:
             return DayResult(status=Status.LEAVE, tags=[Status.LEAVE], leave=leave)
         return DayResult(status=Status.EXEMPT, tags=[Status.EXEMPT], first_in=first_in, last_out=last_out,
-                         flags=flags, note=f"Tidak wajib absen: {exempt}")
+                         flags=flags, exempt_reason=exempt,                                   # G25-4
+                         note=exempt if exempt.startswith(DL_PREFIX) else f"Tidak wajib absen: {exempt}")
 
     # ── nobody came ──
     if first_in is None and not out_only:
