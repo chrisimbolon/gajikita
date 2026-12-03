@@ -306,6 +306,37 @@ class EmployeeLoan(TenantScopedModel):
         return self.employee.organization if self.employee_id else None
 
 
+class ProductionEntry(TenantScopedModel):
+    """G26-2 (3 Des 2026): one quantity for one person on one date (a DO ticket or a day's total) for a rate filled
+    through Produksi (kubikasi, bongkar semen). Entered by the operator on the phone or by HR. See production.py."""
+    class Source(models.TextChoices):
+        PHONE = "phone", "HP operator"
+        HR    = "hr",    "HR"
+
+    id         = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee   = models.ForeignKey("employees.Employee", on_delete=models.PROTECT, related_name="production_entries")
+    code       = models.SlugField(max_length=40, verbose_name="Jenis")            # the rate's code (piece_rates.py)
+    date       = models.DateField(verbose_name="Tanggal")
+    quantity   = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Jumlah")
+    unit       = models.CharField(max_length=15, verbose_name="Satuan")
+    ref        = models.CharField(max_length=40, blank=True, default="", verbose_name="No. DO / tiket")
+    note       = models.CharField(max_length=200, blank=True, default="", verbose_name="Catatan")
+    source     = models.CharField(max_length=10, choices=Source.choices, default=Source.PHONE)
+    entered_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    entered_by_name = models.CharField(max_length=120, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Catatan produksi"
+        ordering = ["-date", "-created_at"]
+        indexes = [models.Index(fields=["organization", "code", "date"], name="payroll_prod_org_code_date"),
+                   models.Index(fields=["organization", "employee", "date"], name="payroll_prod_org_emp_date")]
+
+    def _resolve_organization(self):
+        return self.employee.organization if self.employee_id else None
+
+
 class FinalPay(TenantScopedModel):
     """G16-4 (23 Nov 2026): a hak akhir statement (final_pay.py). Inputs are kept; `result` is the calculation as
     saved; `run` is the payroll it was put on (Masukkan ke slip)."""
