@@ -5,10 +5,11 @@
 // pays it, every entry with who entered it, "Hapus", and HR's own "Tambah catatan" (any past date). A locked
 // payroll is read-only. The rates and who enters / receives them: Pengaturan payroll -> Tarif per satuan.
 // =============================================================================
+import ProductionDayGrid from "@/components/ProductionDayGrid";                            // G26-3
 import ProductionEntryForm from "@/components/ProductionEntryForm";
 import { readErrors } from "@/lib/api/hr";
 import { periodText } from "@/lib/api/leave";
-import { EntryBody, HrJenis, HrProduction, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
+import { DayBody, EntryBody, HrJenis, HrProduction, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
 import { dateTimeWIB, rupiah, todayISO } from "@/lib/format";
 import { Loader2, Lock, X } from "lucide-react";
 import Link from "next/link";
@@ -21,7 +22,7 @@ export default function ProduksiHrPage() {
   const [data, setData] = useState<HrProduction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const [adding, setAdding] = useState<string | null>(null);         // jenis code with the form open
+  const [adding, setAdding] = useState<string | null>(null);         // "<code>|day" or "<code>|one": the form open
 
   const load = useCallback(async (m: string) => {
     try {
@@ -35,6 +36,11 @@ export default function ProduksiHrPage() {
   const save = async (body: EntryBody): Promise<boolean> => {
     setError(null); setDone(null);
     try { setDone((await productionApi.hrAdd(body)).message); await load(month); return true; }
+    catch (err) { setError(readErrors(err).summary); return false; }
+  };
+  const saveDay = async (body: DayBody): Promise<boolean> => {                             // G26-3
+    setError(null); setDone(null);
+    try { setDone((await productionApi.hrSaveDay(body)).message); await load(month); return true; }
     catch (err) { setError(readErrors(err).summary); return false; }
   };
   const remove = async (x: ProdEntry) => {
@@ -80,16 +86,23 @@ export default function ProduksiHrPage() {
         </tbody>
       </table>
 
-      {!p.locked && (adding === j.code ? (
+      {!p.locked && (adding?.startsWith(`${j.code}|`) ? (
         <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 12, marginTop: 12, maxWidth: 520 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <b>Tambah catatan {j.label}</b>
+            <b>{adding === `${j.code}|day` ? "Isi per hari" : "Tambah catatan"} {j.label}</b>
             <button onClick={() => setAdding(null)} aria-label="Tutup" style={{ background: "none", border: "none", color: "var(--steel)" }}><X size={18} /></button>
           </div>
-          <ProductionEntryForm key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} today={maxDate} earliest={p.start} onSave={save} />
+          {adding === `${j.code}|day`                                                                   /* G26-3 */
+            ? <ProductionDayGrid key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} entries={j.entries}
+                                 today={maxDate} earliest={p.start} onSave={saveDay} />
+            : <ProductionEntryForm key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} today={maxDate}
+                                   earliest={p.start} onSave={save} />}
         </div>
       ) : (
-        <button className="btn-ghost" style={{ marginTop: 10 }} onClick={() => setAdding(j.code)}>+ Tambah catatan</button>
+        <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+          <button className="btn-ghost" onClick={() => setAdding(`${j.code}|day`)}>Isi per hari</button>
+          <button className="btn-ghost" onClick={() => setAdding(`${j.code}|one`)}>+ Satu catatan</button>
+        </div>
       ))}
 
       <details style={{ marginTop: 12 }}>

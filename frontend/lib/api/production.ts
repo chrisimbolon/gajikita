@@ -16,6 +16,8 @@ export interface OperatorHome {
   employee: ProdPerson; today: string; earliest: string; jenis: OperatorJenis[]; message?: string;
 }
 export interface EntryBody { code: string; date: string; employee: string; quantity: string; ref: string; note: string }
+/** G26-3 "Isi per hari": each person's total for that date ("" or "0" = nothing that day) */
+export interface DayBody { code: string; date: string; rows: { employee: string; quantity: string }[] }
 
 /** HR: one period */
 export interface HrJenis {
@@ -41,6 +43,10 @@ export const productionApi = {
     const { data } = await api.post("/api/worker/production/", body);
     return data;
   },
+  async saveDay(body: DayBody): Promise<OperatorHome> {                                    // G26-3
+    const { data } = await api.post("/api/worker/production/day/", body);
+    return data;
+  },
   async remove(id: string): Promise<OperatorHome> {
     const { data } = await api.post(`/api/worker/production/${id}/delete/`, {});
     return data;
@@ -52,6 +58,10 @@ export const productionApi = {
   },
   async hrAdd(body: EntryBody): Promise<{ message: string }> {
     const { data } = await api.post("/api/hr/production/", body);
+    return data;
+  },
+  async hrSaveDay(body: DayBody): Promise<{ message: string; changed: number }> {         // G26-3
+    const { data } = await api.post("/api/hr/production/day/", body);
     return data;
   },
   async hrRemove(id: string): Promise<{ message: string }> {

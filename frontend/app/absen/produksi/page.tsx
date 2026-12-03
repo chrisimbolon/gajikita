@@ -5,9 +5,10 @@
 // enter date, person, quantity (No. DO / note optional); the last 40 days by date, with "Hapus" while the payroll
 // of that date is open. Quantities only: no rupiah on this page.
 // =============================================================================
+import ProductionDayGrid from "@/components/ProductionDayGrid";                            // G26-3
 import ProductionEntryForm from "@/components/ProductionEntryForm";
 import { periodText } from "@/lib/api/leave";
-import { EntryBody, OperatorHome, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
+import { DayBody, EntryBody, OperatorHome, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
 import { errorMessage } from "@/lib/api/worker";
 import { tokenStorage } from "@/lib/auth";
 import { ArrowLeft, Loader2 } from "lucide-react";
@@ -23,6 +24,7 @@ export default function ProduksiPage() {
   const [code, setCode] = useState<string>("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [mode, setMode] = useState<"day" | "one">("day");                                  // G26-3
 
   const load = useCallback(async () => {
     try { setHome(await productionApi.home()); }
@@ -47,6 +49,18 @@ export default function ProduksiPage() {
     setNotice(null);
     try {
       const h = await productionApi.add(body);
+      setHome(h);
+      setNotice({ tone: "ok", text: h.message ?? "Tersimpan." });
+      return true;
+    } catch (err) {
+      setNotice({ tone: "error", text: errorMessage(err, "Gagal menyimpan. Periksa sinyal lalu coba lagi.") });
+      return false;
+    }
+  };
+  const saveDay = async (body: DayBody): Promise<boolean> => {                             // G26-3
+    setNotice(null);
+    try {
+      const h = await productionApi.saveDay(body);
       setHome(h);
       setNotice({ tone: "ok", text: h.message ?? "Tersimpan." });
       return true;
@@ -100,11 +114,22 @@ export default function ProduksiPage() {
           )}
           <div className="card" style={{ padding: 16, marginBottom: 14 }}>
             <div className="label" style={{ marginBottom: 2 }}>{jenis.label}</div>
+            <div style={{ display: "flex", gap: 6, margin: "6px 0 8px" }}>                       {/* G26-3 */}
+              <button className={mode === "day" ? "btn-rust" : "btn-ghost"} onClick={() => setMode("day")} style={{ padding: "6px 12px", fontSize: 13 }}>
+                Isi per hari</button>
+              <button className={mode === "one" ? "btn-rust" : "btn-ghost"} onClick={() => setMode("one")} style={{ padding: "6px 12px", fontSize: 13 }}>
+                Per tiket / No. DO</button>
+            </div>
             <div style={{ ...small, marginBottom: 10 }}>
-              Satu baris = satu tiket atau total satu hari, dalam {jenis.unit}. Hanya untuk yang berhak (diatur HR).
+              {mode === "day"
+                ? <>Pilih tanggal, isi jumlah {jenis.unit} tiap orang hari itu, lalu Simpan. Kosongkan untuk menghapus.</>
+                : <>Satu catatan = satu tiket, bisa dengan No. DO, dalam {jenis.unit}.</>} Hanya untuk yang berhak (diatur HR).
             </div>
             {jenis.people.length === 0 ? (
               <div style={small}>Belum ada yang berhak. Minta HR mengaturnya di Pengaturan payroll.</div>
+            ) : mode === "day" ? (
+              <ProductionDayGrid key={jenis.code} code={jenis.code} unit={jenis.unit} people={jenis.people} entries={jenis.entries}
+                                 today={home.today} earliest={home.earliest} onSave={saveDay} />
             ) : (
               <ProductionEntryForm key={jenis.code} code={jenis.code} unit={jenis.unit} people={jenis.people}
                                    today={home.today} earliest={home.earliest} onSave={save} />
