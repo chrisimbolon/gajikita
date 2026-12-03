@@ -6,6 +6,8 @@ import api from "@/lib/api";
 
 // G12e: "until" "01:59" (empty = any later time, last row only); "start" "10:00" (empty = day off)
 export interface NightRule { until: string; start: string }
+// G26-1: tarif per satuan (backend piece_rates.py). code "" = new row (the server names it from the label).
+export interface PieceRateRow { code: string; label: string; unit: string; rate: string }
 export const DKCB_NIGHT_RULES: NightRule[] = [
   { until: "01:59", start: "10:00" }, { until: "04:00", start: "13:00" }, { until: "", start: "" },
 ];
@@ -27,6 +29,7 @@ export interface PayrollSettings {
   overtime_min_minutes:         number;
   overtime_daily_cap_minutes:   number | null;   // G12g: null = no cap in Setujui massal
   night_ot_rules:               NightRule[];
+  piece_rates:                  PieceRateRow[];  // G26-1
   late_fine_per_minute:         string;
   late_tolerance_minutes:       number;
   single_tap_half_day?:         boolean;  // G17-1
@@ -371,17 +374,21 @@ export const loanApi = {
 };
 
 // G13 part 1: manual items for everyone in one table. Mirrors backend/apps/payroll/item_grid.py.
-export interface GridColumn { code: string; label: string; kind: "earning" | "deduction"; standard: boolean; recurring: boolean; count: number }
+export interface GridColumn {
+  code: string; label: string; kind: "earning" | "deduction"; standard: boolean; recurring: boolean; count: number;
+  unit?: string | null; rate?: string | null;                     // G26-1: a quantity column (m3 x rate)
+}
 export interface ItemGridRow {
   line: string; employee: { id: string; employee_no: string; full_name: string };
   cells: Record<string, string>; multi: string[]; loan_balance: string | null; net: string;
+  qty?: Record<string, string>; rate_used?: Record<string, string>;   // G26-1
 }
 export interface ItemGrid {
   run: { id: string; name: string; locked: boolean }; columns: GridColumn[]; rows: ItemGridRow[];
   changed?: number; recalculated?: number;
 }
 export interface ItemGridSave {
-  cells: { line: string; code: string; amount: string }[];
+  cells: { line: string; code: string; amount?: string; quantity?: string }[];               // G26-1: quantity
   columns: { code: string; label?: string; kind?: string; recurring?: boolean }[];
   loan_balance: { line: string; value: string | null }[];
 }
