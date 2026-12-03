@@ -5,8 +5,8 @@
 // rates, and GajiKita then shows a warning on every slip where that pays less.
 // =============================================================================
 import { readErrors } from "@/lib/api/hr";
-import { DKCB_NIGHT_RULES, MASA_LABELS, MasaConfirmNeeded, MasaMode, NightRule, PayrollSettings, Pph21Readiness,
-         payrollApi } from "@/lib/api/payroll";
+import { DKCB_NIGHT_RULES, MASA_LABELS, MasaConfirmNeeded, MasaMode, NightRule, PayrollSettings, PieceRateRow,
+         Pph21Readiness, payrollApi } from "@/lib/api/payroll";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -80,6 +80,11 @@ export default function PayrollSettingsPage() {
   const nightRules: NightRule[] = form.night_ot_rules ?? [];
   const setRules = (next: NightRule[]) => set("night_ot_rules", next);
   const setRule = (i: number, patch: Partial<NightRule>) => setRules(nightRules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  // G26-1: tarif per satuan
+  const pieceRates: PieceRateRow[] = form.piece_rates ?? [];
+  const setPieceRates = (next: PieceRateRow[]) => set("piece_rates", next);
+  const setPiece = (i: number, patch: Partial<PieceRateRow>) => setPieceRates(pieceRates.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const save = async (confirmMasa = false) => {
     setBusy(true);
@@ -306,6 +311,37 @@ export default function PayrollSettingsPage() {
             {nightRules.length > 0 && <button type="button" className="btn-ghost" onClick={() => setRules([])}>Matikan</button>}
           </div>
           {err("night_ot_rules")}
+        </div>
+      </Section>
+
+      {/* G26-1 */}
+      <Section title="Tarif per satuan (kubikasi)"
+               hint="Untuk penghasilan yang dihitung dari jumlah, mis. kubikasi sopir TM. Di Item manual kolomnya diisi jumlah (84,8), SeeGaji mengalikan dengan tarif, dan slip menampilkan 84,8 m3.">
+        <div style={{ gridColumn: "1 / -1" }}>
+          {pieceRates.length === 0 && (
+            <div style={{ fontSize: 13.5, color: "var(--steel)", marginBottom: 8 }}>Belum ada tarif: kubikasi diisi dalam rupiah.</div>
+          )}
+          {pieceRates.map((r, i) => (
+            <div key={r.code || `new-${i}`} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 8, fontSize: 14 }}>
+              <input className="input" placeholder="Nama di slip, mis. Kubikasi TM" value={r.label} maxLength={80} style={{ width: 240 }}
+                     aria-label="Nama di slip" onChange={(e) => setPiece(i, { label: e.target.value })} />
+              <span>per</span>
+              <input className="input" placeholder="m3" value={r.unit} maxLength={15} style={{ width: 80 }}
+                     aria-label="Satuan" onChange={(e) => setPiece(i, { unit: e.target.value })} />
+              <span>Rp</span>
+              <input className="input" inputMode="numeric" placeholder="6.000" value={moneyText(r.rate)} style={{ width: 130 }}
+                     aria-label="Tarif" onChange={(e) => setPiece(i, { rate: e.target.value.replace(/\D/g, "").slice(0, 8) })} />
+              <button type="button" className="btn-ghost" onClick={() => setPieceRates(pieceRates.filter((_, j) => j !== i))}>Hapus</button>
+            </div>
+          ))}
+          <button type="button" className="btn-ghost" onClick={() => setPieceRates([...pieceRates, { code: "", label: "", unit: "m3", rate: "" }])}>
+            + Tambah tarif
+          </button>
+          <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 6 }}>
+            Mengubah tarif tidak mengubah jumlah yang sudah diisi: ketik ulang jumlahnya di Item manual untuk memakai tarif baru.
+            Nama &quot;Kubikasi&quot; memakai kolom Kubikasi yang sudah ada.
+          </div>
+          {err("piece_rates")}
         </div>
       </Section>
 
