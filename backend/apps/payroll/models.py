@@ -66,6 +66,10 @@ class PayrollSettings(TenantScopedModel):
         help_text="Kosong = tanpa batas: lembur disetujui sesuai jam absen.")
     night_ot_rules    = models.JSONField(default=list, blank=True, verbose_name="Masuk siang setelah lembur malam",
                                          help_text='[{"until": "01:59", "start": "10:00"}, ...], see night_rules.py')
+    # G26-1 (Anthony, 27 Nov 2026): "insentif kubikasi harus muncul kubikasinya". See piece_rates.py.
+    piece_rates       = models.JSONField(default=list, blank=True, verbose_name="Tarif per satuan",
+                                         help_text='[{"code": "kubikasi_tm", "label": "Kubikasi TM", "unit": "m3", '
+                                                   '"rate": "6000.00"}], see piece_rates.py')
     late_fine_per_minute   = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     late_tolerance_minutes = models.PositiveSmallIntegerField(default=0)
     # G17-1: DKCB Note sheet "tidak clock out tp ada clock in / tidak clock in tp ada clock out: potong 1/2 hari"
@@ -252,6 +256,8 @@ class PayRunItem(TenantScopedModel):
     amount    = models.DecimalField(max_digits=14, decimal_places=2)
     quantity  = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     unit      = models.CharField(max_length=15, blank=True, default="")
+    rate      = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                    verbose_name="Tarif per satuan yang dipakai")                     # G26-1
     recurring = models.BooleanField(default=False, verbose_name="Ulangi tiap bulan")
     note      = models.CharField(max_length=255, blank=True, default="")
     loan      = models.ForeignKey("EmployeeLoan", null=True, blank=True, on_delete=models.SET_NULL,
