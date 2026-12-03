@@ -4,6 +4,8 @@
 // One row per employee, one column per item (Insentif BPJS Kesehatan, Kubikasi, Pinjaman / kasbon ...).
 // Type or paste a column straight from Excel (a pasted list fills down, tabs fill right), tick "tiap bulan"
 // for items that repeat (copied into next month's run), then "Simpan". Only the changed people are recalculated.
+// G26-1 (3 Des 2026): a column with a "Tarif per satuan" (Pengaturan payroll) takes the quantity (84,8), not
+// rupiah; SeeGaji multiplies and the slip shows "84,8 m3". Mirrors backend/apps/payroll/piece_rates.py.
 // =============================================================================
 import { readErrors } from "@/lib/api/hr";
 import { GridColumn, ItemGrid, payrollApi } from "@/lib/api/payroll";
@@ -25,6 +27,26 @@ function clean(text: string): string {
   return text.replace(/[^\d]/g, "");
 }
 const key = (line: string, code: string) => `${line}|${code}`;
+
+// G26-1: quantities ("84,8 m3" -> 84.8). The server checks again (piece_rates.parse_quantity), with the same rules.
+const QTY = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2, useGrouping: false });
+/** what HR typed or pasted -> only what a quantity can hold (the unit pasted after it is dropped) */
+function cleanQty(text: string, unit: string): string {
+  let t = text.trim();
+  if (unit && t.toLowerCase().endsWith(unit.toLowerCase())) t = t.slice(0, -unit.length);
+  return t.replace(/[^\d.,]/g, "");
+}
+/** "84,8" / "84.8" / "1.234,5" -> number; "" -> 0; "1.234" (a thousand or a decimal?) and anything else -> NaN */
+function qtyNumber(text: string): number {
+  let t = text.replace(/\s/g, "");
+  if (t === "") return 0;
+  if (t.includes(",")) {
+    if (!/^(\d{1,3}(\.\d{3})+|\d+),\d+$/.test(t)) return NaN;
+    t = t.replace(/\./g, "").replace(",", ".");
+  } else if (t.includes(".") && !/^\d+\.\d{1,2}$/.test(t)) return NaN;
+  if (!/^\d+(\.\d{1,2})?$/.test(t) || Number(t) > 99999.99) return NaN;
+  return Number(t);
+}
 
 export default function ItemGridPage() {
   const [id, setId] = useState<string | null>(null);
@@ -67,6 +89,7 @@ export default function ItemGridPage() {
     return [...all.filter((c) => c.kind === "earning"), ...all.filter((c) => c.kind === "deduction")];
   }, [data, extra]);
   const codes = [...columns.map((c) => c.code), ...(showLoan ? [LOAN] : [])];
+  const pieceOf: Record<string, GridColumn> = Object.fromEntries(columns.filter((c) => c.rate).map((c) => [c.code, c]));
   const rows = (data?.rows ?? []).filter((r) => !q.trim() || r.employee.full_name.toLowerCase().includes(q.trim().toLowerCase())
                                              || r.employee.employee_no.toLowerCase().includes(q.trim().toLowerCase()));
   const locked = !!data?.run.locked;
@@ -74,6 +97,10 @@ export default function ItemGridPage() {
   const saved = (line: string, code: string): string => {
     const r = data?.rows.find((x) => x.line === line);
     if (!r) return "";
+    if (pieceOf[code]) {                                                         // G26-1: the quantity
+      const q = r.qty?.[code];
+      return q == null ? "" : QTY.format(Number(q));
+    }
     const v = code === LOAN ? r.loan_balance : r.cells[code];
     return v == null ? "" : clean(String(Math.round(Number(v))));
   };
@@ -96,12 +123,24 @@ export default function ItemGridPage() {
       if (!row) return;
       ln.split("\t").forEach((cell, j) => {
         const code = codes[colIndex + j];
-        if (code && !row.multi.includes(code)) setCell(row.line, code, clean(cell));
+        if (code && !row.multi.includes(code)) setCell(row.line, code, pieceOf[code] ? cleanQty(cell, pieceOf[code].unit ?? "") : clean(cell));
       });
     });
   };
 
-  const total = (code: string) => (data?.rows ?? []).reduce((s, r) => s + Number(value(r.line, code) || 0), 0);
+  /** G26-1: a quantity cell's rupiah: what is typed x the rate, or what is saved */
+  const pieceAmount = (r: { line: string; cells: Record<string, string> }, code: string): number => {
+    const c = pieceOf[code];
+    if (!(key(r.line, code) in edits)) return Number(r.cells[code] ?? 0);
+    const n = qtyNumber(edits[key(r.line, code)]);
+    return Number.isFinite(n) ? Math.round(n * Number(c.rate)) : 0;
+  };
+  const total = (code: string) => (data?.rows ?? []).reduce((s, r) =>
+    s + (pieceOf[code] ? pieceAmount(r, code) : Number(value(r.line, code) || 0)), 0);
+  const totalQty = (code: string) => (data?.rows ?? []).reduce((s, r) => {
+    const n = qtyNumber(value(r.line, code));
+    return s + (Number.isFinite(n) ? n : 0);
+  }, 0);
 
   const addColumn = () => {
     const label = newLabel.trim();
@@ -118,7 +157,10 @@ export default function ItemGridPage() {
     try {
       const typed: [string, string][] = Object.entries(edits as Record<string, string>);
       const cells = typed.filter(([k]) => !k.endsWith(`|${LOAN}`))
-        .map(([k, v]) => { const [line, code] = k.split("|"); return { line, code, amount: v || "0" }; });
+        .map(([k, v]) => {
+          const [line, code] = k.split("|");
+          return pieceOf[code] ? { line, code, quantity: v || "0" } : { line, code, amount: v || "0" };   // G26-1
+        });
       const loan_balance = typed.filter(([k]) => k.endsWith(`|${LOAN}`))
         .map(([k, v]) => ({ line: k.split("|")[0], value: v === "" ? null : v }));
       const cols = [
@@ -144,11 +186,18 @@ export default function ItemGridPage() {
   const head = (c: GridColumn) => (
     <th key={c.code} style={{ textAlign: "right", minWidth: 130, verticalAlign: "bottom", color: c.kind === "deduction" ? "var(--danger)" : undefined }}>
       <div>{c.label}</div>
+      {c.rate ? (
+        <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--steel)", textTransform: "none", letterSpacing: 0 }}
+             title="Diisi jumlah, bukan rupiah. Tarif diubah di Pengaturan payroll.">
+          {c.unit} × {rupiah(c.rate)}
+        </div>
+      ) : (
       <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, fontWeight: 500, color: "var(--steel)", textTransform: "none", letterSpacing: 0 }}
              title="Item di kolom ini disalin ke payroll bulan depan">
         <input type="checkbox" disabled={locked} checked={isRecurring(c)}
                onChange={(e) => setRecurring({ ...recurring, [c.code]: e.target.checked })} /> tiap bulan
       </label>
+      )}
     </th>
   );
 
@@ -233,6 +282,34 @@ export default function ItemGridPage() {
                   const multi = r.multi.includes(code);
                   const changed = key(r.line, code) in edits;
                   const v = value(r.line, code);
+                  const pc = pieceOf[code];
+                  if (pc) {                                                                 // G26-1: a quantity cell
+                    const n = qtyNumber(v);
+                    const old = !changed && r.rate_used?.[code] && Number(r.rate_used[code]) !== Number(pc.rate);
+                    const note = changed
+                      ? (Number.isFinite(n) ? (n ? rupiah(Math.round(n * Number(pc.rate))) : "dihapus") : `bukan jumlah ${pc.unit}`)
+                      : v ? rupiah(r.cells[code] ?? 0) + (old ? ` · tarif lama ${rupiah(r.rate_used![code])}` : "")
+                        : r.cells[code] ? `${rupiah(r.cells[code])} tanpa ${pc.unit}` : "";
+                    return (
+                      <td key={code} style={{ textAlign: "right", verticalAlign: "top" }}>
+                        {multi || locked ? (
+                          <span style={{ color: multi ? "var(--steel)" : undefined }}>{v ? `${v} ${pc.unit}` : (show(r.cells[code]) || "-")}{multi ? " *" : ""}</span>
+                        ) : (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                            <input className="input" inputMode="decimal" value={v} aria-label={`${r.employee.full_name} ${code} ${pc.unit}`}
+                                   onChange={(e) => setCell(r.line, code, cleanQty(e.target.value, pc.unit ?? ""))}
+                                   onPaste={(e) => paste(e, ri, ci)}
+                                   style={{ width: 90, textAlign: "right", padding: "4px 8px", fontSize: 13,
+                                            ...(changed ? { background: "var(--hazard-light)", borderColor: "var(--hazard-dark)" } : {}) }} />
+                            <span style={{ fontSize: 12, color: "var(--steel)" }}>{pc.unit}</span>
+                          </span>
+                        )}
+                        {note && !multi && (
+                          <div style={{ fontSize: 11.5, marginTop: 2, color: changed && !Number.isFinite(n) ? "var(--danger)" : "var(--steel)" }}>{note}</div>
+                        )}
+                      </td>
+                    );
+                  }
                   return (
                     <td key={code} style={{ textAlign: "right" }}>
                       {multi || locked ? (
@@ -255,7 +332,14 @@ export default function ItemGridPage() {
           <tfoot>
             <tr>
               <td style={{ fontWeight: 700, position: "sticky", left: 0, background: "var(--paper-2, #fff)" }}>Total</td>
-              {codes.map((code) => <td key={code} style={{ textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>{total(code) ? rupiah(total(code)) : "-"}</td>)}
+              {codes.map((code) => (
+                <td key={code} style={{ textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
+                  {total(code) ? rupiah(total(code)) : "-"}
+                  {pieceOf[code] && totalQty(code) > 0 && (
+                    <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--steel)" }}>{QTY.format(totalQty(code))} {pieceOf[code].unit}</div>
+                  )}
+                </td>
+              ))}
               <td />
             </tr>
           </tfoot>
@@ -263,7 +347,8 @@ export default function ItemGridPage() {
       </div>
       <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 8 }}>
         Sel kuning = belum disimpan. * = karyawan punya lebih dari satu item di kolom itu: ubah di rincian karyawan.
-        Kolom baru muncul tetap setelah ada isinya dan disimpan.
+        Kolom baru muncul tetap setelah ada isinya dan disimpan. Kolom dengan tarif per satuan (Pengaturan payroll)
+        diisi jumlahnya, mis. 84,8; rupiahnya dihitung SeeGaji dan jumlahnya tampil di slip.
       </div>
     </div>
   );
