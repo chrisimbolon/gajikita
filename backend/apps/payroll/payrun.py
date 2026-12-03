@@ -297,7 +297,7 @@ def calculate_line(line, cfg):
                                  **terms_kw)
 
     items = list(line.items.all())
-    to_extra = lambda i: engine.Extra(i.code, i.label, i.amount, quantity=i.quantity, unit=i.unit)
+    to_extra = lambda i: engine.Extra(i.code, i.label, i.amount, quantity=i.quantity, unit=i.unit, rate=i.rate)
     if "overtime_hours" in fix:
         ot_days, ot_hours, rest_days = (), pick("overtime_hours"), pick("rest_days_worked")
     else:
@@ -452,6 +452,7 @@ def _new_line(run, emp):
         for item in previous.items.filter(recurring=True):
             PayRunItem.objects.create(organization=run.organization, line=line, kind=item.kind, code=item.code,
                                       label=item.label, amount=item.amount, quantity=item.quantity, unit=item.unit,
+                                      rate=item.rate,                                                   # G26-1
                                       recurring=True, note=item.note)
     return line
 

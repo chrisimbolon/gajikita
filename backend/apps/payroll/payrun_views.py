@@ -96,6 +96,13 @@ class SettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(str(e))
         return v or []
 
+    def validate_piece_rates(self, v):                                                 # G26-1
+        from .piece_rates import RateError, parse_rates
+        try:
+            return [r.as_json() for r in parse_rates(v)]
+        except RateError as e:
+            raise serializers.ValidationError(str(e))
+
     def validate_daily_divisor(self, v):
         if v not in (21, 25, 26, 30, 31):
             raise serializers.ValidationError("Pembagi yang umum: 21, 25, 26, 30 atau 31.")
