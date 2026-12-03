@@ -291,18 +291,16 @@ export default function ItemGridPage() {
                       : v ? rupiah(r.cells[code] ?? 0) + (old ? ` · tarif lama ${rupiah(r.rate_used![code])}` : "")
                         : r.cells[code] ? `${rupiah(r.cells[code])} tanpa ${pc.unit}` : "";
                     return (
-                      <td key={code} style={{ textAlign: "right", verticalAlign: "top" }}>
+                      <td key={code} style={{ textAlign: "right" }}>
                         {multi || locked ? (
                           <span style={{ color: multi ? "var(--steel)" : undefined }}>{v ? `${v} ${pc.unit}` : (show(r.cells[code]) || "-")}{multi ? " *" : ""}</span>
                         ) : (
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                            <input className="input" inputMode="decimal" value={v} aria-label={`${r.employee.full_name} ${code} ${pc.unit}`}
-                                   onChange={(e) => setCell(r.line, code, cleanQty(e.target.value, pc.unit ?? ""))}
-                                   onPaste={(e) => paste(e, ri, ci)}
-                                   style={{ width: 90, textAlign: "right", padding: "4px 8px", fontSize: 13,
-                                            ...(changed ? { background: "var(--hazard-light)", borderColor: "var(--hazard-dark)" } : {}) }} />
-                            <span style={{ fontSize: 12, color: "var(--steel)" }}>{pc.unit}</span>
-                          </span>
+                          <input className="input" inputMode="decimal" value={v} placeholder={pc.unit ?? ""}
+                                 aria-label={`${r.employee.full_name} ${code} ${pc.unit}`}
+                                 onChange={(e) => setCell(r.line, code, cleanQty(e.target.value, pc.unit ?? ""))}
+                                 onPaste={(e) => paste(e, ri, ci)}
+                                 style={{ width: 120, textAlign: "right", padding: "4px 8px", fontSize: 13,      /* G26-1b: as every cell */
+                                          ...(changed ? { background: "var(--hazard-light)", borderColor: "var(--hazard-dark)" } : {}) }} />
                         )}
                         {note && !multi && (
                           <div style={{ fontSize: 11.5, marginTop: 2, color: changed && !Number.isFinite(n) ? "var(--danger)" : "var(--steel)" }}>{note}</div>
