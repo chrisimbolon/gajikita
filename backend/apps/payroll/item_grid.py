@@ -108,7 +108,8 @@ def columns_of(run, rates=None):
     out = [{"code": c, "label": l, "kind": k, "standard": std,
              "recurring": c not in rates and bool(recurring[c]) and all(recurring[c]), "count": len(recurring[c]),
              "unit": rates[c].unit if c in rates else None,                                     # G26-1
-             "rate": str(rates[c].rate) if c in rates else None}
+             "rate": str(rates[c].rate) if c in rates else None,
+             "source": rates[c].source if c in rates else None}                                 # G26-2
            for c, l, k, std in cols]
     # G26-1b: with a tarif per satuan the rupiah Kubikasi column only shows while this payroll has amounts in it
     if rates and "kubikasi" not in rates:
@@ -120,6 +121,9 @@ def grid(run):
     rates = rates_of(run)
     cols = columns_of(run, rates)
     lines = list(run.lines.select_related("employee").prefetch_related("items").order_by("employee__full_name"))
+    from .production import totals                                                    # G26-2
+    made = {c: r for c, r in rates.items() if r.from_production}
+    sums = totals(run.organization_id, made, None, run.period_start, run.period_end) if made else {}
     rows = []
     for line in lines:
         cells, multi, qty, rate_used = {}, [], {}, {}
@@ -134,6 +138,14 @@ def grid(run):
                 qty[code] = str(items[0].quantity)
                 if items[0].rate is not None:
                     rate_used[code] = str(items[0].rate)
+        for code, r in made.items():                                   # G26-2: from Produksi, typed items ignored
+            for d in (cells, qty, rate_used):
+                d.pop(code, None)
+            if code in multi:
+                multi.remove(code)
+            q = sums.get((line.employee_id, code))
+            if q:
+                cells[code], qty[code], rate_used[code] = _money(P.amount(q, r.rate)), str(q), str(r.rate)
         rows.append({"line": str(line.id),
                      "employee": {"id": str(line.employee_id), "employee_no": line.employee.employee_no,
                                   "full_name": line.employee.full_name},
@@ -188,6 +200,9 @@ class ItemGridView(APIView):
                 errors.append("Ada sel yang tidak dikenal (muat ulang halaman).")
                 continue
             who = f"{line.employee.full_name} · {known[code]['label']}"
+            if code in rates and rates[code].from_production:                            # G26-2
+                errors.append(f"{who}: diisi operator lewat Produksi, bukan di sini.")
+                continue
             quantity = None
             if code in rates:                                                            # G26-1: m3, not rupiah
                 unit = rates[code].unit
