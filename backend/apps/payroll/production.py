@@ -22,10 +22,12 @@ batching plant; Feny Saputra, Kepala Logistik, for Bongkar Semen) fills it in fo
                                                  ?brief=1 -> {"jenis": n} (the /absen card)
     POST /api/worker/production/                 {code, date, employee, quantity, ref, note}
     POST /api/worker/production/<id>/delete/
+    POST /api/worker/production/day/             G26-3 "Isi per hari": {code, date, rows: [{employee, quantity}]}
   HR:
     GET    /api/hr/production/?month=2026-12     the period ending that month: totals per person and every entry
     POST   /api/hr/production/                   same body as the phone
     DELETE /api/hr/production/<id>/
+    POST   /api/hr/production/day/               G26-3, same body as the phone's
 """
 import re
 from collections import defaultdict
@@ -159,7 +161,7 @@ def worker_home(me, today):
     jenis = []
     for r in my_jenis(me, PayrollSettings.for_org(org)):
         entries = (ProductionEntry.objects.filter(organization=org, code=r.code, date__gte=earliest)
-                   .select_related("employee").order_by("-date", "-created_at")[:300])
+                   .select_related("employee").order_by("-date", "-created_at")[:1500])          # G26-3: a day grid
         jenis.append({"code": r.code, "label": r.label, "unit": r.unit,
                       "people": [_emp(e) for e in _people(org, r.eligible, today)],
                       "entries": [_entry(x, not _in(locked, x.date)) for x in entries]})
@@ -265,6 +267,115 @@ def remove_entry(*, org, user, by_name, x):
     return None
 
 
+# ── G26-3: "Isi per hari" — one date, every entitled person, the day's quantity each (DKCB's TM sheet) ─────────
+MAX_DAY_ROWS = 300
+
+
+def plan_day(current, wanted):
+    """What saving a day changes. Pure.
+
+    current: {employee_id: [(entry_id, quantity, ref), ...]} for that rate and date
+    wanted:  {employee_id: Decimal}  the day's quantity each (0 = nothing)
+    -> (actions, problems)
+       actions:  ("add", emp, q) | ("change", emp, entry_id, old, q) | ("delete", emp, entry_id, old)
+       problems: [(emp, message)]  a person whose day is several tickets or has a No. DO: the grid never
+                 rewrites those (their detail would be lost); they are changed one by one in the list.
+    A row equal to what is there already changes nothing.
+    """
+    actions, problems = [], []
+    for emp, q in wanted.items():
+        have = current.get(emp, [])
+        if q == sum((x[1] for x in have), Decimal("0")):
+            continue
+        if not have:
+            actions.append(("add", emp, q))
+        elif len(have) == 1 and not have[0][2]:
+            x_id, old = have[0][0], have[0][1]
+            actions.append(("delete", emp, x_id, old) if q == 0 else ("change", emp, x_id, old, q))
+        else:
+            what = f"{len(have)} catatan" if len(have) > 1 else "catatan dengan No. DO"
+            problems.append((emp, f"sudah ada {what} di tanggal itu: ubah satu per satu di daftar."))
+    return actions, problems
+
+
+def save_day(*, org, user, by_name, source, rate, body, today, by_operator):
+    """-> (number of changes, None, []) or (None, message, [messages])."""
+    try:
+        d = Date.fromisoformat(str(body.get("date") or ""))
+    except ValueError:
+        return None, "Pilih tanggalnya.", []
+    rows = body.get("rows")
+    if not isinstance(rows, list) or not rows or len(rows) > MAX_DAY_ROWS:
+        return None, "Tidak ada yang diubah.", []
+    ids = [str((r or {}).get("employee") or "").strip().lower() for r in rows]
+    if any(not P.UUID.fullmatch(i) for i in ids) or len(set(ids)) != len(ids):
+        return None, "Ada baris yang tidak dikenal. Muat ulang halaman.", []
+    names = {str(e.pk): e for e in Employee.objects.filter(organization=org, pk__in=ids)}
+    errors, wanted = [], {}
+    for i, r in zip(ids, rows):
+        e = names.get(i)
+        if e is None:
+            errors.append("Ada karyawan yang tidak dikenal. Muat ulang halaman.")
+            continue
+        problem = entry_problem(rate, i, d, today, by_operator)
+        q = P.parse_quantity(r.get("quantity"), rate.unit)
+        if problem:
+            errors.append(f"{e.full_name}: {problem}")
+        elif q is None:
+            errors.append(f"{e.full_name}: \"{r.get('quantity')}\" bukan jumlah {rate.unit} (pakai koma, mis. 7,5).")
+        else:
+            wanted[e.pk] = q
+    if errors:
+        return None, errors[0], errors[:30]
+    if _locked_ranges(org.id, d, d):
+        return None, LOCKED, [LOCKED]
+    with transaction.atomic():
+        have = defaultdict(list)
+        for x in (ProductionEntry.objects.select_for_update()
+                  .filter(organization=org, code=rate.code, date=d, employee_id__in=list(wanted)).order_by("created_at")):
+            have[x.employee_id].append((x.pk, x.quantity, x.ref))
+        actions, problems = plan_day(have, wanted)
+        if problems:
+            msgs = [f"{names[str(emp)].full_name}: {m}" for emp, m in problems]
+            return None, msgs[0], msgs
+        by_pk = {x.pk: x for x in ProductionEntry.objects.filter(pk__in=[a[2] for a in actions if a[0] != "add"])}
+        day = f"{d:%d-%m-%Y}"
+        for a in actions:
+            emp = names[str(a[1])]
+            if a[0] == "add":
+                x = ProductionEntry.objects.create(organization=org, employee=emp, code=rate.code, date=d, quantity=a[2],
+                                                   unit=rate.unit, source=source, entered_by_name=by_name[:120],
+                                                   entered_by=user if getattr(user, "is_authenticated", False) else None)
+                record_audit(organization=org, actor=user, action="payroll.production_add", target=x,
+                             summary=f"{rate.label} {emp.full_name} {day}: {_qty_words(a[2], rate.unit)}, dicatat {by_name} "
+                                     f"(isi per hari)",
+                             after={"code": rate.code, "date": d.isoformat(), "employee": str(emp.pk),
+                                    "quantity": str(a[2]), "unit": rate.unit, "source": source})
+            elif a[0] == "change":
+                x = by_pk[a[2]]
+                x.quantity = a[4]
+                x.save(update_fields=["quantity"])
+                record_audit(organization=org, actor=user, action="payroll.production_change", target=x,
+                             summary=f"{rate.label} {emp.full_name} {day}: {_qty_words(a[3], rate.unit)} -> "
+                                     f"{_qty_words(a[4], rate.unit)}, diubah {by_name}",
+                             before={"quantity": str(a[3])}, after={"quantity": str(a[4])})
+            else:
+                x = by_pk[a[2]]
+                record_audit(organization=org, actor=user, action="payroll.production_delete", target=x,
+                             summary=f"{rate.label} {emp.full_name} {day}: {_qty_words(a[3], rate.unit)} dihapus oleh "
+                                     f"{by_name} (isi per hari)",
+                             before={"code": x.code, "date": d.isoformat(), "employee": str(emp.pk),
+                                     "quantity": str(x.quantity), "unit": x.unit, "entered_by": x.entered_by_name})
+                x.delete()
+        for emp_id in {a[1] for a in actions}:
+            recalc_lines(org, emp_id, [d])
+    return len(actions), None, []
+
+
+def _day_message(n, d):
+    return f"Tersimpan: {n} perubahan untuk {d}." if n else "Tidak ada yang berubah."
+
+
 def _user_name(user):
     return getattr(user, "full_name", "") or getattr(user, "email", "") or "HR"
 
@@ -365,6 +476,51 @@ class HrProductionView(APIView):
         return Response({"success": True, "id": str(x.pk),
                          "message": f"Tersimpan: {x.employee.full_name}, {x.date:%d-%m-%Y}, {_qty_words(x.quantity, x.unit)}."},
                         status=status.HTTP_201_CREATED)
+
+
+class ProductionDayView(APIView):
+    """G26-3: the operator saves one date for every entitled person at once."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        me, refused = _me(request)
+        if refused:
+            return refused
+        mine = {r.code: r for r in my_jenis(me, PayrollSettings.for_org(me.organization))}
+        if not mine:
+            return _bad(NOT_OPERATOR, status.HTTP_403_FORBIDDEN)
+        body = request.data if isinstance(request.data, dict) else {}
+        rate = mine.get(str(body.get("code") or ""))
+        if rate is None:
+            return _bad(NOT_YOUR_JENIS, status.HTTP_403_FORBIDDEN)
+        today = timezone.localdate()
+        n, problem, errors = save_day(org=me.organization, user=request.user, by_name=me.full_name,
+                                      source=ProductionEntry.Source.PHONE, rate=rate, body=body, today=today,
+                                      by_operator=True)
+        if problem:
+            return Response({"success": False, "message": problem, "errors": errors}, status=status.HTTP_400_BAD_REQUEST)
+        out = worker_home(me, today)
+        out["message"] = _day_message(n, f"{Date.fromisoformat(body['date']):%d-%m-%Y}")
+        return Response(out)
+
+
+class HrProductionDayView(APIView):
+    """G26-3: HR saves one date for every entitled person at once (any past date)."""
+    permission_classes = [IsCompanyHR]
+
+    def post(self, request):
+        org = request.hr_org
+        body = request.data if isinstance(request.data, dict) else {}
+        rate = production_rates(PayrollSettings.for_org(org)).get(str(body.get("code") or ""))
+        if rate is None:
+            return _bad("Jenis itu tidak diisi lewat Produksi. Atur di Pengaturan payroll.")
+        n, problem, errors = save_day(org=org, user=request.user, by_name=_user_name(request.user),
+                                      source=ProductionEntry.Source.HR, rate=rate, body=body,
+                                      today=timezone.localdate(), by_operator=False)
+        if problem:
+            return Response({"success": False, "message": problem, "errors": errors}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"success": True, "changed": n,
+                         "message": _day_message(n, f"{Date.fromisoformat(body['date']):%d-%m-%Y}")})
 
 
 class HrProductionDeleteView(APIView):
