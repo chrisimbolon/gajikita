@@ -20,7 +20,8 @@ TM = {"label": "Kubikasi TM", "unit": "m3", "rate": "6.000"}
 class PieceRateRuleTests(SimpleTestCase):
     def test_a_rate_is_named_once_and_kept(self):
         [r] = P.parse_rates([TM])
-        self.assertEqual(r.as_json(), {"code": "kubikasi_tm", "label": "Kubikasi TM", "unit": "m3", "rate": "6000.00"})
+        self.assertEqual(r.as_json(), {"code": "kubikasi_tm", "label": "Kubikasi TM", "unit": "m3", "rate": "6000.00",
+                                       "source": "manual", "operators": [], "eligible": []})      # G26-2
         [r] = P.parse_rates([{"code": "kubikasi_tm", "label": "Insentif Kubikasi", "unit": "m3", "rate": "6000.00"}])
         self.assertEqual((r.code, r.label), ("kubikasi_tm", "Insentif Kubikasi"))          # renamed, same items
         self.assertEqual(P.parse_rates([{"label": "Kubikasi", "unit": "m3", "rate": 6000}])[0].code, "kubikasi")
@@ -70,7 +71,8 @@ class PieceRateGridTests(base.ItemGridTests):
     def test_settings_keep_the_rate(self):
         d = self.set_rates([TM])
         self.assertEqual(d["settings"]["piece_rates"],
-                         [{"code": "kubikasi_tm", "label": "Kubikasi TM", "unit": "m3", "rate": "6000.00"}])
+                         [{"code": "kubikasi_tm", "label": "Kubikasi TM", "unit": "m3", "rate": "6000.00",
+                           "source": "manual", "operators": [], "eligible": []}])                 # G26-2
         self.assertIn("piece_rates", AuditEntry.objects.get(action="payroll.settings").summary)
         self.assertIn("sudah dipakai SeeGaji", str(self.set_rates([{**TM, "label": "Pinjaman"}], status=400)))
 
