@@ -4,7 +4,7 @@
 // Defaults follow the law (PP 35/2021 overtime); a company can choose its own flat
 // rates, and GajiKita then shows a warning on every slip where that pays less.
 // =============================================================================
-import { readErrors } from "@/lib/api/hr";
+import { Employee, hrApi, readErrors } from "@/lib/api/hr";                                  // G26-2: Employee, hrApi
 import { DKCB_NIGHT_RULES, MASA_LABELS, MasaConfirmNeeded, MasaMode, NightRule, PayrollSettings, PieceRateRow,
          Pph21Readiness, payrollApi } from "@/lib/api/payroll";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
@@ -34,12 +34,48 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
+// G26-2: pick employees (operators / yang berhak) for a rate filled through Produksi
+function PeoplePicker({ title, hint, ids, people, onChange }: {
+  title: string; hint: string; ids: string[]; people: Employee[]; onChange: (ids: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const chosen = people.filter((p) => ids.includes(p.id));
+  const shown = people.filter((p) => p.status === "active" || ids.includes(p.id))
+    .filter((p) => !q.trim() || `${p.full_name} ${p.employee_no}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const toggle = (id: string) => onChange(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div style={{ fontSize: 13, fontWeight: 600 }}>{title}</div>
+      <div style={{ fontSize: 12.5, color: "var(--steel)" }}>{hint}</div>
+      <div style={{ fontSize: 13.5, margin: "4px 0" }}>
+        {chosen.length ? chosen.map((p) => p.full_name).join(", ") : <i style={{ color: "var(--steel)" }}>belum dipilih</i>}{" "}
+        <button type="button" className="btn-ghost" style={{ padding: "2px 10px", fontSize: 12.5 }} onClick={() => setOpen(!open)}>
+          {open ? "Selesai" : "Pilih"}</button>
+      </div>
+      {open && (
+        <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 8, maxHeight: 260, overflowY: "auto" }}>
+          <input className="input" placeholder="Cari nama" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: "100%", marginBottom: 6 }} />
+          {shown.map((p) => (
+            <label key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, padding: "3px 0" }}>
+              <input type="checkbox" checked={ids.includes(p.id)} onChange={() => toggle(p.id)} /> {p.full_name}
+              <span style={{ color: "var(--steel)" }}>{p.employee_no}{p.position ? ` · ${p.position}` : ""}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function PayrollSettingsPage() {
   const [form, setForm] = useState<PayrollSettings | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [masaAsk, setMasaAsk] = useState<MasaConfirmNeeded | null>(null);          // G16-5a
+  const [people, setPeople] = useState<Employee[]>([]);                              // G26-2: for Produksi rates
+  useEffect(() => { hrApi.employees().then(setPeople).catch(() => setPeople([])); }, []);
 
   useEffect(() => {
     payrollApi.settings().then(setForm).catch((err) => setMessage({ ok: false, text: readErrors(err).summary }));
@@ -322,7 +358,8 @@ export default function PayrollSettingsPage() {
             <div style={{ fontSize: 13.5, color: "var(--steel)", marginBottom: 8 }}>Belum ada tarif: kubikasi diisi dalam rupiah.</div>
           )}
           {pieceRates.map((r, i) => (
-            <div key={r.code || `new-${i}`} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 8, fontSize: 14 }}>
+            <div key={r.code || `new-${i}`} style={{ borderBottom: "1px solid var(--line)", padding: "4px 0 10px", marginBottom: 8 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 4, fontSize: 14 }}>
               <input className="input" placeholder="Nama di slip, mis. Kubikasi TM" value={r.label} maxLength={80} style={{ width: 240 }}
                      aria-label="Nama di slip" onChange={(e) => setPiece(i, { label: e.target.value })} />
               <span>per</span>
@@ -331,7 +368,21 @@ export default function PayrollSettingsPage() {
               <span>Rp</span>
               <input className="input" inputMode="numeric" placeholder="6.000" value={moneyText(r.rate)} style={{ width: 130 }}
                      aria-label="Tarif" onChange={(e) => setPiece(i, { rate: e.target.value.replace(/\D/g, "").slice(0, 8) })} />
+              <select className="input" value={r.source ?? "manual"} style={{ width: 230 }} aria-label="Diisi lewat"
+                      onChange={(e) => setPiece(i, { source: e.target.value as "manual" | "produksi" })}>
+                <option value="manual">Diisi HR di Item manual</option>
+                <option value="produksi">Diisi operator (Produksi)</option>
+              </select>
               <button type="button" className="btn-ghost" onClick={() => setPieceRates(pieceRates.filter((_, j) => j !== i))}>Hapus</button>
+            </div>
+            {r.source === "produksi" && (                                                   /* G26-2 */
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+                <PeoplePicker title="Diisi oleh (operator)" hint="Karyawan yang mencatat di HP-nya (menu Produksi), mis. admin batching plant."
+                              ids={r.operators ?? []} people={people} onChange={(ids) => setPiece(i, { operators: ids })} />
+                <PeoplePicker title="Yang berhak menerima" hint="Hanya nama ini yang bisa dipilih operator."
+                              ids={r.eligible ?? []} people={people} onChange={(ids) => setPiece(i, { eligible: ids })} />
+              </div>
+            )}
             </div>
           ))}
           <button type="button" className="btn-ghost" onClick={() => setPieceRates([...pieceRates, { code: "", label: "", unit: "m3", rate: "" }])}>
@@ -339,7 +390,8 @@ export default function PayrollSettingsPage() {
           </button>
           <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 6 }}>
             Mengubah tarif tidak mengubah jumlah yang sudah diisi: ketik ulang jumlahnya di Item manual untuk memakai tarif baru.
-            Nama &quot;Kubikasi&quot; memakai kolom Kubikasi yang sudah ada.
+            Nama &quot;Kubikasi&quot; memakai kolom Kubikasi yang sudah ada. Diisi operator: dicatat per hari di HP
+            (menu Produksi), payroll menjumlahkan sendiri dan Item manual hanya menampilkannya.
           </div>
           {err("piece_rates")}
         </div>

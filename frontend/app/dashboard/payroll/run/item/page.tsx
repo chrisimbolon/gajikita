@@ -123,7 +123,8 @@ export default function ItemGridPage() {
       if (!row) return;
       ln.split("\t").forEach((cell, j) => {
         const code = codes[colIndex + j];
-        if (code && !row.multi.includes(code)) setCell(row.line, code, pieceOf[code] ? cleanQty(cell, pieceOf[code].unit ?? "") : clean(cell));
+        if (code && !row.multi.includes(code) && pieceOf[code]?.source !== "produksi")                 // G26-2: read-only
+          setCell(row.line, code, pieceOf[code] ? cleanQty(cell, pieceOf[code].unit ?? "") : clean(cell));
       });
     });
   };
@@ -190,6 +191,7 @@ export default function ItemGridPage() {
         <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--steel)", textTransform: "none", letterSpacing: 0 }}
              title="Diisi jumlah, bukan rupiah. Tarif diubah di Pengaturan payroll.">
           {c.unit} × {rupiah(c.rate)}
+          {c.source === "produksi" && <div><Link href="/dashboard/produksi">dari Produksi</Link></div>}
         </div>
       ) : (
       <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, fontWeight: 500, color: "var(--steel)", textTransform: "none", letterSpacing: 0 }}
@@ -283,6 +285,14 @@ export default function ItemGridPage() {
                   const changed = key(r.line, code) in edits;
                   const v = value(r.line, code);
                   const pc = pieceOf[code];
+                  if (pc && pc.source === "produksi") {                                    // G26-2: read-only
+                    return (
+                      <td key={code} style={{ textAlign: "right" }} title="Diisi operator di Produksi">
+                        <div>{v ? `${v} ${pc.unit}` : "-"}</div>
+                        {r.cells[code] && <div style={{ fontSize: 11.5, color: "var(--steel)" }}>{rupiah(r.cells[code])}</div>}
+                      </td>
+                    );
+                  }
                   if (pc) {                                                                 // G26-1: a quantity cell
                     const n = qtyNumber(v);
                     const old = !changed && r.rate_used?.[code] && Number(r.rate_used[code]) !== Number(pc.rate);

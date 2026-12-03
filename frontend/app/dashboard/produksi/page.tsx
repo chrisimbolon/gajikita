@@ -1,0 +1,156 @@
+"use client";
+// =============================================================================
+// /dashboard/produksi — HR's view of Produksi (G26-2, 3 Des 2026). Mirrors backend/apps/payroll/production.py.
+// One payroll period (pick the month it ends in): per jenis, each entitled person's total and rupiah as payroll
+// pays it, every entry with who entered it, "Hapus", and HR's own "Tambah catatan" (any past date). A locked
+// payroll is read-only. The rates and who enters / receives them: Pengaturan payroll -> Tarif per satuan.
+// =============================================================================
+import ProductionEntryForm from "@/components/ProductionEntryForm";
+import { readErrors } from "@/lib/api/hr";
+import { periodText } from "@/lib/api/leave";
+import { EntryBody, HrJenis, HrProduction, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
+import { dateTimeWIB, rupiah, todayISO } from "@/lib/format";
+import { Loader2, Lock, X } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+
+const small: React.CSSProperties = { fontSize: 12.5, color: "var(--steel)" };
+
+export default function ProduksiHrPage() {
+  const [month, setMonth] = useState("");
+  const [data, setData] = useState<HrProduction | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);         // jenis code with the form open
+
+  const load = useCallback(async (m: string) => {
+    try {
+      const d = await productionApi.period(m);
+      setData(d); setError(null);
+      if (!m) setMonth(d.period.end.slice(0, 7));
+    } catch (err) { setError(readErrors(err).summary); }
+  }, []);
+  useEffect(() => { load(""); }, [load]);
+
+  const save = async (body: EntryBody): Promise<boolean> => {
+    setError(null); setDone(null);
+    try { setDone((await productionApi.hrAdd(body)).message); await load(month); return true; }
+    catch (err) { setError(readErrors(err).summary); return false; }
+  };
+  const remove = async (x: ProdEntry) => {
+    if (!window.confirm(`Hapus ${x.employee.full_name}, ${periodText(x.date, x.date)}, ${qtyText(x.quantity)} ${x.unit}?`)) return;
+    setError(null); setDone(null);
+    try { setDone((await productionApi.hrRemove(x.id)).message); await load(month); }
+    catch (err) { setError(readErrors(err).summary); }
+  };
+
+  if (!data) {
+    return <div style={{ padding: 24, color: "var(--steel)" }}>{error ?? <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />}</div>;
+  }
+  const p = data.period;
+  const today = todayISO();
+  const maxDate = p.end < today ? p.end : today;
+
+  const jenisCard = (j: HrJenis) => (
+    <div key={j.code} className="card" style={{ marginBottom: 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
+        <div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>{j.label}</div>
+          <div style={small}>{rupiah(j.rate)} per {j.unit} · operator: {j.operators.length ? j.operators.join(", ") : "belum ada (hanya HR)"}</div>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <div style={{ fontWeight: 800 }}>{qtyText(j.total_quantity)} {j.unit}</div>
+          <div style={small}>{rupiah(j.total_amount)}</div>
+        </div>
+      </div>
+
+      <table className="data-table" style={{ marginTop: 10 }}>
+        <thead><tr><th>Karyawan</th><th style={{ textAlign: "right" }}>Jumlah</th><th style={{ textAlign: "right" }}>Dibayar</th>
+          <th style={{ textAlign: "right" }}>Catatan</th></tr></thead>
+        <tbody>
+          {j.people.map((r) => (
+            <tr key={r.employee.id}>
+              <td>{r.employee.full_name} <span className="mono" style={small}>{r.employee.employee_no}</span>
+                {!r.eligible && <span style={{ ...small, color: "var(--danger)" }}> · tidak lagi berhak</span>}</td>
+              <td style={{ textAlign: "right" }}>{Number(r.quantity) ? `${qtyText(r.quantity)} ${j.unit}` : "-"}</td>
+              <td style={{ textAlign: "right" }}>{Number(r.amount) ? rupiah(r.amount) : "-"}</td>
+              <td style={{ textAlign: "right" }}>{r.entries || "-"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {!p.locked && (adding === j.code ? (
+        <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 12, marginTop: 12, maxWidth: 520 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <b>Tambah catatan {j.label}</b>
+            <button onClick={() => setAdding(null)} aria-label="Tutup" style={{ background: "none", border: "none", color: "var(--steel)" }}><X size={18} /></button>
+          </div>
+          <ProductionEntryForm key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} today={maxDate} earliest={p.start} onSave={save} />
+        </div>
+      ) : (
+        <button className="btn-ghost" style={{ marginTop: 10 }} onClick={() => setAdding(j.code)}>+ Tambah catatan</button>
+      ))}
+
+      <details style={{ marginTop: 12 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 14 }}>Semua catatan ({j.entries.length})</summary>
+        {j.entries.length === 0 ? <div style={{ ...small, marginTop: 6 }}>Belum ada.</div> : (
+          <table className="data-table" style={{ marginTop: 8 }}>
+            <thead><tr><th>Tanggal</th><th>Karyawan</th><th style={{ textAlign: "right" }}>Jumlah</th><th>No. DO / catatan</th>
+              <th>Dicatat</th><th /></tr></thead>
+            <tbody>
+              {j.entries.map((x) => (
+                <tr key={x.id}>
+                  <td style={{ whiteSpace: "nowrap" }}>{periodText(x.date, x.date)}</td>
+                  <td>{x.employee.full_name}</td>
+                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{qtyText(x.quantity)} {x.unit}</td>
+                  <td>{[x.ref && `No. ${x.ref}`, x.note].filter(Boolean).join(" · ") || "-"}</td>
+                  <td style={small}>{x.entered_by}{x.source === "hr" ? " (HR)" : ""} · {dateTimeWIB(x.entered_at)}</td>
+                  <td>{x.can_delete && <button className="btn-ghost" style={{ padding: "4px 10px", fontSize: 12.5 }} onClick={() => remove(x)}>Hapus</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </details>
+    </div>
+  );
+
+  return (
+    <div style={{ maxWidth: 980 }}>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+        <div>
+          <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Produksi</h1>
+          <p style={{ color: "var(--steel)", margin: 0, fontSize: 14, maxWidth: 680 }}>
+            Kubikasi dan bongkar semen yang dicatat operator per hari. Payroll menjumlahkan sendiri per periode; slip
+            menampilkan jumlahnya. Tarif, operator dan yang berhak diatur di{" "}
+            <Link href="/dashboard/payroll/pengaturan">Pengaturan payroll</Link>.
+          </p>
+        </div>
+        <label style={{ fontSize: 13.5 }}>
+          <div className="label">Periode gaji bulan</div>
+          <input className="input" type="month" value={month}
+                 onChange={(e) => { setMonth(e.target.value); if (e.target.value) load(e.target.value); }} />
+        </label>
+      </div>
+
+      <div style={{ ...small, fontSize: 13.5, marginBottom: 12 }}>
+        Periode {periodText(p.start, p.end)}{p.run ? <> · <Link href={`/dashboard/payroll/run?id=${p.run.id}`}>{p.run.name}</Link></> : " · payroll belum dibuat"}
+      </div>
+      {p.locked && (
+        <div style={{ background: "var(--workshop-lt)", color: "var(--workshop)", borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 12 }}>
+          <Lock size={14} style={{ verticalAlign: "-2px" }} /> Payroll periode ini sudah dikunci: hanya bisa dilihat.
+        </div>
+      )}
+      {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
+      {done && <div className="card" style={{ padding: "10px 14px", marginBottom: 12, color: "var(--workshop)", fontWeight: 700 }}>{done}</div>}
+
+      {data.jenis.length === 0 ? (
+        <div className="card">
+          Belum ada tarif yang diisi lewat Produksi. Buka <Link href="/dashboard/payroll/pengaturan">Pengaturan payroll</Link> →
+          Tarif per satuan, lalu pilih <b>Diisi lewat: Produksi</b>, operatornya dan siapa yang berhak.
+        </div>
+      ) : data.jenis.map(jenisCard)}
+    </div>
+  );
+}

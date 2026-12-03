@@ -7,7 +7,10 @@ import api from "@/lib/api";
 // G12e: "until" "01:59" (empty = any later time, last row only); "start" "10:00" (empty = day off)
 export interface NightRule { until: string; start: string }
 // G26-1: tarif per satuan (backend piece_rates.py). code "" = new row (the server names it from the label).
-export interface PieceRateRow { code: string; label: string; unit: string; rate: string }
+export interface PieceRateRow {
+  code: string; label: string; unit: string; rate: string;
+  source?: "manual" | "produksi"; operators?: string[]; eligible?: string[];    // G26-2: "Diisi lewat"
+}
 export const DKCB_NIGHT_RULES: NightRule[] = [
   { until: "01:59", start: "10:00" }, { until: "04:00", start: "13:00" }, { until: "", start: "" },
 ];
@@ -377,6 +380,7 @@ export const loanApi = {
 export interface GridColumn {
   code: string; label: string; kind: "earning" | "deduction"; standard: boolean; recurring: boolean; count: number;
   unit?: string | null; rate?: string | null;                     // G26-1: a quantity column (m3 x rate)
+  source?: "manual" | "produksi" | null;                          // G26-2: "produksi" = read-only here
 }
 export interface ItemGridRow {
   line: string; employee: { id: string; employee_no: string; full_name: string };

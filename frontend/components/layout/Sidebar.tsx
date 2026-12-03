@@ -3,8 +3,8 @@
 // review count in Marigold (theme "Arah A", 28 Oct 2026).
 import Wordmark from "@/components/Wordmark";
 import { useAuth } from "@/context/AuthContext";
-import { CalendarCheck, CalendarOff, ClipboardCheck, Clock, KeyRound, LayoutDashboard, LogOut, MapPin, Timer, UserCog, Users, Wallet,
-         Zap } from "lucide-react";
+import { CalendarCheck, CalendarOff, ClipboardCheck, Clock, KeyRound, LayoutDashboard, LogOut, MapPin, Timer, Truck, UserCog, Users,
+         Wallet, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -16,6 +16,7 @@ const NAV = [
   { href: "/dashboard/lembur", icon: Timer, label: "Lembur" },
   { href: "/dashboard/cuti", icon: CalendarOff, label: "Cuti & Izin" },
   { href: "/dashboard/payroll", icon: Wallet, label: "Payroll" },
+  { href: "/dashboard/produksi", icon: Truck, label: "Produksi" },                        // G26-2
   { href: "/dashboard/karyawan", icon: Users, label: "Karyawan" },
   { href: "/dashboard/lokasi", icon: MapPin, label: "Lokasi" },
   { href: "/dashboard/shift", icon: Clock, label: "Shift" },
