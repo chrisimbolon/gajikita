@@ -12,7 +12,7 @@ from apps.payroll.payrun_views import LineRecalculateView                       
 from apps.payroll.slip_views import SlipsView, TransfersView
 from apps.payroll.daftar_gaji import DaftarGajiView                                            # G24-1
 from apps.payroll.item_grid import ItemGridView                                            # G13
-from apps.payroll.production import HrProductionDeleteView, HrProductionView              # G26-2
+from apps.payroll.production import HrProductionDayView, HrProductionDeleteView, HrProductionView   # G26-2, G26-3
 from apps.payroll.loan_views import LoanDetailView, LoanListView                            # G13 part 2
 from apps.payroll.law_check import LawCheckView                                            # G18-1
 from apps.payroll.opening_views import OpeningImportView, OpeningListView                  # G16-2
@@ -48,6 +48,7 @@ from apps.attendance.overtime_import_views import OvertimeImportView            
 urlpatterns = [
     path("employees/",                EmployeeListView.as_view(),   name="hr-employees"),
     path("production/",               HrProductionView.as_view(),       name="hr-production"),           # G26-2
+    path("production/day/",           HrProductionDayView.as_view(),    name="hr-production-day"),       # G26-3
     path("production/<uuid:pk>/",     HrProductionDeleteView.as_view(), name="hr-production-entry"),
     path("employees/<uuid:pk>/",      EmployeeDetailView.as_view(), name="hr-employee"),
     path("employees/<uuid:pk>/login/", EmployeeLoginView.as_view(), name="hr-employee-login"),
