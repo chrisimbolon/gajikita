@@ -17,13 +17,23 @@ Rp 6.000 per m3 (Syaiful 84,8 m3 = Rp 508.800) and his slip prints "Insentif Kub
     "Kubikasi" turns the standard Kubikasi column into a quantity column; the codes SeeGaji uses for its own
     slip lines and for the other standard columns cannot be taken.
 
-Pure: no Django. Step 2 (daily entry by an operator) will feed the same items.
+G26-2 (3 Des 2026): "Diisi lewat" per rate. "manual" (the default) = HR types the quantity in Item manual, as
+above. "produksi" = the people in "operators" enter each day's quantity on their phone (Produksi, production.py),
+only for the people in "eligible"; payroll adds up the period by itself and Item manual shows it read-only.
+    {"code": "bongkar_semen", "label": "Bongkar Semen", "unit": "truk", "rate": "200000.00",
+     "source": "produksi", "operators": ["<employee id>"], "eligible": ["<employee id>", ...]}
+
+Pure: no Django.
 """
 import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 MAX_RATES = 10
+MAX_PEOPLE = 500
+MANUAL, PRODUKSI = "manual", "produksi"                                   # G26-2: "Diisi lewat"
+SOURCES = {MANUAL: "Item manual (HR)", PRODUKSI: "Produksi (operator)"}
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MAX_RATE = Decimal("10000000")
 MAX_QUANTITY = Decimal("99999.99")
 CENT = Decimal("0.01")
@@ -45,9 +55,33 @@ class PieceRate:
     label: str
     unit: str
     rate: Decimal
+    source: str = MANUAL                     # G26-2
+    operators: tuple = ()                    # employee ids (str) who enter it on the phone
+    eligible: tuple = ()                     # employee ids (str) it can be entered for
+
+    @property
+    def from_production(self):
+        return self.source == PRODUKSI
 
     def as_json(self):
-        return {"code": self.code, "label": self.label, "unit": self.unit, "rate": str(self.rate)}
+        return {"code": self.code, "label": self.label, "unit": self.unit, "rate": str(self.rate),
+                "source": self.source, "operators": list(self.operators), "eligible": list(self.eligible)}
+
+
+def _people(raw, label, what):
+    """A list of employee ids -> a tuple of lower-case ids, in order, without repeats."""
+    if raw in (None, ""):
+        return ()
+    if not isinstance(raw, list) or len(raw) > MAX_PEOPLE:
+        raise RateError(f"{label}: daftar {what} tidak dikenal.")
+    out = []
+    for x in raw:
+        x = str(x or "").strip().lower()
+        if not UUID.fullmatch(x):
+            raise RateError(f"{label}: daftar {what} berisi karyawan yang tidak dikenal. Muat ulang halaman.")
+        if x not in out:
+            out.append(x)
+    return tuple(out)
 
 
 def code_of(label):
@@ -102,7 +136,14 @@ def parse_rates(raw):
         if code in seen:
             raise RateError(f"{label}: ada dua tarif dengan nama yang sama.")
         seen.add(code)
-        out.append(PieceRate(code, label, unit, rate.quantize(CENT)))
+        source = str(row.get("source") or MANUAL)
+        if source not in SOURCES:
+            raise RateError(f"{label}: pilih diisi lewat Item manual atau Produksi.")
+        operators = _people(row.get("operators"), label, "operator")
+        eligible = _people(row.get("eligible"), label, "yang berhak")
+        if source == PRODUKSI and not eligible:
+            raise RateError(f"{label}: pilih siapa saja yang berhak menerimanya.")
+        out.append(PieceRate(code, label, unit, rate.quantize(CENT), source, operators, eligible))
     return out
 
 

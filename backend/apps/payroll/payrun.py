@@ -297,6 +297,8 @@ def calculate_line(line, cfg):
                                  **terms_kw)
 
     items = list(line.items.all())
+    from .production import production_extras                                          # G26-2
+    made, made_codes = production_extras(line, cfg)
     to_extra = lambda i: engine.Extra(i.code, i.label, i.amount, quantity=i.quantity, unit=i.unit, rate=i.rate)
     if "overtime_hours" in fix:
         ot_days, ot_hours, rest_days = (), pick("overtime_hours"), pick("rest_days_worked")
@@ -313,7 +315,8 @@ def calculate_line(line, cfg):
                           else Decimal("0")),
         reduced_pay_pct=_dec(nums.get("reduced_pay_pct", 100)) or Decimal("0"),
         long_leave_days=_dec(nums.get("long_leave_days", 0)) or Decimal("0"),
-        additions=tuple(to_extra(i) for i in items if i.kind == PayRunItem.Kind.EARNING and i.amount),
+        additions=tuple(to_extra(i) for i in items if i.kind == PayRunItem.Kind.EARNING and i.amount
+                        and i.code not in made_codes) + made,                                  # G26-2: Produksi
         deductions=tuple(to_extra(i) for i in items if i.kind == PayRunItem.Kind.DEDUCTION and i.amount),   # 0 = skipped
     )
     slip = engine.calculate(terms, period, rules)

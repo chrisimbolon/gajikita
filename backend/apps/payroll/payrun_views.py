@@ -99,9 +99,17 @@ class SettingsSerializer(serializers.ModelSerializer):
     def validate_piece_rates(self, v):                                                 # G26-1
         from .piece_rates import RateError, parse_rates
         try:
-            return [r.as_json() for r in parse_rates(v)]
+            rates = parse_rates(v)
         except RateError as e:
             raise serializers.ValidationError(str(e))
+        ids = {i for r in rates for i in r.operators + r.eligible}                      # G26-2
+        if ids and self.instance is not None:
+            from apps.employees.models import Employee
+            known = {str(i) for i in Employee.objects.filter(organization_id=self.instance.organization_id,
+                                                             pk__in=list(ids)).values_list("pk", flat=True)}
+            if ids - known:
+                raise serializers.ValidationError("Ada karyawan yang tidak dikenal di tarif per satuan. Muat ulang halaman.")
+        return [r.as_json() for r in rates]
 
     def validate_daily_divisor(self, v):
         if v not in (21, 25, 26, 30, 31):
