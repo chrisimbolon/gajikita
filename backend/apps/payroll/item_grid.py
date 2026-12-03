@@ -19,6 +19,12 @@ POST /api/hr/payroll/runs/<id>/items/grid/
 "Tiap bulan" (recurring) is per column: the items are copied into next month's run, like the BPJS incentive.
 A cell where an employee already has two items with that code (typed in the slip panel) is read-only here.
 The item codes are the ones R1 understands (pinjaman, kubikasi, insentif_bpjs...).
+
+G26-1 (3 Des 2026): a column with a "Tarif per satuan" (Pengaturan payroll, piece_rates.py) takes the QUANTITY:
+     {"cells": [{"line", "code", "quantity": "84,8"}]}         "" or "0" removes the item
+     SeeGaji multiplies by the rate and keeps quantity, unit and rate on the item, so the slip shows "84,8 m3".
+     Such a column has "unit" and "rate"; each row has "qty" {code: "84.80"} and "rate_used" {code: "6000.00"}.
+     A quantity column is never "tiap bulan": the quantity changes every month.
 """
 import re
 import uuid
@@ -34,6 +40,7 @@ from rest_framework.views import APIView
 from apps.core.models import AuditEntry
 from apps.organizations.permissions import IsCompanyHR
 
+from . import piece_rates as P
 from .models import PayrollSettings, PayRunItem, PayRunLine
 from .payrun import calculate_line
 
@@ -74,28 +81,42 @@ def _amount(raw):
     return value.quantize(Decimal("0.01"))
 
 
-def columns_of(run):
-    """The standard columns, then every other item code already in this run (earnings first)."""
+def rates_of(run):
+    """G26-1: the company's tarif per satuan, {code: PieceRate}."""
+    return P.by_code(PayrollSettings.for_org(run.organization).piece_rates)
+
+
+def columns_of(run, rates=None):
+    """The standard columns, the quantity columns (G26-1), then every other item code already in this run
+    (earnings first). A rate whose code is a standard one ("kubikasi") takes that column's place."""
+    rates = rates_of(run) if rates is None else rates
     items = PayRunItem.objects.filter(line__run=run)
-    seen, found = {c for c, _, _ in STANDARD}, {}
+    standard = [(c, rates[c].label if c in rates else l, EARNING if c in rates else k, True) for c, l, k in STANDARD]
+    seen = {c for c, _, _ in STANDARD}
+    standard += [(r.code, r.label, EARNING, True) for r in rates.values() if r.code not in seen]
+    seen |= set(rates)
+    found = {}
     recurring = defaultdict(list)
     for i in items.order_by("created_at"):
         recurring[i.code].append(i.recurring)
         if i.code not in seen and i.code not in found:
             found[i.code] = (i.label, i.kind)
-    cols = [(c, l, k, True) for c, l, k in STANDARD] + [(c, l, k, False) for c, (l, k) in found.items()]
+    cols = standard + [(c, l, k, False) for c, (l, k) in found.items()]
     cols.sort(key=lambda c: 0 if c[2] == EARNING else 1)
     return [{"code": c, "label": l, "kind": k, "standard": std,
-             "recurring": bool(recurring[c]) and all(recurring[c]), "count": len(recurring[c])}
+             "recurring": c not in rates and bool(recurring[c]) and all(recurring[c]), "count": len(recurring[c]),
+             "unit": rates[c].unit if c in rates else None,                                     # G26-1
+             "rate": str(rates[c].rate) if c in rates else None}
             for c, l, k, std in cols]
 
 
 def grid(run):
-    cols = columns_of(run)
+    rates = rates_of(run)
+    cols = columns_of(run, rates)
     lines = list(run.lines.select_related("employee").prefetch_related("items").order_by("employee__full_name"))
     rows = []
     for line in lines:
-        cells, multi = {}, []
+        cells, multi, qty, rate_used = {}, [], {}, {}
         by_code = defaultdict(list)
         for i in line.items.all():
             by_code[i.code].append(i)
@@ -103,10 +124,14 @@ def grid(run):
             cells[code] = _money(sum((i.amount for i in items), Decimal("0")))
             if len(items) > 1:
                 multi.append(code)
+            elif code in rates and items[0].quantity is not None:                        # G26-1
+                qty[code] = str(items[0].quantity)
+                if items[0].rate is not None:
+                    rate_used[code] = str(items[0].rate)
         rows.append({"line": str(line.id),
                      "employee": {"id": str(line.employee_id), "employee_no": line.employee.employee_no,
                                   "full_name": line.employee.full_name},
-                     "cells": cells, "multi": multi,
+                     "cells": cells, "multi": multi, "qty": qty, "rate_used": rate_used,
                      "loan_balance": _money(line.loan_balance) if line.loan_balance is not None else None,
                      "net": _money(line.net)})
     return {"success": True, "run": {"id": str(run.id), "name": run.name, "locked": run.is_locked},
@@ -128,7 +153,8 @@ class ItemGridView(APIView):
         if run.is_locked:
             return Response({"success": False, "message": LOCKED}, status=status.HTTP_400_BAD_REQUEST)
         body = request.data if isinstance(request.data, dict) else {}
-        known = {c["code"]: c for c in columns_of(run)}
+        rates = rates_of(run)                                                            # G26-1
+        known = {c["code"]: c for c in columns_of(run, rates)}
         errors = []
 
         # columns: new ones, and "tiap bulan"
@@ -145,24 +171,38 @@ class ItemGridView(APIView):
                     errors.append(f"Kolom baru \"{label or code}\": isi nama dan pilih penghasilan atau potongan.")
                     continue
                 known[code] = {"code": code, "label": label, "kind": kind, "standard": False, "recurring": False}
-            if "recurring" in c:
+            if "recurring" in c and code not in rates:                     # G26-1: a quantity is never copied
                 recurring_set[code] = bool(c.get("recurring"))
 
         lines = {str(l.id): l for l in run.lines.select_related("employee").prefetch_related("items")}
-        changes = []                                   # (line, code, Decimal)
+        changes = []                                   # (line, code, Decimal amount, Decimal quantity or None)
         for cell in body.get("cells") or []:
             line, code = lines.get(str(cell.get("line"))), str(cell.get("code") or "")
             if line is None or code not in known:
                 errors.append("Ada sel yang tidak dikenal (muat ulang halaman).")
                 continue
-            amount = _amount(cell.get("amount"))
-            if amount is None:
-                errors.append(f"{line.employee.full_name} · {known[code]['label']}: jumlah tidak valid.")
-                continue
+            who = f"{line.employee.full_name} · {known[code]['label']}"
+            quantity = None
+            if code in rates:                                                            # G26-1: m3, not rupiah
+                unit = rates[code].unit
+                if "quantity" not in cell:
+                    errors.append(f"{who}: kolom ini diisi jumlah {unit}, bukan rupiah. Muat ulang halaman.")
+                    continue
+                quantity = P.parse_quantity(cell.get("quantity"), unit)
+                if quantity is None:
+                    errors.append(f"{who}: \"{cell.get('quantity')}\" bukan jumlah {unit} yang valid. "
+                                  f"Pakai koma untuk desimal, paling banyak 2 angka, mis. 84,8.")
+                    continue
+                amount = P.amount(quantity, rates[code].rate)
+            else:
+                amount = _amount(cell.get("amount"))
+                if amount is None:
+                    errors.append(f"{who}: jumlah tidak valid.")
+                    continue
             if sum(1 for i in line.items.all() if i.code == code) > 1:
-                errors.append(f"{line.employee.full_name} · {known[code]['label']}: ada lebih dari satu item, ubah di rincian karyawan.")
+                errors.append(f"{who}: ada lebih dari satu item, ubah di rincian karyawan.")
                 continue
-            changes.append((line, code, amount))
+            changes.append((line, code, amount, quantity))
         balances = []
         for b in body.get("loan_balance") or []:
             line = lines.get(str(b.get("line")))
@@ -182,11 +222,36 @@ class ItemGridView(APIView):
         batch, audits, touched = uuid.uuid4().hex, [], {}
         word = lambda kind: "penghasilan" if kind == EARNING else "potongan"
         with transaction.atomic():
-            for line, code, amount in changes:
+            for line, code, amount, quantity in changes:
                 col = known[code]
                 item = next((i for i in line.items.all() if i.code == code), None)
                 before = str(item.amount) if item else "0"
-                if amount == 0 and item is not None and item.loan_id:      # G13 part 2: a loan skips this month
+                extra = {}
+                if quantity is not None:                                                 # G26-1
+                    rate = rates[code]
+                    extra = {"quantity": str(quantity), "unit": rate.unit, "rate": str(rate.rate)}
+                    if quantity == 0:
+                        if item is None:
+                            continue
+                        item.delete()
+                        summary = f"{col['label']} dihapus"
+                    else:
+                        words = f"{P.quantity_text(quantity)} {rate.unit} x Rp {rate.rate:,.0f} = Rp {amount:,.0f}"
+                        fields = {"kind": EARNING, "label": col["label"], "amount": amount, "quantity": quantity,
+                                  "unit": rate.unit, "rate": rate.rate, "recurring": False}
+                        if item is None:
+                            PayRunItem.objects.create(organization=run.organization, line=line, code=code, **fields)
+                            summary = f"penghasilan {col['label']} {words}"
+                        elif all(getattr(item, k) == v for k, v in fields.items()):
+                            continue
+                        else:
+                            was = (f"{P.quantity_text(item.quantity)} {item.unit}" if item.quantity is not None
+                                   else f"Rp {item.amount:,.0f}")
+                            for k, v in fields.items():
+                                setattr(item, k, v)
+                            item.save(update_fields=list(fields))
+                            summary = f"{col['label']} {was} -> {words}"
+                elif amount == 0 and item is not None and item.loan_id:      # G13 part 2: a loan skips this month
                     if item.amount == 0:
                         continue
                     item.amount = Decimal("0")
@@ -212,7 +277,8 @@ class ItemGridView(APIView):
                 audits.append(AuditEntry(organization=run.organization, actor=request.user, action="payroll.item_grid",
                                          target_type=line._meta.label_lower, target_id=str(line.id),
                                          summary=f"{run.name} · {line.employee.full_name}: {summary}"[:255],
-                                         data={"batch": batch, "code": code, "before": before, "after": str(amount)}))
+                                         data={"batch": batch, "code": code, "before": before, "after": str(amount),
+                                               **extra}))
             for code, value in recurring_set.items():
                 PayRunItem.objects.filter(line__run=run, code=code).exclude(recurring=value).update(recurring=value)
             for line, value in balances:
