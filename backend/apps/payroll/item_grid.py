@@ -91,9 +91,11 @@ def columns_of(run, rates=None):
     (earnings first). A rate whose code is a standard one ("kubikasi") takes that column's place."""
     rates = rates_of(run) if rates is None else rates
     items = PayRunItem.objects.filter(line__run=run)
-    standard = [(c, rates[c].label if c in rates else l, EARNING if c in rates else k, True) for c, l, k in STANDARD]
-    seen = {c for c, _, _ in STANDARD}
-    standard += [(r.code, r.label, EARNING, True) for r in rates.values() if r.code not in seen]
+    standard, seen = [], {c for c, _, _ in STANDARD}
+    for c, l, k in STANDARD:
+        standard.append((c, rates[c].label if c in rates else l, EARNING if c in rates else k, True))
+        if c == "kubikasi":                                        # G26-1b: the quantity columns sit next to it
+            standard += [(r.code, r.label, EARNING, True) for r in rates.values() if r.code not in seen]
     seen |= set(rates)
     found = {}
     recurring = defaultdict(list)
@@ -103,11 +105,15 @@ def columns_of(run, rates=None):
             found[i.code] = (i.label, i.kind)
     cols = standard + [(c, l, k, False) for c, (l, k) in found.items()]
     cols.sort(key=lambda c: 0 if c[2] == EARNING else 1)
-    return [{"code": c, "label": l, "kind": k, "standard": std,
+    out = [{"code": c, "label": l, "kind": k, "standard": std,
              "recurring": c not in rates and bool(recurring[c]) and all(recurring[c]), "count": len(recurring[c]),
              "unit": rates[c].unit if c in rates else None,                                     # G26-1
              "rate": str(rates[c].rate) if c in rates else None}
-            for c, l, k, std in cols]
+           for c, l, k, std in cols]
+    # G26-1b: with a tarif per satuan the rupiah Kubikasi column only shows while this payroll has amounts in it
+    if rates and "kubikasi" not in rates:
+        out = [c for c in out if c["code"] != "kubikasi" or c["count"]]
+    return out
 
 
 def grid(run):

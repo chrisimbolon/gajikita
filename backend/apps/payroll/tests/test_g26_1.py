@@ -79,7 +79,9 @@ class PieceRateGridTests(base.ItemGridTests):
         g = self.client.get(self.url).data
         col = next(c for c in g["columns"] if c["code"] == "kubikasi_tm")
         self.assertEqual((col["label"], col["unit"], col["rate"], col["kind"]), ("Kubikasi TM", "m3", "6000.00", "earning"))
-        self.assertIn("kubikasi", [c["code"] for c in g["columns"]])                       # the rupiah column stays
+        self.assertEqual([c["code"] for c in g["columns"]],                                # G26-1b: empty rupiah
+                         ["insentif_bpjs_kesehatan", "kubikasi_tm", "insentif_lainnya", "pinjaman",  # Kubikasi hidden,
+                          "potongan_lainnya"])                                                     # m3 in its place
         before = self.net(self.andi)
         g = self.save(cells=[{"line": self.andi, "code": "kubikasi_tm", "quantity": "84,8"}],
                       columns=[{"code": "kubikasi_tm", "recurring": True}])                  # never "tiap bulan"
@@ -121,6 +123,14 @@ class PieceRateGridTests(base.ItemGridTests):
         self.assertEqual(self.save(cells=[{"line": self.andi, "code": "kubikasi_tm", "quantity": "84,8"}])["changed"], 0)
         self.save(cells=[{"line": self.andi, "code": "kubikasi_tm", "quantity": ""}])     # empty removes
         self.assertFalse(PayRunItem.objects.exists())
+
+    def test_the_rupiah_kubikasi_stays_while_it_has_amounts(self):                      # G26-1b
+        self.save(cells=[{"line": self.budi, "code": "kubikasi", "amount": "663000"}])     # Amsar, October
+        self.set_rates([TM])
+        codes = [c["code"] for c in self.client.get(self.url).data["columns"]]
+        self.assertEqual(codes[:3], ["insentif_bpjs_kesehatan", "kubikasi", "kubikasi_tm"])
+        self.save(cells=[{"line": self.budi, "code": "kubikasi", "amount": ""}])
+        self.assertNotIn("kubikasi", [c["code"] for c in self.client.get(self.url).data["columns"]])
 
     def test_named_kubikasi_it_takes_the_standard_column(self):
         self.save(cells=[{"line": self.budi, "code": "kubikasi", "amount": "462000"}])     # typed in rupiah before
