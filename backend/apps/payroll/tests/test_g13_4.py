@@ -100,18 +100,18 @@ class PayrollTests(APITestCase):
         self.assertEqual(pagi["breakfast_days"], 2)
 
     def test_long_late_is_half_a_day_instead_of_the_fine(self):
-        self.cfg.long_late_half_day_minutes = 120
+        self.cfg.late_rules = [{"from": None, "late": {"minutes": 121, "halves": 1}, "early": {"minutes": 121, "halves": 1}}]                    # G25-5a2: "lebih dari 2 jam" in the table
         self.cfg.save()
         lama = self.lines()["Lama Contoh"]
         a = lama["auto"]
         self.assertEqual((a["long_halves"], a["long_days"], a["unpaid_days"], a["late_minutes"]), (4, 3, 2, 55))
-        self.assertIn("Terlambat / pulang cepat lebih dari 2 jam (3 hari): dipotong 2 hari (aturan perusahaan), "
-                      "tanpa denda per menit untuk keterlambatan itu. Maafkan di Siap gajian bila ada alasannya.",
-                      lama["result"]["warnings"])
+        self.assertIn("Aturan perusahaan: terlambat lebih dari 2 jam = ½ hari; pulang cepat lebih dari 2 jam = ½ hari "
+                      "(3 hari): dipotong 2 hari, tanpa denda per menit untuk itu. Maafkan di Siap gajian bila ada "
+                      "alasannya.", lama["result"]["warnings"])                                      # G25-5a2 words
         self.assertNotIn("attendance_bonus", [x["code"] for x in lama["result"]["earnings"]])
 
     def test_siap_gajian_shows_the_same_rule(self):
-        self.cfg.long_late_half_day_minutes = 120
+        self.cfg.late_rules = [{"from": None, "late": {"minutes": 121, "halves": 1}, "early": {"minutes": 121, "halves": 1}}]                    # G25-5a2
         self.cfg.save()
         c = self.client.get(CHECK, {"month": "2026-10"}).data
         p = next(x for x in c["late"]["people"] if x["employee"]["full_name"] == "Lama Contoh")
@@ -121,8 +121,8 @@ class PayrollTests(APITestCase):
         self.assertEqual((by_date["2026-10-03"]["half"], by_date["2026-10-03"]["rupiah"]), (2, 100000))
         self.assertEqual((by_date["2026-10-05"]["half"], by_date["2026-10-05"]["rupiah"]), (0, 27500))
         self.assertTrue(by_date["2026-10-06"]["forgiven"])
-        self.assertEqual((p["half_days"], p["minutes"], c["late"]["half_days"], c["rules"]["long_late_half_day_minutes"]),
-                         (4, 55, 4, 120))
+        self.assertEqual((p["half_days"], p["minutes"], c["late"]["half_days"], c["rules"]["late_rules_text"]),
+                         (4, 55, 4, "terlambat / pulang cepat lebih dari 2 jam = ½ hari"))           # G25-5a2
 
     def test_breakfast_only_with_an_spl(self):
         self.cfg.breakfast_needs_overtime = True
@@ -130,12 +130,13 @@ class PayrollTests(APITestCase):
         self.assertEqual(self.lines()["Pagi Contoh"]["auto"]["breakfast_days"], 1)
 
     def test_the_setting_is_checked(self):
-        r = self.client.patch("/api/hr/payroll/settings/", {"long_late_half_day_minutes": 10}, format="json")
+        bad = [{"from": None, "late": {"minutes": 0, "halves": 1}}]                                    # G25-5a2
+        r = self.client.patch("/api/hr/payroll/settings/", {"late_rules": bad}, format="json")
         self.assertEqual(r.status_code, 400)
-        r = self.client.patch("/api/hr/payroll/settings/", {"long_late_half_day_minutes": 120,
+        r = self.client.patch("/api/hr/payroll/settings/", {"late_rules": [{"from": None, "late": {"minutes": 121, "halves": 1}, "early": {"minutes": 121, "halves": 1}}],
                                                             "breakfast_needs_overtime": True}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         self.cfg.refresh_from_db()
-        self.assertEqual((self.cfg.long_late_half_day_minutes, self.cfg.breakfast_needs_overtime), (120, True))
-        r = self.client.patch("/api/hr/payroll/settings/", {"long_late_half_day_minutes": None}, format="json")
+        self.assertEqual((self.cfg.late_rules, self.cfg.breakfast_needs_overtime), ([{"from": None, "late": {"minutes": 121, "halves": 1}, "early": {"minutes": 121, "halves": 1}}], True))
+        r = self.client.patch("/api/hr/payroll/settings/", {"late_rules": []}, format="json")
         self.assertEqual(r.status_code, 200, r.data)

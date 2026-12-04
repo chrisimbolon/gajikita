@@ -200,17 +200,36 @@ def minutes_text(minutes):
     return f"{minutes // 60} jam" if minutes and minutes % 60 == 0 else f"{minutes} menit"
 
 
-# ── G25-5a (3 Des 2026): Anthony's rules for a long late arrival / early leave (WA 3 Des) ──────────────────────
-#   "Terlambat 60 menit (sistem baca UL) [1 hari]; di bawah itu per menit 500 perak. Pulang cepat di atas 1 jam
-#    UL ½ hari, di bawah itu x500/menit." "Sampai sistem ini bisa digunakan baru kita keluarkan rule barunya."
-# Company settings, all off by default: late_full (late this many minutes OR MORE = 1 day unpaid), early_half
-# (early leave LONGER than this = ½ day), and the date they start (empty = every day of an open payroll). They sit
-# on top of G13-4's long_limit (late or early longer than it = ½ day). A day is never cut more than one whole day.
+# ── G25-5a2 (4 Des 2026): ONE table of rules for a long late arrival / early leave, with dates ────────────────
+# Anthony (WA 3 Des): "terlambat 60 menit (sistem baca UL); di bawah itu per menit 500 perak. Pulang cepat di atas
+# 1 jam UL ½ hari, di bawah itu x500/menit." "Sampai sistem ini bisa digunakan baru kita keluarkan rule barunya."
+# Chris (3 Des): three overlapping fields (G13-4 + G25-5a) confuse HR. Now one table, one wording on every row:
+#     Terlambat      X menit atau lebih  -> dipotong ½ hari / 1 hari
+#     Pulang cepat   Y menit atau lebih  -> dipotong ½ hari / 1 hari
+# Under X / Y: the per-minute fine as before. Each version of the table has the date it starts; a day uses the
+# newest version started on or before it (a version with no date applies from the beginning), so a recalculated
+# old payroll never picks up a newer rule. PayrollSettings.late_rules, oldest first:
+#     [{"from": null,         "late": {"minutes": 121, "halves": 1}, "early": {"minutes": 121, "halves": 1}},
+#      {"from": "2026-12-26", "late": {"minutes": 60,  "halves": 2}, "early": {"minutes": 61,  "halves": 1}}]
+# (the first row is G13-4's "lebih dari 2 jam = ½ hari"; migration 0022 moved the old fields into this table).
+# A day is never cut more than one whole day, and a day cut whole has nothing else fined.
+MAX_RULE_VERSIONS = 20
+
+
+class LateRuleError(ValueError):
+    """A rules table HR cannot save; the message is what HR sees."""
+
+
+@dataclass(frozen=True)
+class LatePart:
+    minutes: int                # this many minutes OR MORE
+    halves: int                 # 1 = ½ hari, 2 = 1 hari
+
+
 @dataclass(frozen=True)
 class LateRules:
-    long_limit: int = None      # G13-4
-    late_full: int = None       # G25-5a
-    early_half: int = None      # G25-5a
+    late: LatePart = None
+    early: LatePart = None
 
 
 @dataclass(frozen=True)
@@ -219,21 +238,90 @@ class LateCut:
     early: int
     late_halves: int            # ½ days cut for the late arrival (2 = the whole day)
     early_halves: int
-    late_rule: str = ""         # "full" | "long" | ""
-    early_rule: str = ""        # "half" | "long" | ""
+    late_rule: str = ""         # "late" when the late rule cut, else ""
+    early_rule: str = ""        # "early" when the early rule cut, else ""
 
     @property
     def halves(self):
         return self.late_halves + self.early_halves
 
 
+def _late_part(raw, what):
+    if raw in (None, "", {}):
+        return None
+    if not isinstance(raw, dict):
+        raise LateRuleError(f"{what}: format tidak dikenal.")
+    minutes = raw.get("minutes")
+    if minutes in (None, ""):
+        return None
+    try:
+        minutes, halves = int(minutes), int(raw.get("halves"))
+    except (TypeError, ValueError):
+        raise LateRuleError(f"{what}: isi menitnya dan pilih potongannya.")
+    if not 1 <= minutes <= 480:
+        raise LateRuleError(f"{what}: isi 1 sampai 480 menit, atau kosongkan bila tidak dipakai.")
+    if halves not in (1, 2):
+        raise LateRuleError(f"{what}: pilih potong ½ hari atau 1 hari.")
+    return LatePart(minutes, halves)
+
+
+def parse_late_rules(raw):
+    """The table as saved -> [(start date or None, LateRules)], oldest first. Raises LateRuleError."""
+    if raw in (None, ""):
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_RULE_VERSIONS:
+        raise LateRuleError("Format aturan terlambat tidak dikenal.")
+    out, last = [], None
+    for i, v in enumerate(raw):
+        if not isinstance(v, dict):
+            raise LateRuleError("Format aturan terlambat tidak dikenal.")
+        start = v.get("from")
+        if start in (None, ""):
+            if i:
+                raise LateRuleError("Isi tanggal mulai untuk aturan yang baru.")
+            start = None
+        else:
+            try:
+                start = Date.fromisoformat(str(start))
+            except ValueError:
+                raise LateRuleError("Tanggal mulai aturan tidak dikenal.")
+            if last is not None and start <= last:
+                raise LateRuleError("Tanggal mulai harus berurutan: aturan yang lebih baru mulai lebih belakangan.")
+            last = start
+        out.append((start, LateRules(_late_part(v.get("late"), "Terlambat"),
+                                     _late_part(v.get("early"), "Pulang cepat"))))
+    return out
+
+
+def late_rules_json(versions):
+    part = lambda p: {"minutes": p.minutes, "halves": p.halves} if p else None
+    return [{"from": s.isoformat() if s else None, "late": part(r.late), "early": part(r.early)} for s, r in versions]
+
+
+def rules_on(versions, d):
+    """The rules in force on date d."""
+    found = LateRules()
+    for start, r in versions:
+        if start is None or start <= d:
+            found = r
+    return found
+
+
 def day_late_rules(d, cfg):
-    """The rules in force on date d (cfg: PayrollSettings or anything with the same attributes)."""
-    start = getattr(cfg, "late_rules_from", None)
-    on = start is None or d >= start
-    return LateRules(long_limit=getattr(cfg, "long_late_half_day_minutes", None) or None,
-                     late_full=(getattr(cfg, "late_full_day_minutes", None) or None) if on else None,
-                     early_half=(getattr(cfg, "early_half_day_minutes", None) or None) if on else None)
+    """The rules in force on date d (cfg: PayrollSettings or anything with `late_rules`). Parsed once per cfg."""
+    raw = getattr(cfg, "late_rules", None) or []
+    cached = getattr(cfg, "_late_rules_cache", None)
+    if cached is None or cached[0] != repr(raw):
+        try:
+            versions = parse_late_rules(raw)
+        except LateRuleError:
+            versions = []                            # checked when saved; unreadable counts as no rule
+        cached = (repr(raw), versions)
+        try:
+            cfg._late_rules_cache = cached
+        except AttributeError:
+            pass
+    return rules_on(cached[1], d)
 
 
 def late_split(late, early, rules, room=2):
@@ -242,27 +330,42 @@ def late_split(late, early, rules, room=2):
     late, early = int(late or 0), int(early or 0)
     lh = eh = 0
     lr = er = ""
-    if rules.late_full and late >= rules.late_full and room > 0:
-        late, lh, lr = 0, min(2, room), "full"
-        early = 0                                  # "UL 1 hari": the day is unpaid, nothing left to fine
-    elif rules.long_limit and late > rules.long_limit and room > 0:
-        late, lh, lr = 0, 1, "long"
-    if rules.early_half and early > rules.early_half and room - lh > 0:
-        early, eh, er = 0, 1, "half"
-    elif rules.long_limit and early > rules.long_limit and room - lh > 0:
-        early, eh, er = 0, 1, "long"
+    if rules.late and late >= rules.late.minutes and room > 0:
+        late, lh, lr = 0, min(rules.late.halves, room), "late"
+        if rules.late.halves == 2:
+            early = 0                                # "UL 1 hari": the day is unpaid, nothing left to fine
+    if rules.early and early >= rules.early.minutes and room - lh > 0:
+        early, eh, er = 0, min(rules.early.halves, room - lh), "early"
+        if rules.early.halves == 2:
+            late = 0
     return LateCut(late, early, lh, eh, lr, er)
 
 
+def limit_text(minutes):
+    """121 -> "lebih dari 2 jam", 60 -> "1 jam atau lebih", 90 -> "90 menit atau lebih"."""
+    if minutes > 1 and (minutes - 1) % 60 == 0:
+        return f"lebih dari {minutes_text(minutes - 1)}"
+    return f"{minutes_text(minutes)} atau lebih"
+
+
+def _part_words(part):
+    return f"{limit_text(part.minutes)} = {'1' if part.halves == 2 else '½'} hari"
+
+
 def late_rule_text(rules, rule):
-    """The words for one rule that cut a day (slip warning, Log absensi, Siap gajian)."""
-    if rule == "full":
-        return f"terlambat {minutes_text(rules.late_full)} atau lebih = 1 hari"
-    if rule == "half":
-        return f"pulang cepat lebih dari {minutes_text(rules.early_half)} = ½ hari"
-    if rule == "long":
-        return f"terlambat / pulang cepat lebih dari {minutes_text(rules.long_limit)} = ½ hari"
+    """The words for the rule that cut a day (slip warning, Log absensi, Siap gajian)."""
+    if rule == "late" and rules.late:
+        return f"terlambat {_part_words(rules.late)}"
+    if rule == "early" and rules.early:
+        return f"pulang cepat {_part_words(rules.early)}"
     return ""
+
+
+def rules_text(rules):
+    """The whole table in words; "" when there is no rule."""
+    if rules.late and rules.late == rules.early:
+        return f"terlambat / pulang cepat {_part_words(rules.late)}"
+    return "; ".join(w for w in (late_rule_text(rules, "late"), late_rule_text(rules, "early")) if w)
 
 
 def chargeable_late_minutes(days, tolerance):
