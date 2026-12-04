@@ -364,7 +364,7 @@ export default function LogKehadiranPage() {
           <Info size={12} style={{ verticalAlign: "-1px" }} />{" "}
           {tab === "late" && <>Terlambat dihitung setelah toleransi shift ({r.shifts.map((s) => `${s.name} ${s.grace_minutes} menit`).join(", ") || "-"}), dari jam masuk shift. </>}
           Denda {rupiah(r.late_fine_per_minute)} per menit setelah toleransi payroll {r.late_tolerance_minutes} menit
-          {r.long_late_half_day_minutes ? `; lebih dari ${r.long_late_half_day_minutes} menit = potong ½ hari` : ""}.
+          {r.late_rules_text ? `; ${r.late_rules_text}` : ""}.
         </div>
       )}
 

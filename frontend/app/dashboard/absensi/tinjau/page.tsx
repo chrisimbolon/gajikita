@@ -546,7 +546,7 @@ export default function SiapGajianPage() {
               )}</>}
             ifNothing={data.late.count ? (data.rules.fine_set
               ? `dipotong sesuai aturan (toleransi ${data.rules.late_tolerance_minutes} menit untuk datang, ${rupiah(fine)}/menit${
-                  data.rules.long_late_half_day_minutes ? `; lebih dari ${data.rules.long_late_half_day_minutes} menit = potong ½ hari` : ""}).`
+                  data.rules.late_rules_text ? `; ${data.rules.late_rules_text}` : ""}).`
               : "tidak ada potongan, karena denda per menit di Pengaturan payroll masih Rp 0.") : undefined}
             open={!!open.late} onToggle={data.late.people.length ? () => setOpen({ ...open, late: !open.late }) : undefined}>
         <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 6 }}>Terlambat adalah fakta: cukup buka orang yang punya alasan (izin, belanja alat, mati lampu).</div>

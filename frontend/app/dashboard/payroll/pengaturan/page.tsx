@@ -5,8 +5,8 @@
 // rates, and GajiKita then shows a warning on every slip where that pays less.
 // =============================================================================
 import { Employee, hrApi, readErrors } from "@/lib/api/hr";                                  // G26-2: Employee, hrApi
-import { DKCB_NIGHT_RULES, MASA_LABELS, MasaConfirmNeeded, MasaMode, NightRule, PayrollSettings, PieceRateRow,
-         Pph21Readiness, payrollApi } from "@/lib/api/payroll";
+import { DKCB_NIGHT_RULES, LatePartRule, LateRuleVersion, MASA_LABELS, MasaConfirmNeeded, MasaMode, NightRule,
+         PayrollSettings, PieceRateRow, Pph21Readiness, payrollApi } from "@/lib/api/payroll";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -29,6 +29,86 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       {hint && <div style={{ fontSize: 13, color: "var(--steel)", margin: "2px 0 10px" }}>{hint}</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginTop: hint ? 0 : 10 }}>
         {children}
+      </div>
+    </div>
+  );
+}
+
+// G25-5a2: the rules for a long late arrival / early leave — one table, "X menit atau lebih", with start dates.
+// Mirrors backend/apps/payroll/engine.py (parse_late_rules, limit_text). The last version is the one in use;
+// older versions stay for the days before the newer one starts, so a recalculated old payroll never changes rule.
+const minutesWords = (m: number) => (m % 60 === 0 ? `${m / 60} jam` : `${m} menit`);
+const limitWords = (m: number) => (m > 1 && (m - 1) % 60 === 0 ? `lebih dari ${minutesWords(m - 1)}` : `${minutesWords(m)} atau lebih`);
+const partWords = (p: LatePartRule | null) => (p ? `${limitWords(p.minutes)} = ${p.halves === 2 ? "1" : "½"} hari` : "tidak dipakai");
+const dmy = (iso: string | null) => (iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : "awal");
+
+function LateRulesEditor({ value, onChange }: { value: LateRuleVersion[]; onChange: (v: LateRuleVersion[]) => void }) {
+  const versions = value ?? [];
+  const cur: LateRuleVersion = versions.length ? versions[versions.length - 1] : { from: null, late: null, early: null };
+  const prev = versions.slice(0, -1);
+  const setCur = (patch: Partial<LateRuleVersion>) => onChange([...prev, { ...cur, ...patch }]);
+  const setPart = (which: "late" | "early", minutes: string, halves: 1 | 2) => {
+    const m = minutes.replace(/\D/g, "").slice(0, 3);
+    setCur({ [which]: m === "" ? null : { minutes: Number(m), halves } } as Partial<LateRuleVersion>);
+  };
+  const row = (which: "late" | "early", word: string) => {
+    const p = cur[which];
+    return (
+      <tr key={which}>
+        <td style={{ fontWeight: 600, padding: "6px 8px 6px 0" }}>{word}</td>
+        <td style={{ padding: "6px 8px" }}>
+          <input className="input" inputMode="numeric" placeholder="tidak dipakai" style={{ width: 120 }}
+                 value={p ? String(p.minutes) : ""} aria-label={`${word}: menit`}
+                 onChange={(e) => setPart(which, e.target.value, p?.halves ?? (which === "late" ? 2 : 1))} />
+          <span style={{ fontSize: 13, color: "var(--steel)" }}> menit atau lebih</span>
+        </td>
+        <td style={{ padding: "6px 8px" }}>
+          <select className="input" value={p?.halves ?? 1} disabled={!p} aria-label={`${word}: dipotong`}
+                  onChange={(e) => p && setPart(which, String(p.minutes), Number(e.target.value) as 1 | 2)}>
+            <option value={1}>potong ½ hari</option>
+            <option value={2}>potong 1 hari</option>
+          </select>
+        </td>
+        <td style={{ padding: "6px 0", fontSize: 12.5, color: "var(--steel)" }}>{p ? `${word.toLowerCase()} ${partWords(p)}` : ""}</td>
+      </tr>
+    );
+  };
+  return (
+    <div>
+      <table style={{ borderCollapse: "collapse", fontSize: 14 }}>
+        <thead><tr style={{ fontSize: 12, color: "var(--steel)", textAlign: "left" }}>
+          <th /><th style={{ padding: "0 8px" }}>Mulai dari</th><th style={{ padding: "0 8px" }}>Hari itu</th><th />
+        </tr></thead>
+        <tbody>{row("late", "Terlambat")}{row("early", "Pulang cepat")}</tbody>
+      </table>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13.5 }}>
+        <span>Berlaku untuk hari mulai</span>
+        <input className="input" type="date" value={cur.from ?? ""} style={{ width: 170 }} aria-label="Berlaku mulai"
+               onChange={(e) => setCur({ from: e.target.value || null })} />
+        {!cur.from && !prev.length && <span style={{ color: "var(--steel)" }}>kosong = sejak awal</span>}
+        {prev.length > 0
+          ? <button type="button" className="btn-ghost" onClick={() => onChange(prev)}>Batalkan aturan baru ini</button>
+          : (cur.late || cur.early) &&
+            <button type="button" className="btn-ghost" onClick={() => onChange([...versions, { ...cur, from: "" }])}>
+              + Aturan baru mulai tanggal…</button>}
+      </div>
+      {prev.length > 0 && (
+        <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 8 }}>
+          <b>Sebelumnya (tetap dipakai untuk hari sebelum aturan berikutnya):</b>
+          {prev.map((v, i) => (
+            <div key={i}>
+              Mulai {dmy(v.from)} sampai sebelum {dmy(versions[i + 1].from)}: terlambat {partWords(v.late)}; pulang cepat {partWords(v.early)}
+            </div>
+          ))}
+          {prev.length > 0 && cur.from && (
+            <button type="button" className="btn-ghost" style={{ marginTop: 6, padding: "2px 10px", fontSize: 12.5 }}
+                    onClick={() => onChange([...versions, { ...cur, from: "" }])}>+ Aturan baru mulai tanggal…</button>
+          )}
+        </div>
+      )}
+      <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 6 }}>
+        Contoh DKCB: terlambat 60 menit atau lebih = 1 hari; pulang cepat 61 menit atau lebih (lebih dari 1 jam) = ½ hari.
+        Payroll yang sudah dikunci tidak pernah berubah; payroll lain ikut setelah Hitung ulang.
       </div>
     </div>
   );
@@ -300,57 +380,15 @@ export default function PayrollSettingsPage() {
             </div>
           </span>
         </label>
-        <label>
-          <div className="label">Terlambat / pulang cepat lebih dari (menit) = potong ½ hari</div>
-          <input className="input" inputMode="numeric" placeholder="Tidak dipakai" style={{ width: "100%" }}
-                 value={form.long_late_half_day_minutes ?? ""}
-                 onChange={(e) => {
-                   const v = e.target.value.replace(/\D/g, "").slice(0, 3);
-                   set("long_late_half_day_minutes", v === "" ? null : Number(v));
-                 }} />
-          <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>
-            Mis. 120 = terlambat atau pulang cepat lebih dari 2 jam dipotong ½ hari, bukan denda per menit. Terlambat dan
-            pulang cepat di hari yang sama = 1 hari. Kosongkan bila tidak dipakai.
-          </div>
-          {err("long_late_half_day_minutes")}
-        </label>
-        <label>                                                                                              {/* G25-5a */}
-          <div className="label">Terlambat sama dengan atau lebih dari (menit) = potong 1 hari</div>
-          <input className="input" inputMode="numeric" placeholder="Tidak dipakai" style={{ width: "100%" }}
-                 value={form.late_full_day_minutes ?? ""}
-                 onChange={(e) => {
-                   const v = e.target.value.replace(/\D/g, "").slice(0, 3);
-                   set("late_full_day_minutes", v === "" ? null : Number(v));
-                 }} />
-          <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>
-            Mis. 60 = terlambat 1 jam atau lebih dihitung tidak masuk (UL 1 hari), walau sudah tap dan bekerja. Di bawahnya
-            tetap denda per menit. Kosongkan bila tidak dipakai.
-          </div>
-          {err("late_full_day_minutes")}
-        </label>
-        <label>
-          <div className="label">Pulang cepat lebih dari (menit) = potong ½ hari</div>
-          <input className="input" inputMode="numeric" placeholder="Tidak dipakai" style={{ width: "100%" }}
-                 value={form.early_half_day_minutes ?? ""}
-                 onChange={(e) => {
-                   const v = e.target.value.replace(/\D/g, "").slice(0, 3);
-                   set("early_half_day_minutes", v === "" ? null : Number(v));
-                 }} />
-          <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>
-            Mis. 60 = pulang lebih dari 1 jam sebelum jam pulang dipotong ½ hari. Di bawahnya tetap denda per menit.
-          </div>
-          {err("early_half_day_minutes")}
-        </label>
-        <label>
-          <div className="label">Dua aturan di atas berlaku mulai</div>
-          <input className="input" type="date" style={{ width: "100%" }} value={form.late_rules_from ?? ""}
-                 onChange={(e) => set("late_rules_from", e.target.value || null)} />
-          <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>
-            Hari sebelum tanggal ini tetap aturan lama. Kosong = semua hari di payroll yang belum dikunci. Payroll yang
-            sudah dikunci tidak pernah berubah; payroll lain ikut setelah Hitung ulang.
-          </div>
-          {err("late_rules_from")}
-        </label>
+      </Section>
+
+      {/* G25-5a2: one table, one wording, with dates */}
+      <Section title="Terlambat lama & pulang cepat"
+               hint="Di bawah batas ini tetap potongan per menit (di atas). Mulai batas ini hari itu dipotong ½ atau 1 hari (UL), walau sudah tap dan bekerja.">
+        <div style={{ gridColumn: "1 / -1" }}>
+          <LateRulesEditor value={form.late_rules ?? []} onChange={(v) => set("late_rules", v)} />
+          {err("late_rules")}
+        </div>
       </Section>
 
       <Section title="Lembur sampai lewat tengah malam"
