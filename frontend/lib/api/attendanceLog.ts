@@ -15,7 +15,7 @@ export interface LogBonus { amount: string; lost: boolean; why: string[] }
 export interface LogDay {
   date: string; day_id: string | null; in: string | null; out: string | null;
   amount: string; basis: string; label: string;
-  minutes?: number; charged?: number; half?: boolean;          // late / early
+  minutes?: number; charged?: number; half?: boolean; halves?: number;   // late / early (G25-5a: 2 = 1 day)
   warn?: boolean;                                              // absent / meal
   meals?: number; breakfast?: boolean; missed?: boolean;       // meal
 }
