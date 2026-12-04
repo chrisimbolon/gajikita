@@ -109,7 +109,7 @@ class TeamDLTests(base.PayRunTests):
 
     def test_the_rules_for_asking(self):
         self.assertIn("belum punya atasan", self.ask(self.citra, "2026-10-20").data["message"])
-        self.assertIn("2 hari", self.ask(self.eka, "2026-10-17").data["message"])
+        self.assertIn("sudah selesai", self.ask(self.eka, "2026-09-20").data["message"])   # G25-5a: period ended
         self.assertIn("Tulis tugasnya", self.ask(self.eka, "2026-10-20", task=" ").data["message"])
         self.ask(self.eka, "2026-10-20")
         self.assertIn("Sudah ada", self.ask(self.eka, "2026-10-19", "2026-10-21").data["message"])
