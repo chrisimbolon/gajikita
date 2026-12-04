@@ -63,6 +63,13 @@ class LeaveRequest(TenantScopedModel):
                                        related_name="+")
     decided_at     = models.DateTimeField(null=True, blank=True)
     decision_note  = models.CharField(max_length=255, blank=True, default="")
+    # G25-5b-1: with "Sakit dari HP: HR memeriksa surat dokter" on, the atasan's yes on a sick request is kept here
+    # and the request stays "pending" until HR decides; HR records whether the doctor's letter is there (mc).
+    supervisor_ok_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                         related_name="+", verbose_name="Disetujui atasan oleh")
+    supervisor_ok_at = models.DateTimeField(null=True, blank=True, verbose_name="Disetujui atasan pada")
+    mc             = models.CharField(max_length=4, blank=True, default="", choices=list(rules.MC_LABELS.items()),
+                                      verbose_name="Surat dokter")
     created_at     = models.DateTimeField(auto_now_add=True)
     updated_at     = models.DateTimeField(auto_now=True)
 
@@ -81,11 +88,21 @@ class LeaveRequest(TenantScopedModel):
 
     @property
     def label(self):
-        return rules.label_of(self.kind, self.special_reason)
+        return rules.label_of(self.kind, self.special_reason, self.mc)                      # G25-5b-1: mc
+
+    @property
+    def pay_kind(self):
+        """G25-5b-1: what payroll pays the days as (sick without a doctor's letter = unpaid)."""
+        return rules.pay_kind(self.kind, self.mc)
 
     @property
     def paid(self):
-        return rules.PAID.get(self.kind, True)
+        return rules.PAID.get(self.pay_kind, True)
+
+    @property
+    def waiting_hr(self):
+        """G25-5b-1: the atasan said yes; HR still checks the doctor's letter."""
+        return self.status == self.Status.PENDING and self.supervisor_ok_at is not None
 
 
 class LeaveSettings(TenantScopedModel):
@@ -109,6 +126,9 @@ class LeaveSettings(TenantScopedModel):
     # G25-4: cuti tahunan / izin tanpa upah from the phone: 3/2/1 = H-3/H-2/H-1, 0 = Hari H, -30 = also afterwards
     notice_days = models.SmallIntegerField(default=rules.NOTICE_ANY, choices=list(rules.NOTICE_CHOICES.items()),
                                            verbose_name="Batas pengajuan cuti dari HP")
+    # G25-5b-1 (Anthony, 3 Des 2026): sick leave from the phone goes atasan -> HR, who checks the doctor's letter
+    sick_needs_hr = models.BooleanField(default=False,
+                                        verbose_name="Sakit dari HP: setelah atasan, HR memeriksa surat dokter")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
