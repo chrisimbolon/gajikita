@@ -200,6 +200,71 @@ def minutes_text(minutes):
     return f"{minutes // 60} jam" if minutes and minutes % 60 == 0 else f"{minutes} menit"
 
 
+# ── G25-5a (3 Des 2026): Anthony's rules for a long late arrival / early leave (WA 3 Des) ──────────────────────
+#   "Terlambat 60 menit (sistem baca UL) [1 hari]; di bawah itu per menit 500 perak. Pulang cepat di atas 1 jam
+#    UL ½ hari, di bawah itu x500/menit." "Sampai sistem ini bisa digunakan baru kita keluarkan rule barunya."
+# Company settings, all off by default: late_full (late this many minutes OR MORE = 1 day unpaid), early_half
+# (early leave LONGER than this = ½ day), and the date they start (empty = every day of an open payroll). They sit
+# on top of G13-4's long_limit (late or early longer than it = ½ day). A day is never cut more than one whole day.
+@dataclass(frozen=True)
+class LateRules:
+    long_limit: int = None      # G13-4
+    late_full: int = None       # G25-5a
+    early_half: int = None      # G25-5a
+
+
+@dataclass(frozen=True)
+class LateCut:
+    late: int                   # the minutes still fined per minute
+    early: int
+    late_halves: int            # ½ days cut for the late arrival (2 = the whole day)
+    early_halves: int
+    late_rule: str = ""         # "full" | "long" | ""
+    early_rule: str = ""        # "half" | "long" | ""
+
+    @property
+    def halves(self):
+        return self.late_halves + self.early_halves
+
+
+def day_late_rules(d, cfg):
+    """The rules in force on date d (cfg: PayrollSettings or anything with the same attributes)."""
+    start = getattr(cfg, "late_rules_from", None)
+    on = start is None or d >= start
+    return LateRules(long_limit=getattr(cfg, "long_late_half_day_minutes", None) or None,
+                     late_full=(getattr(cfg, "late_full_day_minutes", None) or None) if on else None,
+                     early_half=(getattr(cfg, "early_half_day_minutes", None) or None) if on else None)
+
+
+def late_split(late, early, rules, room=2):
+    """One day's late / early minutes -> LateCut. room = ½ days this day may still lose (a one-tap ½ day or an
+    unpaid ½-day permit already took one). A rule with no room left falls back to the per-minute fine."""
+    late, early = int(late or 0), int(early or 0)
+    lh = eh = 0
+    lr = er = ""
+    if rules.late_full and late >= rules.late_full and room > 0:
+        late, lh, lr = 0, min(2, room), "full"
+        early = 0                                  # "UL 1 hari": the day is unpaid, nothing left to fine
+    elif rules.long_limit and late > rules.long_limit and room > 0:
+        late, lh, lr = 0, 1, "long"
+    if rules.early_half and early > rules.early_half and room - lh > 0:
+        early, eh, er = 0, 1, "half"
+    elif rules.long_limit and early > rules.long_limit and room - lh > 0:
+        early, eh, er = 0, 1, "long"
+    return LateCut(late, early, lh, eh, lr, er)
+
+
+def late_rule_text(rules, rule):
+    """The words for one rule that cut a day (slip warning, Log absensi, Siap gajian)."""
+    if rule == "full":
+        return f"terlambat {minutes_text(rules.late_full)} atau lebih = 1 hari"
+    if rule == "half":
+        return f"pulang cepat lebih dari {minutes_text(rules.early_half)} = ½ hari"
+    if rule == "long":
+        return f"terlambat / pulang cepat lebih dari {minutes_text(rules.long_limit)} = ½ hari"
+    return ""
+
+
 def chargeable_late_minutes(days, tolerance):
     """days: (late_minutes, early_leave_minutes) per day. The tolerance comes off each day's late minutes."""
     return sum(max(0, int(late) - tolerance) + max(0, int(early)) for late, early in days)
