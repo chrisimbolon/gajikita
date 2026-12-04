@@ -400,6 +400,19 @@ export default function SiapGajianPage() {
         </div>
       )}
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
+      {(data.leave_open?.count ?? 0) > 0 && (                                                          /* G25-5b-1 */
+        <div className="card" style={{ padding: "10px 14px", marginBottom: 12, borderColor: "var(--hazard-dark)", fontSize: 14,
+                                       display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <AlertTriangle size={16} style={{ color: "var(--hazard-dark)", flexShrink: 0 }} />
+          <span style={{ flex: 1, minWidth: 200 }}>
+            <b>{data.leave_open!.count} pengajuan cuti / sakit</b> di periode ini belum diputuskan
+            {data.leave_open!.waiting_hr ? ` (${data.leave_open!.waiting_hr} menunggu HR memeriksa surat dokter)` : ""}.
+            Sampai diputuskan, harinya dihitung tidak hadir.
+          </span>
+          <Link href="/dashboard/cuti" className="btn-ghost" style={{ padding: "5px 12px", fontSize: 13, textDecoration: "none" }}>
+            Buka Cuti & Izin <ArrowRight size={13} style={{ verticalAlign: "-2px" }} /></Link>
+        </div>
+      )}
 
       <Step n={++n} state={st.import} title="File mesin"
             summary={data.import.days ? <><b>{data.import.days} hari kerja</b> · {data.import.people} dari {data.import.employees} karyawan punya tap

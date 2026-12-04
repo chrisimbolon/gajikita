@@ -43,7 +43,7 @@ function LeaveLine({ l }: { l: Leave }) {
   );
 }
 
-function CrewCard({ l, onDone }: { l: Leave; onDone: (n: Notice) => void }) {
+function CrewCard({ l, onDone, hrChecks }: { l: Leave; onDone: (n: Notice) => void; hrChecks?: boolean }) {
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,8 +51,9 @@ function CrewCard({ l, onDone }: { l: Leave; onDone: (n: Notice) => void }) {
   const decide = async (action: "approve" | "reject") => {
     setBusy(true);
     try {
-      await workerLeaveApi.decide(l.id, action, note);
-      onDone({ tone: "ok", text: `${l.employee.full_name}: ${action === "approve" ? "disetujui" : "ditolak"}.` });
+      const r = await workerLeaveApi.decide(l.id, action, note);
+      onDone({ tone: "ok", text: `${l.employee.full_name}: ${action === "reject" ? "ditolak"
+        : r.waiting_hr ? "disetujui, diteruskan ke HR untuk cek surat dokter" : "disetujui"}.` });       // G25-5b-1
     } catch (err) {
       onDone({ tone: "error", text: errorMessage(err, "Keputusan gagal disimpan.") });
     } finally {
@@ -65,6 +66,9 @@ function CrewCard({ l, onDone }: { l: Leave; onDone: (n: Notice) => void }) {
       <div style={{ fontSize: 13, color: "var(--steel)", fontWeight: 600 }}>{l.employee.full_name}</div>
       <LeaveLine l={l} />
       {l.sick_note_missing && <div style={{ fontSize: 12.5, color: "var(--hazard-dark)", marginTop: 4 }}>Sakit lebih dari 2 hari tanpa surat dokter.</div>}
+      {hrChecks && l.kind === "sick" && (                                                                /* G25-5b-1 */
+        <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 4 }}>Setelah Anda setujui, HR memeriksa surat dokter asli.</div>
+      )}
       {rejecting ? (
         <div style={{ marginTop: 10 }}>
           <textarea className="input" rows={2} value={note} onChange={(e) => setNote(e.target.value)}
@@ -204,7 +208,7 @@ export default function CutiPage() {
           {data.to_approve.length === 0 ? (
             <div style={{ fontSize: 14, color: "var(--steel)", marginTop: 8 }}>Tidak ada pengajuan dari tim Anda.</div>
           ) : (
-            data.to_approve.map((l) => <CrewCard key={l.id} l={l} onDone={afterDecision} />)
+            data.to_approve.map((l) => <CrewCard key={l.id} l={l} onDone={afterDecision} hrChecks={data.sick_needs_hr} />)
           )}
           {data.crew_recent.length > 0 && (
             <details style={{ marginTop: 10, fontSize: 13.5 }}>
@@ -235,7 +239,11 @@ export default function CutiPage() {
             );
           })}
         </div>
-        <div style={{ fontSize: 13, color: "var(--steel)", margin: "8px 0 12px" }}>{KIND_HINT[kind]}</div>
+        <div style={{ fontSize: 13, color: "var(--steel)", margin: "8px 0 12px" }}>
+          {kind === "sick" && data.sick_needs_hr                                                          /* G25-5b-1 */
+            ? "Disetujui atasan, lalu HR memeriksa surat dokter. Serahkan surat dokter asli ke HR; tanpa surat dokter hari sakit tidak dibayar."
+            : KIND_HINT[kind]}
+        </div>
 
         {kind === "special" && (
           <label style={{ display: "block", marginBottom: 12 }}>
@@ -307,12 +315,17 @@ export default function CutiPage() {
               </div>
               {l.status === "pending" && (
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
-                  <span style={{ fontSize: 12.5, color: "var(--steel)" }}>Menunggu {l.approver ?? "HR"}</span>
+                  <span style={{ fontSize: 12.5, color: "var(--steel)" }}>
+                    {l.waiting_hr ? `Disetujui ${l.supervisor_ok_by ?? "atasan"}, menunggu HR memeriksa surat dokter`   /* G25-5b-1 */
+                                  : `Menunggu ${l.approver ?? "HR"}`}</span>
                   <button className="btn-ghost" onClick={() => cancel(l)} style={{ padding: "6px 12px", fontSize: 13 }}>Batalkan</button>
                 </div>
               )}
               {l.status === "rejected" && l.decision_note && (
                 <div style={{ fontSize: 13, color: "var(--danger)", marginTop: 4 }}>Ditolak {l.decided_by ?? ""}: {l.decision_note}</div>
+              )}
+              {l.status === "approved" && l.mc === "none" && (                                                /* G25-5b-1 */
+                <div style={{ fontSize: 13, color: "var(--hazard-dark)", marginTop: 4 }}>Tanpa surat dokter: hari sakit tidak dibayar.</div>
               )}
             </div>
           ))

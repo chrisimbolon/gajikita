@@ -36,6 +36,7 @@ const CODE_STYLE: Record<string, { bg: string; fg: string }> = {
   IK: { bg: "var(--midnight-soft)", fg: "var(--midnight)" },      // G14-2: istirahat keguguran
   IP: { bg: "var(--midnight-soft)", fg: "var(--midnight)" },      // G14-2: istirahat panjang
   I:  { bg: "var(--midnight-soft)", fg: "var(--midnight)" },
+  STS: { bg: "var(--hazard-light)", fg: "var(--hazard-dark)" },     // G25-5b-1: sakit tanpa surat dokter (UL)
   L:  { bg: "var(--paper-2)", fg: "var(--steel)" },
   DL: { bg: "#E7F1FB", fg: "var(--midnight)" },                    // G12i: tidak wajib absen
   "-": { bg: "transparent", fg: "var(--line)" },
