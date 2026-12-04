@@ -43,7 +43,8 @@ class HrLeaveInputSerializer(LeaveInputSerializer):
 
 
 class HrDecisionSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=["approve", "reject", "cancel"])
+    action = serializers.ChoiceField(choices=["approve", "reject", "cancel", "mc"])          # G25-5b-1: mc
+    mc = serializers.ChoiceField(choices=["", rules.MC_OK, rules.MC_NONE], required=False, default="")
     note = serializers.CharField(required=False, allow_blank=True, default="", max_length=255)
 
 
@@ -56,17 +57,22 @@ class HrLeaveListView(APIView):
         base = _qs().filter(organization=org)
         wanted = request.query_params.get("status", "pending")
         q = (request.query_params.get("q") or "").strip()
-        qs = base if wanted == "all" else base.filter(status=wanted)
+        if wanted == "waiting_hr":                                                     # G25-5b-1: atasan said yes
+            qs = base.filter(status=LeaveRequest.Status.PENDING, supervisor_ok_at__isnull=False)
+        else:
+            qs = base if wanted == "all" else base.filter(status=wanted)
         if q:
             qs = qs.filter(Q(employee__full_name__icontains=q) | Q(employee__employee_no__icontains=q))
-        if wanted == "pending":
+        if wanted in ("pending", "waiting_hr"):
             qs = qs.order_by("start_date", "created_at")       # the oldest waiting first
         counts = {r["status"]: r["n"] for r in LeaveRequest.objects.filter(organization=org).order_by()
                   .values("status").annotate(n=Count("id"))}
         return Response({
             "success": True,
             "status": wanted,
-            "counts": {s: counts.get(s, 0) for s in LeaveRequest.Status.values},
+            "counts": {**{s: counts.get(s, 0) for s in LeaveRequest.Status.values},
+                       "waiting_hr": base.filter(status=LeaveRequest.Status.PENDING,                 # G25-5b-1
+                                                 supervisor_ok_at__isnull=False).count()},
             **choices_payload(org),
             "requests": [leave_payload(l) for l in qs[:LIST_LIMIT]],
         })
@@ -95,7 +101,7 @@ class HrLeaveDecideView(APIView):
         ser.is_valid(raise_exception=True)
         try:
             leave = decide_leave(leave, action=ser.validated_data["action"], actor=request.user,
-                                 note=ser.validated_data["note"])
+                                 note=ser.validated_data["note"], mc=ser.validated_data["mc"])     # G25-5b-1
         except LeaveError as err:
             return error_response(err)
         return Response({"success": True, "leave": leave_payload(_qs().get(pk=leave.pk))})
@@ -117,12 +123,14 @@ class HrLeaveAttachmentView(APIView):
 
 SETTING_FIELDS = ("collective_leave_reduces_annual", "paternity_extra_days", "menstrual_leave",
                   "maternity_extension_pay", "long_rest", "long_leave_keeps_attendance_bonus",          # G14-2
-                  "notice_days")                                                                       # G25-4
+                  "notice_days",                                                                       # G25-4
+                  "sick_needs_hr")                                                                     # G25-5b-1
 SETTING_WORDS = {"collective_leave_reduces_annual": "cuti bersama mengurangi cuti tahunan",
                  "paternity_extra_days": "tambahan cuti istri melahirkan", "menstrual_leave": "cuti haid",
                  "maternity_extension_pay": "upah perpanjangan cuti melahirkan", "long_rest": "istirahat panjang",
                  "long_leave_keeps_attendance_bonus": "tunjangan kehadiran saat cuti panjang",
-                 "notice_days": "batas pengajuan cuti dari HP"}                                        # G25-4
+                 "notice_days": "batas pengajuan cuti dari HP",                                        # G25-4
+                 "sick_needs_hr": "sakit dari HP diperiksa HR (surat dokter)"}                         # G25-5b-1
 
 
 def settings_json(cfg):
@@ -137,6 +145,7 @@ class LeaveSettingsInput(serializers.Serializer):
     long_rest = serializers.BooleanField(required=False)
     long_leave_keeps_attendance_bonus = serializers.BooleanField(required=False)
     notice_days = serializers.ChoiceField(choices=list(rules.NOTICE_CHOICES), required=False)        # G25-4
+    sick_needs_hr = serializers.BooleanField(required=False)                                         # G25-5b-1
 
 
 class HrLeaveSettingsView(APIView):

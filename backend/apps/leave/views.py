@@ -24,7 +24,8 @@ from . import rules
 from .models import LeaveRequest, LeaveSettings
 from django.db.models import Sum
 
-from .services import ACTIVE, LeaveError, annual_balance, can_approve_on_phone, create_leave, decide_leave
+from .services import (ACTIVE, LeaveError, annual_balance, can_approve_on_phone, create_leave, decide_leave,
+                       sick_needs_hr)
 
 
 def leave_payload(l):
@@ -40,7 +41,12 @@ def leave_payload(l):
         "sick_note_missing": rules.sick_note_missing(l.kind, l.days, bool(l.attachment)),
         "calendar_days": l.kind in rules.CALENDAR_KINDS,                                   # G14-2
         "notes": leave_notes(l),
-        "status": l.status, "status_label": l.get_status_display(),
+        "status": l.status,
+        "status_label": "Menunggu HR (surat dokter)" if l.waiting_hr else l.get_status_display(),     # G25-5b-1
+        "waiting_hr": l.waiting_hr,
+        "supervisor_ok_by": l.supervisor_ok_by.full_name if l.supervisor_ok_by else None,
+        "supervisor_ok_at": l.supervisor_ok_at.isoformat() if l.supervisor_ok_at else None,
+        "mc": l.mc, "mc_label": rules.MC_LABELS[l.mc] if l.mc else "",
         "source": l.source, "source_label": l.get_source_display(),
         "approver": mandor.full_name if mandor else None,
         "requested_at": l.created_at.isoformat(),
@@ -73,6 +79,7 @@ def choices_payload(organization=None, employee=None):
         if not cfg.long_rest:
             hidden.add(rules.LONG_REST)
         extra["maternity_extension_pay"] = cfg.maternity_extension_pay
+        extra["sick_needs_hr"] = cfg.sick_needs_hr                                       # G25-5b-1
         if employee is not None:                                          # G25-4: the phone's date limit
             today = timezone.localdate()
             earliest = rules.notice_earliest(cfg.notice_days, today)
@@ -96,7 +103,7 @@ def error_response(err):
 
 
 def _qs():
-    return LeaveRequest.objects.select_related("employee", "employee__mandor", "decided_by")
+    return LeaveRequest.objects.select_related("employee", "employee__mandor", "decided_by", "supervisor_ok_by")
 
 
 class LeaveInputSerializer(serializers.Serializer):
@@ -122,8 +129,11 @@ class MyLeaveView(APIView):
         if me is None:
             return Response({"success": False, "message": NOT_AN_EMPLOYEE}, status=status.HTTP_403_FORBIDDEN)
         mine = _qs().filter(employee=me)[:30]
-        crew = _qs().filter(employee__mandor=me, status=LeaveRequest.Status.PENDING).order_by("start_date")
-        recent = _qs().filter(employee__mandor=me).exclude(status=LeaveRequest.Status.PENDING)[:10]
+        # G25-5b-1: a sick request he already said yes to waits for HR: it leaves his list, shown under "recent"
+        crew = _qs().filter(employee__mandor=me, status=LeaveRequest.Status.PENDING,
+                            supervisor_ok_at__isnull=True).order_by("start_date")
+        recent = _qs().filter(employee__mandor=me).exclude(status=LeaveRequest.Status.PENDING,
+                                                             supervisor_ok_at__isnull=True)[:10]
         return Response({
             "success": True,
             "employee": {"id": str(me.id), "full_name": me.full_name},
@@ -150,8 +160,13 @@ class MyLeaveView(APIView):
         except LeaveError as err:
             return error_response(err)
         who = me.mandor.full_name if me.mandor_id else "HR"
+        then = ""
+        if sick_needs_hr(leave):                                                          # G25-5b-1
+            then = (" HR memeriksa surat dokter: serahkan surat dokter asli ke HR. Tanpa surat dokter, hari sakit "
+                    "tidak dibayar." if me.mandor_id else " Serahkan surat dokter asli ke HR. Tanpa surat dokter, "
+                                                          "hari sakit tidak dibayar.")
         return Response({"success": True, "leave": leave_payload(_qs().get(pk=leave.pk)),
-                         "message": f"Pengajuan terkirim ({leave.days} hari kerja). Menunggu persetujuan {who}."},
+                         "message": f"Pengajuan terkirim ({leave.days} hari kerja). Menunggu persetujuan {who}.{then}"},
                         status=status.HTTP_201_CREATED)
 
 
@@ -187,8 +202,8 @@ class CrewLeaveDecideView(APIView):
             return Response({"success": False, "message": "Anda bukan atasan karyawan ini."}, status=status.HTTP_403_FORBIDDEN)
         ser = DecisionSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        try:
-            leave = decide_leave(leave, action=ser.validated_data["action"], actor=request.user,
+        try:                                     # G25-5b-1: by_supervisor (sick may go on to HR for the letter)
+            leave = decide_leave(leave, by_supervisor=True, action=ser.validated_data["action"], actor=request.user,
                                  note=ser.validated_data["note"])
         except LeaveError as err:
             return error_response(err)
