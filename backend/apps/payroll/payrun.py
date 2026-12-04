@@ -124,8 +124,8 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
             "sick_days": 0,                                                           # G13-3
             "reduced_pay_days": 0, "reduced_pay_pct": 100, "long_leave_days": 0,      # G14-2
             "spl_days": 0, "overtime_no_spl_days": 0, "spl_over_plan_days": 0, "spl_no_consent_days": 0,   # G17-E1
-            "long_halves": 0, "long_days": 0, "long_limit": cfg.long_late_half_day_minutes,   # G13-4
-            "long_rules": []}                                                         # G25-5a: the rules that cut
+            "long_halves": 0, "long_days": 0,                                         # G13-4
+            "long_rules": []}                                                         # G25-5a2: the rules that cut
     leave_count = Counter()
     meal_rule = meals.rule_for(emp.meal_rule, cfg.meal_rule)              # G12d: per employee
     tz = timezone.get_current_timezone()
@@ -352,17 +352,10 @@ def calculate_line(line, cfg):
                              f"(tanpa potongan ½ hari atau tidak hadir); terlambat yang tercatat tetap dihitung.")
     if nums.get("holiday_days"):
         slip.warnings.append(f"{nums['holiday_reason']} ({nums['holiday_days']} hari): bukan hari kerja.")
-    words = [w for w in nums.get("long_rules") or [] if not w.startswith("terlambat / pulang cepat lebih dari")]
-    if nums.get("long_halves") and words:                                            # G25-5a: the new rules too
-        all_words = "; ".join(nums.get("long_rules") or [])
-        slip.warnings.insert(0, f"Aturan perusahaan: {all_words} ({nums.get('long_days', 0)} hari): dipotong "
+    if nums.get("long_halves"):                                                      # G13-4 / G25-5a2: never silent
+        words = "; ".join(nums.get("long_rules") or [])
+        slip.warnings.insert(0, f"Aturan perusahaan: {words} ({nums.get('long_days', 0)} hari): dipotong "
                                 f"{engine.halves_text(nums['long_halves'])} hari, tanpa denda per menit untuk itu. "
-                                f"Maafkan di Siap gajian bila ada alasannya.")
-    elif nums.get("long_halves"):                                                    # G13-4: never silent
-        limit = nums.get("long_limit") or 0
-        slip.warnings.insert(0, f"Terlambat / pulang cepat lebih dari {engine.minutes_text(limit)} "
-                                f"({nums.get('long_days', 0)} hari): dipotong {engine.halves_text(nums['long_halves'])} hari "
-                                f"(aturan perusahaan), tanpa denda per menit untuk keterlambatan itu. "
                                 f"Maafkan di Siap gajian bila ada alasannya.")
     if nums.get("permit_half_days"):                                                 # G17-4: never silent
         slip.warnings.append(f"Izin ½ hari tanpa upah {nums['permit_half_days']} hari: dipotong ½ hari per hari.")
