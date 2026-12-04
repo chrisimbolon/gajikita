@@ -284,15 +284,20 @@ DL_LATE_DAYS = 2                 # a forgotten DL may still be asked this many d
 DL_ASK_PENDING, DL_ASK_APPROVED, DL_ASK_REJECTED, DL_ASK_CANCELLED = "pending", "approved", "rejected", "cancelled"
 
 
-def dl_ask_problem(start, end, today, has_atasan, task):
-    """The worker's "Ajukan tugas luar"."""
+def dl_ask_problem(start, end, today, has_atasan, task, period_end=None):
+    """The worker's "Ajukan tugas luar". G25-5a: with period_end (the last day of the payroll period holding
+    `start`), a forgotten DL may be asked until that day (Anthony, WA 3 Des: "tidak boleh melebihi tgl 25");
+    without it, the G25-3b rule (DL_LATE_DAYS)."""
     if not has_atasan:
         return "Anda belum punya atasan di SeeGaji, jadi belum bisa mengajukan tugas luar. Minta HR mengaturnya."
     if end < start:
         return "Tanggal selesai tidak boleh sebelum tanggal mulai."
     if (end - start).days + 1 > MAX_DAYS:
         return f"Satu pengajuan tugas luar paling lama {MAX_DAYS} hari. Ajukan lagi untuk sisanya."
-    if start < today - timedelta(days=DL_LATE_DAYS):
+    if period_end is not None and today > period_end:                                  # G25-5a
+        return (f"Periode gaji tanggal itu sudah selesai ({period_end:%d-%m-%Y}). Tugas luar paling lambat diajukan "
+                f"sampai akhir periodenya. Minta atasan Anda menghubungi HR.")
+    if period_end is None and start < today - timedelta(days=DL_LATE_DAYS):
         return (f"Tugas luar paling lambat diajukan {DL_LATE_DAYS} hari setelahnya. "
                 f"Yang lebih lama, minta atasan Anda menghubungi HR.")
     if end > today + timedelta(days=AHEAD_DAYS):
