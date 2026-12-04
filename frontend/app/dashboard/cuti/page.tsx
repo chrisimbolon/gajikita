@@ -8,7 +8,7 @@
 // =============================================================================
 import { Employee, hrApi, readErrors } from "@/lib/api/hr";
 import {
-  AnnualBalance, CALENDAR_KINDS, HrLeaveList, Leave, LeaveKind, LeaveStatus, LEAVE_STATUS_STYLE, defaultEnd,
+  AnnualBalance, CALENDAR_KINDS, HrLeaveList, Leave, LeaveKind, LeaveMc, LeaveTab, LEAVE_STATUS_STYLE, defaultEnd,
   hrLeaveApi, periodText,
 } from "@/lib/api/leave";
 import { dateTimeWIB, todayISO } from "@/lib/format";
@@ -16,8 +16,10 @@ import { AlertTriangle, FilePlus2, Info, Loader2, Paperclip, Search, X } from "l
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-const TABS: { key: LeaveStatus | "all"; label: string }[] = [
-  { key: "pending", label: "Menunggu" }, { key: "approved", label: "Disetujui" }, { key: "rejected", label: "Ditolak" },
+const TABS: { key: LeaveTab; label: string }[] = [
+  { key: "pending", label: "Menunggu" },
+  { key: "waiting_hr", label: "Cek surat dokter" },                     // G25-5b-1: shown when used
+  { key: "approved", label: "Disetujui" }, { key: "rejected", label: "Ditolak" },
   { key: "cancelled", label: "Dibatalkan" }, { key: "all", label: "Semua" },
 ];
 
@@ -247,7 +249,7 @@ function AttachmentViewer({ leave, onClose }: { leave: Leave; onClose: () => voi
 }
 
 export default function CutiPage() {
-  const [tab, setTab] = useState<LeaveStatus | "all">("pending");
+  const [tab, setTab] = useState<LeaveTab>("pending");
   const [q, setQ] = useState("");
   const [data, setData] = useState<HrLeaveList | null>(null);
   const [loading, setLoading] = useState(true);
@@ -258,7 +260,7 @@ export default function CutiPage() {
   const [viewing, setViewing] = useState<Leave | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async (t: LeaveStatus | "all", query: string) => {
+  const load = useCallback(async (t: LeaveTab, query: string) => {
     setLoading(true);
     try { setData(await hrLeaveApi.list(t, query)); setError(null); }
     catch (err) { setError(readErrors(err).summary); }
@@ -275,12 +277,26 @@ export default function CutiPage() {
     await load(tab, q.trim());
   };
 
-  const approve = async (l: Leave) => {
+  const approve = async (l: Leave, mc: LeaveMc = "") => {
     setBusyId(l.id);
-    try { await hrLeaveApi.decide(l.id, "approve"); await done(`${l.employee.full_name}: ${l.label} disetujui.`); }
+    try {
+      const r = await hrLeaveApi.decide(l.id, "approve", "", mc);
+      await done(`${l.employee.full_name}: ${r.label} disetujui${mc === "none" ? " — hari sakitnya tidak dibayar (UL)" : ""}.`);
+    }
     catch (err) { setFlash(null); setError(readErrors(err).summary); }
     finally { setBusyId(null); }
   };
+  // G25-5b-1: the doctor's letter came late (or was not there after all): change it on approved sick leave
+  const changeMc = async (l: Leave, mc: LeaveMc) => {
+    setBusyId(l.id);
+    try {
+      await hrLeaveApi.decide(l.id, "mc", "", mc);
+      await done(`${l.employee.full_name}: ${mc === "ok" ? "surat dokter ada, hari sakit dibayar" : "tanpa surat dokter, hari sakit tidak dibayar (UL)"}. Hitung ulang payroll yang belum dikunci.`);
+    }
+    catch (err) { setFlash(null); setError(readErrors(err).summary); }
+    finally { setBusyId(null); }
+  };
+  const checksMc = (l: Leave) => l.kind === "sick" && (!!data?.sick_needs_hr || !!l.waiting_hr || !!l.mc);
 
   return (
     <div>
@@ -290,6 +306,7 @@ export default function CutiPage() {
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14, maxWidth: 640 }}>
             Pengajuan dari HP karyawan menunggu atasannya (mandor) atau HR. Cuti yang disetujui tampil di Absensi
             sebagai cuti, bukan tidak hadir.
+            {data?.sick_needs_hr && " Sakit dari HP: setelah atasan setuju, HR memeriksa surat dokter asli (tanpa surat dokter = tidak dibayar)."}
           </p>
           <Link href="/dashboard/cuti/pengaturan" style={{ fontSize: 13.5, fontWeight: 600 }}>Pengaturan cuti →</Link>
         </div>
@@ -299,9 +316,9 @@ export default function CutiPage() {
 
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {TABS.map((t) => {
+          {TABS.filter((t) => t.key !== "waiting_hr" || data?.sick_needs_hr || (data?.counts.waiting_hr ?? 0) > 0).map((t) => {
             const on = tab === t.key;
-            const n = data && t.key !== "all" ? data.counts[t.key] : null;
+            const n = data && t.key !== "all" ? (t.key === "waiting_hr" ? data.counts.waiting_hr ?? 0 : data.counts[t.key]) : null;
             return (
               <button key={t.key} onClick={() => setTab(t.key)} style={{
                 padding: "7px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 700, cursor: "pointer",
@@ -311,8 +328,8 @@ export default function CutiPage() {
                 {t.label}
                 {n !== null && n > 0 && (
                   <span style={{ marginLeft: 6, padding: "0 7px", borderRadius: 999, fontSize: 12,
-                                 background: t.key === "pending" ? "var(--marigold)" : on ? "rgba(255,255,255,0.2)" : "var(--paper-2)",
-                                 color: t.key === "pending" ? "var(--midnight)" : "inherit" }}>{n}</span>
+                                 background: t.key === "pending" || t.key === "waiting_hr" ? "var(--marigold)" : on ? "rgba(255,255,255,0.2)" : "var(--paper-2)",
+                                 color: t.key === "pending" || t.key === "waiting_hr" ? "var(--midnight)" : "inherit" }}>{n}</span>
                 )}
               </button>
             );
@@ -333,7 +350,8 @@ export default function CutiPage() {
         <div style={{ padding: 24, color: "var(--steel)" }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>
       ) : data && data.requests.length === 0 ? (
         <div className="card" style={{ color: "var(--steel)", fontSize: 14 }}>
-          {tab === "pending" ? "Tidak ada pengajuan yang menunggu." : "Belum ada data."}
+          {tab === "pending" ? "Tidak ada pengajuan yang menunggu."
+            : tab === "waiting_hr" ? "Tidak ada sakit yang menunggu cek surat dokter." : "Belum ada data."}
         </div>
       ) : data && (
         <div className="card" style={{ padding: 0, opacity: loading ? 0.6 : 1 }}>
@@ -371,16 +389,20 @@ export default function CutiPage() {
                     <Pill l={l} />
                     <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 4 }}>
                       {l.status === "pending"
-                        ? `Menunggu ${l.approver ?? "HR"}`
+                        ? (l.waiting_hr ? `Disetujui ${l.supervisor_ok_by ?? "atasan"}${l.supervisor_ok_at ? ` · ${dateTimeWIB(l.supervisor_ok_at)}` : ""}`
+                                        : `Menunggu ${l.approver ?? "HR"}`)
                         : `${l.decided_by ?? ""}${l.decided_at ? ` · ${dateTimeWIB(l.decided_at)}` : ""}`}
                     </div>
+                    {l.status === "approved" && l.kind === "sick" && l.mc && (                       /* G25-5b-1 */
+                      <div style={{ fontSize: 12, color: l.mc === "none" ? "var(--hazard-dark)" : "var(--workshop)" }}>{l.mc_label}</div>
+                    )}
                     {l.source === "form" && <div style={{ fontSize: 12, color: "var(--steel)" }}>Formulir kertas</div>}
                     {l.decision_note && l.status !== "pending" && (
                       <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>&ldquo;{l.decision_note}&rdquo;</div>
                     )}
                   </td>
                   <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
-                    {l.status === "pending" && (
+                    {l.status === "pending" && !checksMc(l) && (
                       <>
                         <button className="btn-ghost" onClick={() => setNoteFor({ leave: l, action: "reject" })}
                                 style={{ padding: "6px 12px", fontSize: 13, marginRight: 6 }}>Tolak</button>
@@ -388,9 +410,26 @@ export default function CutiPage() {
                                 style={{ padding: "6px 12px", fontSize: 13 }}>Setujui</button>
                       </>
                     )}
+                    {l.status === "pending" && checksMc(l) && (                                     /* G25-5b-1 */
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
+                        <button className="btn-rust" disabled={busyId === l.id} onClick={() => approve(l, "ok")}
+                                style={{ padding: "6px 12px", fontSize: 13 }}>Setujui · surat dokter ada</button>
+                        <button className="btn-ghost" disabled={busyId === l.id} onClick={() => approve(l, "none")}
+                                style={{ padding: "6px 12px", fontSize: 13, color: "var(--hazard-dark)" }}>Setujui · tanpa surat dokter (UL)</button>
+                        <button className="btn-ghost" onClick={() => setNoteFor({ leave: l, action: "reject" })}
+                                style={{ padding: "6px 12px", fontSize: 13 }}>Tolak</button>
+                      </div>
+                    )}
                     {l.status === "approved" && (
-                      <button className="btn-ghost" onClick={() => setNoteFor({ leave: l, action: "cancel" })}
-                              style={{ padding: "6px 12px", fontSize: 13 }}>Batalkan</button>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
+                        <button className="btn-ghost" onClick={() => setNoteFor({ leave: l, action: "cancel" })}
+                                style={{ padding: "6px 12px", fontSize: 13 }}>Batalkan</button>
+                        {checksMc(l) && (                                                               /* G25-5b-1 */
+                          <button className="btn-ghost" disabled={busyId === l.id} onClick={() => changeMc(l, l.mc === "none" ? "ok" : "none")}
+                                  style={{ padding: "4px 10px", fontSize: 12.5 }}>
+                            {l.mc === "none" ? "Surat dokter sudah ada" : "Tandai tanpa surat dokter"}</button>
+                        )}
+                      </div>
                     )}
                   </td>
                 </tr>

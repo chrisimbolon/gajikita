@@ -82,6 +82,24 @@ export default function LeaveSettingsPage() {
             <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 4 }}>Aturan perusahaan.</div>
           </div>
 
+          {/* G25-5b-1 */}
+          <div className="card" style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>Sakit dari HP</div>
+            <div style={{ fontSize: 13, color: "var(--steel)", margin: "2px 0 10px" }}>
+              Siapa yang memutuskan sakit yang diajukan karyawan di HP. Formulir kertas yang dicatat HR tetap langsung disetujui.
+            </div>
+            <label className="label" htmlFor="sickhr">Sakit diputuskan oleh</label>
+            <select id="sickhr" className="input" style={{ width: "100%" }} value={form.sick_needs_hr ? "hr" : "atasan"}
+                    onChange={(e) => setForm({ ...form, sick_needs_hr: e.target.value === "hr" })}>
+              <option value="atasan">Atasan saja (sakit selalu dibayar)</option>
+              <option value="hr">Atasan, lalu HR memeriksa surat dokter (tanpa surat dokter = tidak dibayar / UL)</option>
+            </select>
+            <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 4 }}>
+              Aturan perusahaan. Dengan pilihan kedua, karyawan menyerahkan surat dokter asli ke HR; HR memilih
+              &quot;surat dokter ada&quot; (dibayar) atau &quot;tanpa surat dokter&quot; (hari itu tidak dibayar, tunjangan kehadiran hangus).
+            </div>
+          </div>
+
           <div className="card" style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>Cuti bersama</div>
             <div style={{ fontSize: 13, color: "var(--steel)", margin: "2px 0 10px" }}>
