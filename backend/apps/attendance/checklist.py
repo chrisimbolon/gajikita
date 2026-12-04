@@ -130,7 +130,7 @@ def build(org, month=None, now=None):
     notes = {(n.employee_id, n.date): n for n in DayNote.objects.filter(organization=org, employee_id__in=ids,
                                                                         date__gte=start, date__lte=end)}
     tol, fine = cfg.late_tolerance_minutes, Decimal(cfg.late_fine_per_minute or 0)
-    long_limit = cfg.long_late_half_day_minutes                                       # G13-4
+    long_limit = None                       # G25-5a2: the rules are per day now (cfg.late_rules); traces carry the words
     cap = cfg.overtime_daily_cap_minutes
 
     last_data = (ClockEvent.objects.filter(organization=org, day__date__gte=start, day__date__lte=end)
@@ -335,10 +335,7 @@ def build(org, month=None, now=None):
         "no_track": no_track,                                                                         # G17-7.1
         "rules": {"late_fine_per_minute": str(fine), "late_tolerance_minutes": tol, "fine_set": fine > 0,
                   "single_tap_half_day": cfg.single_tap_half_day, "overtime_cap_minutes": cap,
-                  "long_late_half_day_minutes": long_limit,                                                    # G13-4
-                  "late_full_day_minutes": cfg.late_full_day_minutes,                                          # G25-5a
-                  "early_half_day_minutes": cfg.early_half_day_minutes,
-                  "late_rules_from": cfg.late_rules_from.isoformat() if cfg.late_rules_from else None,
+                  "late_rules_text": pay_engine.rules_text(pay_engine.day_late_rules(end, cfg)),              # G25-5a2
                   # G24-2: so "Lembur dibayar" shows what the payroll pays (rounded; flat rate per rest day)
                   "overtime_mode": cfg.overtime_mode, "overtime_rounding": cfg.overtime_rounding,
                   "rest_day_rate": str(cfg.flat_rest_day) if cfg.overtime_mode == "flat" else None},

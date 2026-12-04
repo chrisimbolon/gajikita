@@ -76,12 +76,17 @@ def rates_for(emp, cfg):
         per_day = base / Decimal(cfg.daily_divisor or 30)
         half = per_day / 2
     return Rates(fine=Decimal(cfg.late_fine_per_minute or 0), tolerance=int(cfg.late_tolerance_minutes or 0),
-                 long_limit=cfg.long_late_half_day_minutes, per_day=per_day, half_day=half,
+                 long_limit=None, per_day=per_day, half_day=half,                     # G25-5a2: words in the trace
                  meal=Decimal(cfg.meal_allowance or 0), breakfast=Decimal(cfg.breakfast_allowance or 0),
                  bonus=Decimal(getattr(emp, "attendance_bonus", 0) or 0))
 
 
 # ── pure: one person's days -> the rows of each tab ──
+
+def _rules_text(d, cfg):
+    from apps.payroll import engine
+    return engine.rules_text(engine.day_late_rules(d, cfg))
+
 
 def _half_text(limit):
     from apps.payroll.engine import minutes_text
@@ -491,7 +496,7 @@ def build(org, month=None, now=None):
         "success": True, **info,
         "rules": {"late_fine_per_minute": rupiah(cfg.late_fine_per_minute or 0),
                   "late_tolerance_minutes": cfg.late_tolerance_minutes,
-                  "long_late_half_day_minutes": cfg.long_late_half_day_minutes,
+                  "late_rules_text": _rules_text(end, cfg),                                     # G25-5a2
                   "meal_allowance": rupiah(cfg.meal_allowance or 0),
                   "breakfast_allowance": rupiah(cfg.breakfast_allowance or 0),
                   "daily_divisor": cfg.daily_divisor,
