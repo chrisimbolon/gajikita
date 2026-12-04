@@ -129,7 +129,10 @@ class DLAskView(APIView):
         d = ser.validated_data
         start = d["start_date"]
         end = d.get("end_date") or start
-        problem = V.dl_ask_problem(start, end, today, bool(me.mandor_id), d["task"])
+        from apps.payroll.models import PayrollSettings                                   # G25-5a
+        from apps.payroll.production import period_containing
+        period_end = period_containing(start, PayrollSettings.for_org(me.organization).period_start_day)[1]
+        problem = V.dl_ask_problem(start, end, today, bool(me.mandor_id), d["task"], period_end=period_end)
         if problem:
             return _bad(problem)
         org = me.organization
