@@ -96,10 +96,12 @@ def late_days(trace, rates):
                 "out": hhmm(t["last_out"])}
         if t["late_raw"] > 0:
             charged, half = 0, bool(t["late_half"])
+            halves = int(t.get("late_halves", 1 if half else 0) or 0)                          # G25-5a: 2 = 1 day
             if t["late_tag"]:
                 charged = max(0, t["late"] - rates.tolerance) if t["late"] else 0
                 if half:
-                    basis, label = "rule_half", _half_text(rates.long_limit)
+                    basis, label = "rule_half", (f"Aturan: {t['late_rule']}" if t.get("late_rule")
+                                                 else _half_text(rates.long_limit))
                 elif charged == 0:
                     basis, label = "tolerance", f"Dalam toleransi denda ({rates.tolerance} menit)"
                 elif t["hr_fixed"]:
@@ -116,9 +118,9 @@ def late_days(trace, rates):
                 basis, label = "half_leave", "Izin / cuti ½ hari"
             else:
                 basis, label = "not_counted", "Tidak dihitung"
-            money = charged * rates.fine + (rates.half_day if half else ZERO)
+            money = charged * rates.fine + (rates.half_day * halves if half else ZERO)
             out.append({**base, "minutes": t["late_raw"], "charged": charged, "half": half, "amount": money,
-                        "basis": basis, "label": label})
+                        "halves": halves if half else 0, "basis": basis, "label": label})
         elif t.get("night_excused", 0) > 0 and not t["leave_label"]:                          # G20-2
             out.append({**base, "minutes": t["night_excused"], "charged": 0, "half": False, "amount": ZERO,
                         "basis": "night", "label": t["night_note"] or "Aturan pulang malam"})
@@ -134,10 +136,12 @@ def early_days(trace, rates):
         if t["early_raw"] <= 0:
             continue
         charged, half = 0, bool(t["early_half"])
+        halves = int(t.get("early_halves", 1 if half else 0) or 0)                                  # G25-5a
         if t["early_tag"]:
             charged = t["early"] or 0
             if half:
-                basis, label = "rule_half", _half_text(rates.long_limit)
+                basis, label = "rule_half", (f"Aturan: {t['early_rule']}" if t.get("early_rule")
+                                             else _half_text(rates.long_limit))
             elif t["hr_fixed"]:
                 basis, label = "hr_time", "Jam dikoreksi HR"
             else:
@@ -150,10 +154,10 @@ def early_days(trace, rates):
             basis, label = "half_leave", "Izin / cuti ½ hari"
         else:
             basis, label = "not_counted", "Tidak dihitung"
-        money = charged * rates.fine + (rates.half_day if half else ZERO)
+        money = charged * rates.fine + (rates.half_day * halves if half else ZERO)
         out.append({"date": t["date"].isoformat(), "day_id": t["day_id"], "in": hhmm(t["first_in"]),
                     "out": hhmm(t["last_out"]), "minutes": t["early_raw"], "charged": charged, "half": half,
-                    "amount": money, "basis": basis, "label": label})
+                    "halves": halves if half else 0, "amount": money, "basis": basis, "label": label})
     return out
 
 
@@ -283,7 +287,8 @@ def person_tabs(emp, nums, trace, rates, cfg, line=None):
         night = [r for r in rows if r["basis"] == "night"]                                        # G20-2
         out["late"] = {
             "employee": who, "days": len(past), "minutes": sum(r["minutes"] for r in past),
-            "charged_minutes": sum(r["charged"] for r in past), "half_days": sum(1 for r in past if r["half"]),
+            "charged_minutes": sum(r["charged"] for r in past),
+            "half_days": sum(r.get("halves", 1 if r["half"] else 0) for r in past),                    # G25-5a
             "forgiven_days": sum(1 for r in past if r["basis"] == "forgiven"),
             "grace_days": len(grace), "grace_minutes": sum(r["minutes"] for r in grace),
             "night_days": len(night), "night_minutes": sum(r["minutes"] for r in night),
@@ -295,7 +300,8 @@ def person_tabs(emp, nums, trace, rates, cfg, line=None):
     if rows:
         out["early"] = {
             "employee": who, "days": len(rows), "minutes": sum(r["minutes"] for r in rows),
-            "charged_minutes": sum(r["charged"] for r in rows), "half_days": sum(1 for r in rows if r["half"]),
+            "charged_minutes": sum(r["charged"] for r in rows),
+            "half_days": sum(r.get("halves", 1 if r["half"] else 0) for r in rows),                    # G25-5a
             "forgiven_days": sum(1 for r in rows if r["basis"] == "forgiven"),
             "rupiah": rupiah(sum((r["amount"] for r in rows), ZERO)),
             "bonus": bonus_lost(nums, rates, "late"),
@@ -417,8 +423,9 @@ def day_conflicts(t, long_limit=None):
         where = leave if on_leave else "tidak masuk"
         out.append(("overtime_on_leave", f"Lembur {minutes_text(t['overtime'])} dibayar padahal {where}"))
     why = [w for flag, w in ((t["one_tap"], "tap sekali"), (t["permit"], "izin ½ hari tanpa upah"),
-                             (t["late_half"], f"terlambat lebih dari {minutes_text(long_limit or 0)}"),
-                             (t["early_half"], f"pulang cepat lebih dari {minutes_text(long_limit or 0)}")) if flag]
+                             (t["late_half"], t.get("late_rule") or f"terlambat lebih dari {minutes_text(long_limit or 0)}"),
+                             (t["early_half"], t.get("early_rule") or f"pulang cepat lebih dari {minutes_text(long_limit or 0)}"))
+           if flag]                                                                                     # G25-5a
     if why and t["overtime"]:
         out.append(("half_and_overtime",
                     f"Dipotong ½ hari ({', '.join(why)}), tapi lembur {minutes_text(t['overtime'])} dibayar"))
