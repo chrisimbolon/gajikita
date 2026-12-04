@@ -88,6 +88,16 @@ class SettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Isi 30 sampai 480 menit, atau kosongkan bila tidak dipakai.")
         return v
 
+    def validate_late_full_day_minutes(self, v):                                       # G25-5a
+        if v is not None and not 15 <= v <= 480:
+            raise serializers.ValidationError("Isi 15 sampai 480 menit, atau kosongkan bila tidak dipakai.")
+        return v
+
+    def validate_early_half_day_minutes(self, v):                                      # G25-5a
+        if v is not None and not 15 <= v <= 480:
+            raise serializers.ValidationError("Isi 15 sampai 480 menit, atau kosongkan bila tidak dipakai.")
+        return v
+
     def validate_night_ot_rules(self, v):                                              # G12e
         from apps.attendance.night_rules import RuleError, parse_rules
         try:
