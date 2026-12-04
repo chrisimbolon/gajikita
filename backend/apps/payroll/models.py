@@ -78,6 +78,15 @@ class PayrollSettings(TenantScopedModel):
     long_late_half_day_minutes = models.PositiveSmallIntegerField(
         null=True, blank=True, default=None, verbose_name="Terlambat / pulang cepat lebih dari (menit) = potong ½ hari",
         help_text="Kosong = tidak dipakai. Menggantikan denda per menit untuk keterlambatan itu.")
+    # G25-5a (Anthony, WA 3 Des 2026): "terlambat 60 menit (sistem baca UL), pulang cepat di atas 1 jam UL ½ hari";
+    # off until the company announces it ("sampai sistem ini bisa digunakan baru kita keluarkan rule barunya")
+    late_full_day_minutes = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=None, verbose_name="Terlambat sama dengan atau lebih dari (menit) = potong 1 hari")
+    early_half_day_minutes = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=None, verbose_name="Pulang cepat lebih dari (menit) = potong ½ hari")
+    late_rules_from = models.DateField(null=True, blank=True, default=None,
+                                       verbose_name="Dua aturan di atas berlaku untuk hari mulai tanggal",
+                                       help_text="Kosong = semua hari di payroll yang belum dikunci.")
     # G13-4: "sarapan dibayar jika masuk sebelum jam 7 pagi dan ada SPL" (SPL = overtime HR paid that day)
     breakfast_needs_overtime = models.BooleanField(default=False, verbose_name="Sarapan hanya jika hari itu ada lembur (SPL)")
     # G23-1 (Anthony, 27 Nov 2026): "uang makan pulang malam: lembur harus disetujui". Only for people paid overtime.
