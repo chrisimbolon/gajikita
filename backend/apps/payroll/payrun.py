@@ -30,7 +30,7 @@ from apps.core.audit import record_audit
 from apps.employees.models import Employee
 from . import meals                                                     # G12d
 from apps.leave.models import LeaveRequest
-from apps.leave.rules import SICK, UNPAID
+from apps.leave.rules import SICK, UNPAID_PAY_KINDS                                     # G25-5b-1
 
 from . import engine
 from .models import PayrollSettings, PayRun, PayRunItem, PayRunLine
@@ -102,7 +102,7 @@ def _leaves_by_employee(org, start, end, employee_ids):
         loses = l.kind in leave_rules.CALENDAR_KINDS and not cfg.long_leave_keeps_attendance_bonus
         for d in _dates(max(l.start_date, start), min(l.end_date, end)):
             pct = cfg.maternity_extension_pay if (cut_from and d >= cut_from) else 100
-            out[l.employee_id][d] = (l.kind, l.label, pct, loses)
+            out[l.employee_id][d] = (l.pay_kind, l.label, pct, loses)        # G25-5b-1: sick without letter = UL
     return out
 
 
@@ -160,7 +160,7 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
                 nums["sick_days"] += 1
             if len(leave) > 3 and leave[3]:                                          # G14-2: attendance bonus
                 nums["long_leave_days"] += 1
-            if leave[0] == UNPAID:
+            if leave[0] in UNPAID_PAY_KINDS:                                         # G25-5b-1
                 nums["unpaid_leave_days"] += 1
             else:
                 nums["paid_leave_days"] += 1
@@ -252,7 +252,7 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
                 "hr_fixed": day is not None and (day.hr_in is not None or day.hr_out is not None),
                 "decision": day.decision if day is not None else "", "rejected": rejected,
                 "leave_kind": leave[0] if leave else "", "leave_label": label,
-                "absent": absent, "unpaid_leave": bool(r.status == Status.LEAVE and leave and leave[0] == UNPAID),
+                "absent": absent, "unpaid_leave": bool(r.status == Status.LEAVE and leave and leave[0] in UNPAID_PAY_KINDS),
                 "exempt": r.status == Status.EXEMPT, "meal": meal, "breakfast": got_breakfast, "overtime": ot,
                 "exempt_label": r.label if r.status == Status.EXEMPT else "",                    # G25-4
                 "meal_rule": meal_rule, "meal_wait": meal_wait,                                 # G23-1
