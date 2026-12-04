@@ -36,6 +36,21 @@ KIND_LABELS = {
 }
 PAID = {ANNUAL: True, SICK: True, SPECIAL: True, UNPAID: False, MATERNITY: True, MISCARRY: True, LONG_REST: True}
 
+# G25-5b-1 (Anthony, 3 Des 2026): "sakit: SPV, lalu HR cek MC; MC fisik diserahkan ke HR; sakit tanpa MC = UL".
+# On approved sick leave HR records whether the doctor's letter is there. Without it the days are paid as unpaid
+# leave: payroll reads pay_kind(), never `kind`, so the request itself keeps saying what happened (sakit).
+MC_OK, MC_NONE = "ok", "none"
+MC_LABELS = {"": "Belum dicatat", MC_OK: "Ada surat dokter (dibayar)", MC_NONE: "Tanpa surat dokter (tidak dibayar)"}
+SICK_NO_MC = "sick_nomc"                        # a pay kind only, never the kind of a request
+SICK_NO_MC_LABEL = "Sakit tanpa surat dokter"
+PAID[SICK_NO_MC] = False
+UNPAID_PAY_KINDS = (UNPAID, SICK_NO_MC)
+
+
+def pay_kind(kind, mc=""):
+    """What payroll pays the days as: sick without a doctor's letter = unpaid (UL)."""
+    return SICK_NO_MC if kind == SICK and mc == MC_NONE else kind
+
 MENSTRUAL = "menstrual"          # G14-1
 PATERNITY_EXTRA_MAX = 3         # G14-1: UU 27/2026 Pasal 124 ayat 1, "paling lama 3 hari berikutnya"
 
@@ -65,7 +80,9 @@ def special_reasons(paternity_extra=PATERNITY_EXTRA_MAX, menstrual=True):
     return out
 
 
-def label_of(kind, special_reason=""):
+def label_of(kind, special_reason="", mc=""):
+    if kind == SICK and mc == MC_NONE:                                                   # G25-5b-1
+        return SICK_NO_MC_LABEL
     if kind == SPECIAL and special_reason in SPECIAL_REASONS:
         return f"Cuti khusus: {SPECIAL_REASONS[special_reason][0].lower()}"
     return KIND_LABELS.get(kind, kind)

@@ -23,6 +23,7 @@ ACTIVE = (LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED)
 ATTACHMENT_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
 ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024
 LOCKED = "Ada tanggal yang sudah masuk pay run (terkunci), jadi cuti ini tidak bisa diubah."
+MC_NEEDED = "Pilih: surat dokter ada (dibayar) atau tanpa surat dokter (tidak dibayar)."               # G25-5b-1
 
 
 class LeaveError(Exception):
@@ -144,7 +145,7 @@ def long_sick_note(employee, period_start, period_end):
     """G14-2: the Pasal 149 ayat 3 note when approved sick leave has run unbroken past 4 months (gaps of up to
     4 days, e.g. a weekend between two letters, don't break it). "" otherwise."""
     rows = list(LeaveRequest.objects.filter(employee=employee, kind=rules.SICK, status=LeaveRequest.Status.APPROVED,
-                                            start_date__lte=period_end)
+                                            start_date__lte=period_end).exclude(mc=rules.MC_NONE)    # G25-5b-1
                 .order_by("-start_date").values_list("start_date", "end_date")[:60])
     if not rows or rows[0][1] < period_start:
         return ""
@@ -206,7 +207,7 @@ def _locked_days(leave):
 def _snapshot(leave):
     return {"status": leave.status, "kind": leave.kind, "special_reason": leave.special_reason,
             "start_date": leave.start_date.isoformat(), "end_date": leave.end_date.isoformat(), "days": leave.days,
-            "note": leave.decision_note}
+            "note": leave.decision_note, "mc": leave.mc, "supervisor_ok": bool(leave.supervisor_ok_at)}   # G25-5b-1
 
 
 def _period(leave):
@@ -291,8 +292,22 @@ def create_leave(*, employee, kind, start, end, actor, special_reason="", reason
     return leave
 
 
-def decide_leave(leave, *, action, actor, note=""):
-    """action: approve | reject | cancel. Reject needs a note. Cancel works on pending and approved leave."""
+def sick_needs_hr(leave, cfg=None):
+    """G25-5b-1: a sick request from the phone that HR checks after the atasan (Pengaturan cuti switch)."""
+    if leave.kind != rules.SICK or leave.source != LeaveRequest.Source.PHONE:
+        return False
+    cfg = cfg or LeaveSettings.for_org(leave.organization)
+    return bool(cfg.sick_needs_hr)
+
+
+def decide_leave(leave, *, action, actor, note="", mc="", by_supervisor=False):
+    """
+    action: approve | reject | cancel | mc. Reject needs a note. Cancel works on pending and approved leave.
+    G25-5b-1: by_supervisor = the atasan on his phone. With "Sakit dari HP: HR memeriksa surat dokter" on, his
+    approve of a sick request only records his yes and the request waits for HR. HR's approve of such a request
+    needs mc = "ok" (surat dokter ada, dibayar) or "none" (tanpa surat dokter, tidak dibayar = UL); HR may give mc
+    on any sick leave. action "mc": HR changes that choice on approved sick leave (the letter came late).
+    """
     note = (note or "").strip()[:255]
     S = LeaveRequest.Status
     with transaction.atomic():
@@ -301,12 +316,43 @@ def decide_leave(leave, *, action, actor, note=""):
         if action in ("approve", "reject"):
             if leave.status != S.PENDING:
                 raise LeaveError({"message": f"Pengajuan ini sudah {leave.get_status_display().lower()}."})
+            if by_supervisor and leave.supervisor_ok_at:                                     # G25-5b-1
+                raise LeaveError({"message": "Sudah Anda setujui; sekarang menunggu HR memeriksa surat dokter."})
             if action == "reject" and not note:
                 raise LeaveError({"note": "Tulis alasan penolakan."})
             if action == "approve" and _locked_days(leave):
                 raise LeaveError({"message": LOCKED})
+            hr_check = action == "approve" and sick_needs_hr(leave)
+            if hr_check and by_supervisor:                                                   # G25-5b-1: on to HR
+                leave.supervisor_ok_by = actor if getattr(actor, "is_authenticated", False) else None
+                leave.supervisor_ok_at = timezone.now()
+                leave.save(update_fields=["supervisor_ok_by", "supervisor_ok_at", "updated_at"])
+                record_audit(organization=leave.organization, actor=actor, action="leave.supervisor_ok", target=leave,
+                             summary=f"{leave.employee.full_name}: {leave.label} {_period(leave)} disetujui atasan, "
+                                     f"menunggu HR memeriksa surat dokter",
+                             before=before, after=_snapshot(leave), note=note)
+                return leave
+            if action == "approve" and leave.kind == rules.SICK and not by_supervisor:      # G25-5b-1
+                if mc in (rules.MC_OK, rules.MC_NONE):
+                    leave.mc = mc
+                elif hr_check:
+                    raise LeaveError({"mc": MC_NEEDED})
             leave.status = S.APPROVED if action == "approve" else S.REJECTED
             word = "disetujui" if action == "approve" else "ditolak"
+            if action == "approve" and leave.mc:
+                word += f" ({rules.MC_LABELS[leave.mc].lower()})"
+        elif action == "mc":                                                                 # G25-5b-1
+            if leave.status != S.APPROVED or leave.kind != rules.SICK:
+                raise LeaveError({"message": "Surat dokter hanya dicatat pada sakit yang sudah disetujui."})
+            if mc not in (rules.MC_OK, rules.MC_NONE):
+                raise LeaveError({"mc": MC_NEEDED})
+            if mc == leave.mc:
+                return leave
+            if _locked_days(leave):
+                raise LeaveError({"message": LOCKED})
+            leave.mc = mc
+            word = f"diubah: {rules.MC_LABELS[mc].lower()}"
+            note = note or leave.decision_note
         elif action == "cancel":
             if leave.status not in ACTIVE:
                 raise LeaveError({"message": f"Pengajuan ini sudah {leave.get_status_display().lower()}."})
