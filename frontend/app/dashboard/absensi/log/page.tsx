@@ -80,7 +80,7 @@ function Days({ items, kind }: { items: LogDay[]; kind: Tab }) {
           <td style={nowrap}>{dateText(d.date)}</td>
           <td style={nowrap}>{d.in ?? "-"}</td><td style={nowrap}>{d.out ?? "-"}</td>
           {kind === "late" || kind === "early" ? (
-            <><td>{d.minutes}</td><td style={nowrap}>{d.half ? "½ hari" : d.charged ? `${d.charged} menit` : "-"}</td></>
+            <><td>{d.minutes}</td><td style={nowrap}>{d.half ? (d.halves === 2 ? "1 hari" : "½ hari") : d.charged ? `${d.charged} menit` : "-"}</td></>
           ) : null}
           {kind === "meal" ? <td style={nowrap}>{d.missed ? "-" : `${d.meals || 0}${d.breakfast ? " + sarapan" : ""}`}</td> : null}
           <td style={nowrap}>{Number(d.amount) ? rupiah(d.amount) : "-"}</td>

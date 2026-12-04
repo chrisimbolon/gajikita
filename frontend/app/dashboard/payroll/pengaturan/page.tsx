@@ -314,6 +314,43 @@ export default function PayrollSettingsPage() {
           </div>
           {err("long_late_half_day_minutes")}
         </label>
+        <label>                                                                                              {/* G25-5a */}
+          <div className="label">Terlambat sama dengan atau lebih dari (menit) = potong 1 hari</div>
+          <input className="input" inputMode="numeric" placeholder="Tidak dipakai" style={{ width: "100%" }}
+                 value={form.late_full_day_minutes ?? ""}
+                 onChange={(e) => {
+                   const v = e.target.value.replace(/\D/g, "").slice(0, 3);
+                   set("late_full_day_minutes", v === "" ? null : Number(v));
+                 }} />
+          <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>
+            Mis. 60 = terlambat 1 jam atau lebih dihitung tidak masuk (UL 1 hari), walau sudah tap dan bekerja. Di bawahnya
+            tetap denda per menit. Kosongkan bila tidak dipakai.
+          </div>
+          {err("late_full_day_minutes")}
+        </label>
+        <label>
+          <div className="label">Pulang cepat lebih dari (menit) = potong ½ hari</div>
+          <input className="input" inputMode="numeric" placeholder="Tidak dipakai" style={{ width: "100%" }}
+                 value={form.early_half_day_minutes ?? ""}
+                 onChange={(e) => {
+                   const v = e.target.value.replace(/\D/g, "").slice(0, 3);
+                   set("early_half_day_minutes", v === "" ? null : Number(v));
+                 }} />
+          <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>
+            Mis. 60 = pulang lebih dari 1 jam sebelum jam pulang dipotong ½ hari. Di bawahnya tetap denda per menit.
+          </div>
+          {err("early_half_day_minutes")}
+        </label>
+        <label>
+          <div className="label">Dua aturan di atas berlaku mulai</div>
+          <input className="input" type="date" style={{ width: "100%" }} value={form.late_rules_from ?? ""}
+                 onChange={(e) => set("late_rules_from", e.target.value || null)} />
+          <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>
+            Hari sebelum tanggal ini tetap aturan lama. Kosong = semua hari di payroll yang belum dikunci. Payroll yang
+            sudah dikunci tidak pernah berubah; payroll lain ikut setelah Hitung ulang.
+          </div>
+          {err("late_rules_from")}
+        </label>
       </Section>
 
       <Section title="Lembur sampai lewat tengah malam"

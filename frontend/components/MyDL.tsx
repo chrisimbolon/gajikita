@@ -67,7 +67,7 @@ export default function MyDL({ home, onDone }: { home: OvertimeHome; onDone: Don
           <label style={{ display: "block", marginTop: 10 }}><div style={label}>Tugasnya</div>
             <input className="input" value={task} maxLength={188} placeholder="mis. Belanja alat TMS, Standby di office BSP"
                    style={field} onChange={(e) => setTask(e.target.value)} /></label>
-          <div style={{ ...small, marginTop: 6 }}>Lupa mengajukan? Paling lambat 2 hari setelahnya.</div>
+          <div style={{ ...small, marginTop: 6 }}>Lupa mengajukan? Masih bisa sesudahnya, sampai akhir periode gaji tanggal itu.</div>
           <button className="btn-marigold" disabled={busy || !task.trim()} onClick={ask}
                   style={{ width: "100%", justifyContent: "center", padding: "12px 0", fontSize: 15, borderRadius: 12, marginTop: 10,
                            display: "flex", alignItems: "center", gap: 6 }}>
