@@ -236,9 +236,10 @@ def build(org, month=None, now=None):
                     p["rupiah"] += R.rupiah_int(rate / 2)
             # late / early: facts, fined by the rule (G13-4: a long one = ½ day, the same rule as the payroll)
             one_cut = bool(r.half_day and cfg.single_tap_half_day and not (day.waive_late and day.decision != "rejected"))
-            l_min, e_min, halves = pay_engine.long_late_split(
+            cut = pay_engine.late_split(                                                      # G25-5a
                 r.late_minutes if Status.LATE in r.tags else 0, r.early_minutes if Status.EARLY_OUT in r.tags else 0,
-                long_limit, room=2 - int(one_cut) - int(r.half_leave == "unpaid"))
+                pay_engine.day_late_rules(d, cfg), room=2 - int(one_cut) - int(r.half_leave == "unpaid"))
+            l_min, e_min, halves = cut.late, cut.early, cut.halves
             charged = R.late_charge(l_min, e_min, tol)
             money = R.rupiah_int(charged * fine + halves * rate / 2)
             was_late = (r.late_minutes or 0) > tol or (r.early_minutes or 0) > 0
@@ -335,6 +336,9 @@ def build(org, month=None, now=None):
         "rules": {"late_fine_per_minute": str(fine), "late_tolerance_minutes": tol, "fine_set": fine > 0,
                   "single_tap_half_day": cfg.single_tap_half_day, "overtime_cap_minutes": cap,
                   "long_late_half_day_minutes": long_limit,                                                    # G13-4
+                  "late_full_day_minutes": cfg.late_full_day_minutes,                                          # G25-5a
+                  "early_half_day_minutes": cfg.early_half_day_minutes,
+                  "late_rules_from": cfg.late_rules_from.isoformat() if cfg.late_rules_from else None,
                   # G24-2: so "Lembur dibayar" shows what the payroll pays (rounded; flat rate per rest day)
                   "overtime_mode": cfg.overtime_mode, "overtime_rounding": cfg.overtime_rounding,
                   "rest_day_rate": str(cfg.flat_rest_day) if cfg.overtime_mode == "flat" else None},
