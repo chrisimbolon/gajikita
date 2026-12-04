@@ -48,6 +48,7 @@ export interface Checklist {
   overtime: { open_days: number; people: CkOvertimePerson[]; proposed: number; decided_days: number;
               atasan?: CkAtasan; unverified_days?: number; no_spl_days?: number };            // G25-2
   dl?: CkDL;                                                                                 // G25-3
+  leave_open?: { count: number; waiting_hr: number };                                        // G25-5b-1
   missing: { days: number; cut_days: number; rupiah: number; people: CkMissingPerson[] };
   late: { count: number; minutes: number; half_days: number; rupiah: number; people: CkLatePerson[] };
   conflicts: { days: number; people: CkConflictPerson[] };                                  // G20-2

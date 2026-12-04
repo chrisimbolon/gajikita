@@ -8,6 +8,9 @@ import api from "@/lib/api";
 export type LeaveKind = "annual" | "sick" | "special" | "unpaid"
                       | "maternity" | "miscarry" | "long_rest";          // G14-2: recorded by HR only
 export type LeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
+/** G25-5b-1: HR's list also has "waiting_hr" (pending, the atasan said yes, HR checks the doctor's letter). */
+export type LeaveTab = LeaveStatus | "waiting_hr" | "all";
+export type LeaveMc = "" | "ok" | "none";       // G25-5b-1: surat dokter belum dicatat / ada / tidak ada (= UL)
 
 export interface Leave {
   id:                string;
@@ -33,6 +36,11 @@ export interface Leave {
   decided_at:        string | null;
   decision_note:     string;
   calendar_days?:    boolean;           // G14-2: melahirkan / keguguran / istirahat panjang
+  waiting_hr?:       boolean;           // G25-5b-1: the atasan said yes, HR checks the doctor's letter
+  supervisor_ok_by?: string | null;
+  supervisor_ok_at?: string | null;
+  mc?:               LeaveMc;
+  mc_label?:         string;
   notes?:            string[];          // G14-2: soft notes for HR (missing letter...)
 }
 
@@ -41,6 +49,7 @@ export interface LeaveChoices {
   special_reasons: { value: string; label: string; days: number }[];
   maternity_extension_pay?: number;     // G14-2: % paid in months 5-6 (HR only)
   notice?: { days: number; kinds: LeaveKind[]; earliest: string | null; text: string };   // G25-4: phone only
+  sick_needs_hr?: boolean;              // G25-5b-1: sick from the phone: atasan, then HR checks the letter
 }
 
 export interface AnnualBalance { year: number; entitled: number; used: number; left: number; from_date: string;
@@ -88,6 +97,7 @@ export interface LeaveSettings {
   long_rest:                       boolean;   // G14-2
   long_leave_keeps_attendance_bonus: boolean; // G14-2
   notice_days:                     number;    // G25-4: 3/2/1 = H-3/H-2/H-1, 0 = Hari H, -30 = boleh sesudahnya
+  sick_needs_hr:                   boolean;   // G25-5b-1: sakit dari HP: atasan, lalu HR memeriksa surat dokter
 }
 export const leaveSettingsApi = {
   async get(): Promise<LeaveSettings> {
@@ -120,8 +130,8 @@ export interface LeaveInput {
 }
 
 export interface HrLeaveList extends LeaveChoices {
-  status:   LeaveStatus | "all";
-  counts:   Record<LeaveStatus, number>;
+  status:   LeaveTab;
+  counts:   Record<LeaveStatus, number> & { waiting_hr?: number };     // G25-5b-1
   requests: Leave[];
 }
 
@@ -201,7 +211,7 @@ export const workerLeaveApi = {
 };
 
 export const hrLeaveApi = {
-  async list(status: LeaveStatus | "all", q = ""): Promise<HrLeaveList> {
+  async list(status: LeaveTab, q = ""): Promise<HrLeaveList> {
     const { data } = await api.get("/api/hr/leave/", { params: q ? { status, q } : { status } });
     return data;
   },
@@ -209,8 +219,8 @@ export const hrLeaveApi = {
     const { data } = await api.post("/api/hr/leave/", toForm(body, { employee }), { timeout: 30000 });
     return data.leave;
   },
-  async decide(id: string, action: "approve" | "reject" | "cancel", note = ""): Promise<Leave> {
-    const { data } = await api.post(`/api/hr/leave/${id}/decide/`, { action, note });
+  async decide(id: string, action: "approve" | "reject" | "cancel" | "mc", note = "", mc: LeaveMc = ""): Promise<Leave> {
+    const { data } = await api.post(`/api/hr/leave/${id}/decide/`, { action, note, mc });     // G25-5b-1: mc
     return data.leave;
   },
   async balance(employeeId: string): Promise<AnnualBalance> {
