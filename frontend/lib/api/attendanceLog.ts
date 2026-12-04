@@ -44,7 +44,7 @@ interface Slips { stale: number; override: number }
 export interface AttendanceLog {
   month: string; label: string; start: string; end: string; prev: string; next: string;
   rules: {
-    late_fine_per_minute: string; late_tolerance_minutes: number; long_late_half_day_minutes: number | null;
+    late_fine_per_minute: string; late_tolerance_minutes: number; late_rules_text: string;   /* G25-5a2 */
     meal_allowance: string; breakfast_allowance: string; daily_divisor: number;
     shifts: { name: string; grace_minutes: number }[];
   };

@@ -6,6 +6,9 @@ import api from "@/lib/api";
 
 // G12e: "until" "01:59" (empty = any later time, last row only); "start" "10:00" (empty = day off)
 export interface NightRule { until: string; start: string }
+/** G25-5a2: "X menit atau lebih" -> halves 1 = ½ hari, 2 = 1 hari; null = no rule for that row */
+export interface LatePartRule { minutes: number; halves: 1 | 2 }
+export interface LateRuleVersion { from: string | null; late: LatePartRule | null; early: LatePartRule | null }
 // G26-1: tarif per satuan (backend piece_rates.py). code "" = new row (the server names it from the label).
 export interface PieceRateRow {
   code: string; label: string; unit: string; rate: string;
@@ -36,10 +39,7 @@ export interface PayrollSettings {
   late_fine_per_minute:         string;
   late_tolerance_minutes:       number;
   single_tap_half_day?:         boolean;  // G17-1
-  long_late_half_day_minutes?:  number | null;   // G13-4: null = off (DKCB 120)
-  late_full_day_minutes?:       number | null;   // G25-5a: late >= this = 1 day unpaid; null = off (DKCB 60)
-  early_half_day_minutes?:      number | null;   // G25-5a: early leave > this = ½ day; null = off (DKCB 60)
-  late_rules_from?:             string | null;   // G25-5a: YYYY-MM-DD, null = every day of an open payroll
+  late_rules?:                  LateRuleVersion[];   // G25-5a2: one table with start dates (backend engine.py)
   breakfast_needs_overtime?:    boolean;  // G13-4: breakfast only with an SPL (paid overtime that day)
   meal_needs_overtime?:         boolean;  // G23-1: 'pulang malam' meal only with that day's overtime approved
   bpjs_base_includes_allowance: boolean;
