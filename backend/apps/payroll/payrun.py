@@ -23,6 +23,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.attendance.day_status import DL_PREFIX, Status                                  # G25-4: DL_PREFIX
+from apps.attendance import late_permit_rules                                              # G25-5b-3
 from apps.attendance.models import AttendanceDay
 from apps.attendance.rekap_codes import day_cell, outside_cell
 from apps.attendance.review import evaluate, evaluate_missing, night_context
@@ -106,7 +107,7 @@ def _leaves_by_employee(org, start, end, employee_ids):
     return out
 
 
-def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=None, trace=None):
+def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=None, trace=None, permits=None):
     """
     The month's numbers for one employee. With cells=[], also one Rekap Absensi cell per day (G10).
     ctx: review.night_context() for the whole screen (G12e); None = load it for this one person.
@@ -114,6 +115,9 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
     early, ½ days, absent, meals...), so Log Kehadiran explains the payroll with the payroll's own decisions.
     """
     ctx = ctx or night_context(emp.organization_id, [emp.id], start, end)
+    if permits is None:                                                 # G25-5b-3: izin terlambat (approved)
+        from apps.attendance.late_permit import approved_map
+        permits = approved_map(emp.organization_id, start, end, emp.id)
     shift = emp.default_shift
     nums = {"working_days": 0, "present_days": 0, "absent_days": 0, "unpaid_leave_days": 0, "outside_days": 0, "paid_leave_days": 0,
             "overtime": [], "late_raw": [], "meal_days": 0, "breakfast_days": 0, "review_days": 0, "leave": {},
@@ -192,8 +196,11 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
             nums["permit_half_days"] += 1
         late = r.late_minutes if Status.LATE in r.tags else 0
         early = r.early_minutes if Status.EARLY_OUT in r.tags else 0
-        late_in, early_in = late, early                                                          # G20-1
         rules = engine.day_late_rules(d, cfg)                                                    # G25-5a
+        permit_until = permits.get((emp.id, d))                                                  # G25-5b-3
+        late, rules, permit_ok = late_permit_rules.adjust(
+            late, rules, permit_until, timezone.localtime(r.first_in) if r.first_in else None, cfg.late_permit_fine)
+        late_in, early_in = late, early                                                          # G20-1
         cut = engine.late_split(late, early, rules, room=2 - int(one_tap) - int(permit))         # G13-4, G25-5a
         late, early, long_halves = cut.late, cut.early, cut.halves
         if long_halves:
@@ -249,6 +256,8 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
                 "late_rule": engine.late_rule_text(rules, cut.late_rule),
                 "early_rule": engine.late_rule_text(rules, cut.early_rule),
                 "one_tap": one_tap, "permit": permit, "half_leave": r.half_leave, "forgiven": forgiven,
+                "late_permit": f"{permit_until:%H:%M}" if permit_until and r.late_minutes else "",       # G25-5b-3
+                "late_permit_ok": permit_ok,
                 "hr_fixed": day is not None and (day.hr_in is not None or day.hr_out is not None),
                 "decision": day.decision if day is not None else "", "rejected": rejected,
                 "leave_kind": leave[0] if leave else "", "leave_label": label,
