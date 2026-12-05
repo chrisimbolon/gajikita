@@ -380,6 +380,17 @@ export default function PayrollSettingsPage() {
             </div>
           </span>
         </label>
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 14 }}>                {/* G25-5b-3 */}
+          <input type="checkbox" checked={form.late_permit_fine !== false} style={{ marginTop: 3 }}
+                 onChange={(e) => set("late_permit_fine", e.target.checked)} />
+          <span>
+            Izin terlambat (disetujui atasan) tetap didenda per menit
+            <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>
+              Izin terlambat yang disetujui atasan di HP tidak pernah dipotong ½ / 1 hari (UL) bila datang sampai jam izinnya.
+              Dicentang: denda per menit tetap. Tidak dicentang: hari itu tidak dihitung terlambat sama sekali.
+            </div>
+          </span>
+        </label>
       </Section>
 
       {/* G25-5a2: one table, one wording, with dates */}

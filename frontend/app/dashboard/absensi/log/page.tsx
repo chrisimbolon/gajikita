@@ -35,7 +35,7 @@ const INFO = "#2563A8";
 const BASIS_COLOR: Record<string, string> = {
   taps: "var(--hazard-dark)", hr_time: "var(--hazard-dark)", rule_half: "var(--hazard-dark)",
   tolerance: "var(--steel)", grace: "var(--steel)", night: INFO, forgiven: "#2E7D4F", leave: "var(--midnight)",
-  half_leave: "var(--midnight)", not_counted: "var(--steel)",
+  half_leave: "var(--midnight)", not_counted: "var(--steel)", permit: "#2E7D4F",          // G25-5b-3
   none: WARN, unpaid_leave: "var(--midnight)", hr_rejected: "var(--hazard-dark)",
 };
 

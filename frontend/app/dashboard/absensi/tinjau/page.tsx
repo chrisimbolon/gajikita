@@ -436,6 +436,30 @@ export default function SiapGajianPage() {
           </table>
         </details>
       )}
+      {(data.late_permits?.rows.length ?? 0) > 0 && (                                                 /* G25-5b-3 */
+        <details className="card" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 14 }}>
+          <summary style={{ cursor: "pointer" }}>
+            <b>Izin terlambat</b> di periode ini: {data.late_permits!.approved} disetujui atasan
+            {data.late_permits!.waiting ? `, ${data.late_permits!.waiting} menunggu atasan (belum dihitung)` : ""}.
+            <span style={{ color: "var(--steel)" }}> Datang sampai jam izin = tanpa potongan ½ / 1 hari
+              {data.rules.late_permit_fine === false ? " dan tanpa denda per menit" : "; denda per menit tetap"}.</span>
+          </summary>
+          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8, fontSize: 13.5 }}>
+            <tbody>
+              {data.late_permits!.rows.map((r) => (
+                <tr key={r.id} style={{ borderTop: "1px solid var(--line)" }}>
+                  <td style={{ padding: "6px 8px 6px 0", fontWeight: 600 }}>{r.employee.full_name}</td>
+                  <td style={{ padding: "6px 8px" }}>{dmy(r.date)}</td>
+                  <td style={{ padding: "6px 8px" }}>s/d {r.until}</td>
+                  <td style={{ padding: "6px 8px", color: "var(--steel)" }}>{r.reason}</td>
+                  <td style={{ padding: "6px 0", color: r.status === "approved" ? "#2E7D4F" : "#9A6700" }}>
+                    {r.status_text}{r.atasan ? ` · ${r.atasan}` : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
 
       <Step n={++n} state={st.import} title="File mesin"
             summary={data.import.days ? <><b>{data.import.days} hari kerja</b> · {data.import.people} dari {data.import.employees} karyawan punya tap
@@ -593,7 +617,9 @@ export default function SiapGajianPage() {
             {person === `lt-${p.employee.id}` && (
               <Exceptions act={act} busy={busy} rows={p.days.map((d) => ({ id: d.day_id, date: d.date, forgiven: d.forgiven,
                 text: <>{d.late > data.rules.late_tolerance_minutes ? `Terlambat ${d.late} mnt` : ""}{d.late > data.rules.late_tolerance_minutes && d.early ? " · " : ""}{d.early ? `Pulang cepat ${d.early} mnt` : ""}{" "}
-                       <span className="mono" style={{ color: "var(--steel)" }}>({taps(d.in, d.out)})</span></>,
+                       <span className="mono" style={{ color: "var(--steel)" }}>({taps(d.in, d.out)})</span>
+                       {d.permit && <span style={{ color: d.permit_ok ? "#2E7D4F" : "var(--hazard-dark)" }}>
+                         {" "}· izin terlambat s/d {d.permit}{d.permit_ok ? "" : " (datang lebih siang)"}</span>}</>,
                 money: <>{d.half ? `potong ${halves(d.half)} hari` : ""}{d.half && d.charged ? " + " : ""}{d.charged || !d.half ? `${d.charged} mnt` : ""} · {rupiah(d.rupiah)}</>,
                 note: d.note ? (d.note.text || d.note.code) : null }))} />
             )}
