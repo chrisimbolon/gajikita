@@ -5,6 +5,9 @@ from apps.payroll.production import ProductionDayView, ProductionDeleteView, Pro
 from apps.attendance.forgot_tap import (ForgotCancelView, ForgotDecideView, ForgotHomeView,      # G25-5b-2
                                         ForgotWithdrawView)
 
+from apps.attendance.late_permit import (LatePermitCancelView, LatePermitDecideView, LatePermitHomeView,   # G25-5b-3
+                                         LatePermitWithdrawView)
+
 from .views import WorkerLoginView, WorkerPinView
 
 urlpatterns = [
@@ -14,6 +17,10 @@ urlpatterns = [
     path("production/<uuid:pk>/delete/", ProductionDeleteView.as_view(), name="worker-production-delete"),
     path("overtime/", include("apps.attendance.team_urls")),   # lembur from the phone (G25-1)
     path("forgot/", ForgotHomeView.as_view(), name="worker-forgot"),                                     # G25-5b-2
+    path("late-permit/", LatePermitHomeView.as_view(), name="worker-late-permit"),                       # G25-5b-3
+    path("late-permit/<uuid:pk>/withdraw/", LatePermitWithdrawView.as_view(), name="worker-late-permit-withdraw"),
+    path("late-permit/<uuid:pk>/decide/", LatePermitDecideView.as_view(), name="worker-late-permit-decide"),
+    path("late-permit/<uuid:pk>/cancel/", LatePermitCancelView.as_view(), name="worker-late-permit-cancel"),
     path("forgot/<uuid:pk>/withdraw/", ForgotWithdrawView.as_view(), name="worker-forgot-withdraw"),
     path("forgot/<uuid:pk>/decide/", ForgotDecideView.as_view(), name="worker-forgot-decide"),
     path("forgot/<uuid:pk>/cancel/", ForgotCancelView.as_view(), name="worker-forgot-cancel"),
