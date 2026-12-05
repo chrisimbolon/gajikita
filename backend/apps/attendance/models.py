@@ -405,6 +405,47 @@ class ForgotTapRequest(TenantScopedModel):
         return self.employee.organization if self.employee_id else None
 
 
+class LatePermitRequest(TenantScopedModel):
+    """
+    G25-5b-3 (5 Des 2026, Anthony: "izin terlambat yang disetujui SPV tidak dihitung UL"): the worker asks on his phone
+    for a date (today or later) with the time he will be there at the latest; his atasan decides (late_permit.py,
+    late_permit_rules.py). Nothing is written on the attendance day: the payroll and Siap gajian? read the approved
+    permits, so cancelling one simply stops it counting. Nothing is deleted.
+    """
+    class Status(models.TextChoices):
+        PENDING   = "pending",   "Menunggu atasan"
+        APPROVED  = "approved",  "Disetujui atasan"
+        REJECTED  = "rejected",  "Ditolak atasan"
+        CANCELLED = "cancelled", "Dibatalkan"
+
+    id              = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee        = models.ForeignKey("employees.Employee", on_delete=models.CASCADE, related_name="late_permits")
+    date            = models.DateField(verbose_name="Tanggal")
+    until           = models.TimeField(verbose_name="Datang paling lambat")
+    reason          = models.CharField(max_length=200, verbose_name="Alasan")
+    status          = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    decided_by      = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                        related_name="+")
+    decided_by_name = models.CharField(max_length=100, blank=True, default="")
+    decided_at      = models.DateTimeField(null=True, blank=True)
+    decision_note   = models.CharField(max_length=200, blank=True, default="", verbose_name="Alasan atasan")
+    created_at      = models.DateTimeField(auto_now_add=True)
+    updated_at      = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name        = "Pengajuan izin terlambat"
+        verbose_name_plural = "Pengajuan izin terlambat"
+        ordering            = ["-date", "-created_at"]
+        indexes             = [models.Index(fields=["organization", "status"], name="attendance_permit_org_status"),
+                               models.Index(fields=["organization", "date"], name="attendance_permit_org_date")]
+
+    def __str__(self):
+        return f"{self.employee} {self.date} s/d {self.until:%H:%M} ({self.status})"
+
+    def _resolve_organization(self):
+        return self.employee.organization if self.employee_id else None
+
+
 class OvertimeOrder(TenantScopedModel):
     """G17-E1 (23 Nov 2026): an SPL (Surat Perintah Lembur) for one or more people (see spl.py)."""
     class Status(models.TextChoices):
