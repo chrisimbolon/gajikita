@@ -332,6 +332,8 @@ def build(org, month=None, now=None):
     waiting = _Leave.objects.filter(organization=org, status=_Leave.Status.PENDING, start_date__lte=end,
                                     end_date__gte=start)
     leave_open = {"count": waiting.count(), "waiting_hr": waiting.filter(supervisor_ok_at__isnull=False).count()}
+    from .forgot_tap import period_rows as _forgot_rows                                     # G25-5b-2
+    forgot = _forgot_rows(org, start, end)
     run = PayRun.objects.filter(organization=org, period_end__year=end.year, period_end__month=end.month).first()
     from .attendance_log import period_traces                                               # G21-3a: traced once
     _, traced = period_traces(org, start, end, now)
@@ -351,6 +353,7 @@ def build(org, month=None, now=None):
         "notes": note_step,
         "dl": dl_step,                                                                                    # G25-3
         "leave_open": leave_open,                                                                         # G25-5b-1
+        "forgot": forgot,                                                                                 # G25-5b-2
         "overtime": {"open_days": sum(len(p["days"]) for p in ot_rows), "people": ot_rows,
                      "proposed": sum(p["proposed"] for p in ot_rows), "decided_days": ot_decided,
                      "atasan": by_atasan,                                                                 # G25-2
