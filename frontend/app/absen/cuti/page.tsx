@@ -241,7 +241,9 @@ export default function CutiPage() {
         </div>
         <div style={{ fontSize: 13, color: "var(--steel)", margin: "8px 0 12px" }}>
           {kind === "sick" && data.sick_needs_hr                                                          /* G25-5b-1 */
-            ? "Disetujui atasan, lalu HR memeriksa surat dokter. Serahkan surat dokter asli ke HR; tanpa surat dokter hari sakit tidak dibayar."
+            ? (data.approver
+                ? "Disetujui atasan, lalu HR memeriksa surat dokter. Serahkan surat dokter asli ke HR; tanpa surat dokter hari sakit tidak dibayar."
+                : "HR memeriksa surat dokter. Serahkan surat dokter asli ke HR; tanpa surat dokter hari sakit tidak dibayar.")   /* G25-5b-2 */
             : KIND_HINT[kind]}
         </div>
 

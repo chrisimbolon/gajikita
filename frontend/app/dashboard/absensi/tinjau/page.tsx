@@ -21,7 +21,7 @@ import { ringkasanHref } from "@/lib/api/ringkasan";                            
 import { eventApi } from "@/lib/api/events";
 import { exemptionApi } from "@/lib/api/exemptions";
 import { hrApi, readErrors } from "@/lib/api/hr";
-import { rupiah } from "@/lib/format";
+import { dmy, rupiah } from "@/lib/format";                                               // G25-5b-2: dmy
 import { hoursText, paidMinutes, parseHours, roundingText } from "@/lib/overtimeInput";
 import { AlertTriangle, ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
          Loader2, Undo2, Wallet, X } from "lucide-react";
@@ -412,6 +412,29 @@ export default function SiapGajianPage() {
           <Link href="/dashboard/cuti" className="btn-ghost" style={{ padding: "5px 12px", fontSize: 13, textDecoration: "none" }}>
             Buka Cuti & Izin <ArrowRight size={13} style={{ verticalAlign: "-2px" }} /></Link>
         </div>
+      )}
+      {(data.forgot?.rows.length ?? 0) > 0 && (                                                       /* G25-5b-2 */
+        <details className="card" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 14 }}>
+          <summary style={{ cursor: "pointer" }}>
+            <b>Lupa finger</b> di periode ini: {data.forgot!.approved} disetujui atasan
+            {data.forgot!.waiting ? `, ${data.forgot!.waiting} menunggu atasan (sampai disetujui, hari itu dihitung tap sekali)` : ""}.
+            <span style={{ color: "var(--steel)" }}> Tap ditambahkan dengan sumber &quot;Lupa finger&quot;; HR tetap bisa mengoreksi jamnya di Absensi.</span>
+          </summary>
+          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8, fontSize: 13.5 }}>
+            <tbody>
+              {data.forgot!.rows.map((r) => (
+                <tr key={r.id} style={{ borderTop: "1px solid var(--line)" }}>
+                  <td style={{ padding: "6px 8px 6px 0", fontWeight: 600 }}>{r.employee.full_name}</td>
+                  <td style={{ padding: "6px 8px" }}>{dmy(r.date)}</td>
+                  <td style={{ padding: "6px 8px" }}>{r.kind_label} {r.time}</td>
+                  <td style={{ padding: "6px 8px", color: "var(--steel)" }}>{r.reason}</td>
+                  <td style={{ padding: "6px 0", color: r.status === "approved" ? "#2E7D4F" : "#9A6700" }}>
+                    {r.status_text}{r.atasan ? ` · ${r.atasan}` : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
       )}
 
       <Step n={++n} state={st.import} title="File mesin"

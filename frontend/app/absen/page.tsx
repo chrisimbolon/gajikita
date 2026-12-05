@@ -18,7 +18,8 @@ import {
 } from "@/lib/attendance";
 import { tokenStorage } from "@/lib/auth";
 import { workerLeaveApi } from "@/lib/api/leave";
-import { CalendarOff, ChevronRight, CloudOff, Loader2, LogIn, LogOut, MapPin, Navigation, Repeat, Timer, Truck } from "lucide-react";
+import { CalendarOff, ChevronRight, CloudOff, Fingerprint, Loader2, LogIn, LogOut, MapPin, Navigation, Repeat, Timer, Truck } from "lucide-react";
+import { forgotApi } from "@/lib/api/forgot";                                              // G25-5b-2
 import { productionApi } from "@/lib/api/production";                                    // G26-2
 import { teamOvertimeApi } from "@/lib/api/teamOvertime";                                  // G25-1
 import Link from "next/link";
@@ -59,10 +60,12 @@ export default function AbsenPage() {
   const [leaveWaiting, setLeaveWaiting] = useState(0);     // site manager: crew leave requests waiting (G7)
   const [otAnswer, setOtAnswer] = useState(0);             // G25-1: lembur waiting for me (G25-1b: + rencana, decisions)
   const [operatorOf, setOperatorOf] = useState(0);         // G26-2: the Produksi jenis I fill in
+  const [forgotWaiting, setForgotWaiting] = useState(0);   // G25-5b-2: lupa finger of my crew waiting for me
 
   useEffect(() => {
     if (!tokenStorage.getAccess()) return;
     workerLeaveApi.mine().then((m) => setLeaveWaiting(m.to_approve.length)).catch(() => { /* no signal: no badge */ });
+    forgotApi.brief().then(setForgotWaiting).catch(() => { /* no signal: no badge */ });               // G25-5b-2
     teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0) + (b.to_verify ?? 0) + (b.to_dl ?? 0)))   // G25-3b
       .catch(() => { /* no signal: no badge */ });
     productionApi.brief().then(setOperatorOf).catch(() => { /* no signal: no card */ });              // G26-2
@@ -329,6 +332,21 @@ export default function AbsenPage() {
           <ChevronRight size={18} style={{ color: "var(--steel)" }} />
         </Link>
       )}
+
+      {/* lupa finger (G25-5b-2) */}
+      <Link href="/absen/finger" className="card" style={{ padding: "14px 16px", marginBottom: 10, display: "flex", alignItems: "center",
+                                                      gap: 12, textDecoration: "none", color: "var(--ink)" }}>
+        <Fingerprint size={20} style={{ color: "var(--midnight)" }} />
+        <div style={{ flexGrow: 1 }}>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>Lupa finger</div>
+          <div style={{ fontSize: 13, color: "var(--steel)" }}>Ajukan tap masuk / pulang yang terlewat</div>
+        </div>
+        {forgotWaiting > 0 && (
+          <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999, padding: "2px 10px",
+                         fontWeight: 800, fontSize: 13 }}>{forgotWaiting} perlu disetujui</span>
+        )}
+        <ChevronRight size={18} style={{ color: "var(--steel)" }} />
+      </Link>
 
       {/* cuti / izin (G7) */}
       <Link href="/absen/cuti" className="card" style={{ padding: "14px 16px", marginBottom: 14, display: "flex", alignItems: "center",
