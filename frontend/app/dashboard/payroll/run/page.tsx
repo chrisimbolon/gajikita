@@ -382,6 +382,8 @@ export default function PayRunPage() {
                   }}>
             {sheetBusy ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <FileSpreadsheet size={15} />} Daftar gaji (Excel)
           </button>
+          <Link href={`/dashboard/laporan?run=${id}`} className="btn-ghost"                       // G27-1
+                style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}><Table size={15} /> Lihat daftar gaji</Link>
           <a href={`/cetak/slip?run=${id}`} target="_blank" rel="noreferrer" className="btn-ghost"
              style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}><Printer size={15} /> Slip gaji</a>
           {locked && (
