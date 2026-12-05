@@ -52,6 +52,7 @@ from apps.payroll import engine as pay_engine                                   
 from apps.payroll.models import PayrollSettings, PayRun
 
 from . import checklist_rules as R
+from . import late_permit_rules as LP                                                    # G25-5b-3
 from .day_status import Status
 from .models import ClockEvent, CompanyEvent, DayNote
 from .review import evaluate, evaluate_missing, night_context
@@ -126,6 +127,8 @@ def build(org, month=None, now=None):
     ids = [e.id for e in emps]
     days = _days_by_employee(org, start, end, ids)
     leaves = _leaves_by_employee(org, start, end, ids)
+    from .late_permit import approved_map as _permit_map                                   # G25-5b-3
+    permits = _permit_map(org.id, start, end)
     ctx = night_context(org.id, ids, start, end)
     notes = {(n.employee_id, n.date): n for n in DayNote.objects.filter(organization=org, employee_id__in=ids,
                                                                         date__gte=start, date__lte=end)}
@@ -236,19 +239,26 @@ def build(org, month=None, now=None):
                     p["rupiah"] += R.rupiah_int(rate / 2)
             # late / early: facts, fined by the rule (G13-4: a long one = ½ day, the same rule as the payroll)
             one_cut = bool(r.half_day and cfg.single_tap_half_day and not (day.waive_late and day.decision != "rejected"))
+            permit_until = permits.get((emp.id, d))                                          # G25-5b-3: the payroll's rule
+            l_raw, p_rules, permit_ok = LP.adjust(r.late_minutes if Status.LATE in r.tags else 0,
+                                                  pay_engine.day_late_rules(d, cfg), permit_until,
+                                                  timezone.localtime(r.first_in) if r.first_in else None,
+                                                  cfg.late_permit_fine)
             cut = pay_engine.late_split(                                                      # G25-5a
-                r.late_minutes if Status.LATE in r.tags else 0, r.early_minutes if Status.EARLY_OUT in r.tags else 0,
-                pay_engine.day_late_rules(d, cfg), room=2 - int(one_cut) - int(r.half_leave == "unpaid"))
+                l_raw, r.early_minutes if Status.EARLY_OUT in r.tags else 0,
+                p_rules, room=2 - int(one_cut) - int(r.half_leave == "unpaid"))
             l_min, e_min, halves = cut.late, cut.early, cut.halves
             charged = R.late_charge(l_min, e_min, tol)
             money = R.rupiah_int(charged * fine + halves * rate / 2)
             was_late = (r.late_minutes or 0) > tol or (r.early_minutes or 0) > 0
-            if charged or halves or (day.waive_late and was_late):
+            if charged or halves or (day.waive_late and was_late) or (permit_ok and was_late):       # G25-5b-3
                 p = late.setdefault(emp.id, {"employee": _emp(emp), "days": [], "minutes": 0, "rupiah": 0, "count": 0,
                                              "half_days": 0})
                 p["days"].append({**base, "late": r.late_minutes or 0, "early": r.early_minutes or 0,
                                   "charged": charged, "half": halves, "rupiah": money,
-                                  "forgiven": bool(day.waive_late and not charged and not halves)})
+                                  "forgiven": bool(day.waive_late and not charged and not halves),
+                                  "permit": f"{permit_until:%H:%M}" if permit_until and r.late_minutes else "",   # G25-5b-3
+                                  "permit_ok": permit_ok})
                 if charged or halves:
                     p["count"] += 1
                     p["minutes"] += charged
@@ -334,6 +344,8 @@ def build(org, month=None, now=None):
     leave_open = {"count": waiting.count(), "waiting_hr": waiting.filter(supervisor_ok_at__isnull=False).count()}
     from .forgot_tap import period_rows as _forgot_rows                                     # G25-5b-2
     forgot = _forgot_rows(org, start, end)
+    from .late_permit import period_rows as _permit_rows                                    # G25-5b-3
+    late_permits = _permit_rows(org, start, end)
     run = PayRun.objects.filter(organization=org, period_end__year=end.year, period_end__month=end.month).first()
     from .attendance_log import period_traces                                               # G21-3a: traced once
     _, traced = period_traces(org, start, end, now)
@@ -342,6 +354,7 @@ def build(org, month=None, now=None):
         "no_track": no_track,                                                                         # G17-7.1
         "rules": {"late_fine_per_minute": str(fine), "late_tolerance_minutes": tol, "fine_set": fine > 0,
                   "single_tap_half_day": cfg.single_tap_half_day, "overtime_cap_minutes": cap,
+                  "late_permit_fine": cfg.late_permit_fine,                                                      # G25-5b-3
                   "late_rules_text": pay_engine.rules_text(pay_engine.day_late_rules(end, cfg)),              # G25-5a2
                   # G24-2: so "Lembur dibayar" shows what the payroll pays (rounded; flat rate per rest day)
                   "overtime_mode": cfg.overtime_mode, "overtime_rounding": cfg.overtime_rounding,
@@ -354,6 +367,7 @@ def build(org, month=None, now=None):
         "dl": dl_step,                                                                                    # G25-3
         "leave_open": leave_open,                                                                         # G25-5b-1
         "forgot": forgot,                                                                                 # G25-5b-2
+        "late_permits": late_permits,                                                                     # G25-5b-3
         "overtime": {"open_days": sum(len(p["days"]) for p in ot_rows), "people": ot_rows,
                      "proposed": sum(p["proposed"] for p in ot_rows), "decided_days": ot_decided,
                      "atasan": by_atasan,                                                                 # G25-2

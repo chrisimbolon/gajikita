@@ -107,6 +107,8 @@ def late_days(trace, rates):
                 if half:
                     basis, label = "rule_half", (f"Aturan: {t['late_rule']}" if t.get("late_rule")
                                                  else _half_text(rates.long_limit))
+                elif t.get("late_permit_ok") and charged == 0:                                     # G25-5b-3
+                    basis, label = "permit", f"Izin terlambat s/d {t['late_permit']} (disetujui atasan)"
                 elif charged == 0:
                     basis, label = "tolerance", f"Dalam toleransi denda ({rates.tolerance} menit)"
                 elif t["hr_fixed"]:
@@ -115,6 +117,10 @@ def late_days(trace, rates):
                     basis, label = "taps", "Dari tap"
                 if t.get("night_excused") and t.get("night_note"):             # G20-2.1: late from the night start
                     label = f"{label} · dihitung dari jam masuk malam ({t['night_note']})"
+                if t.get("late_permit") and basis != "permit":                                     # G25-5b-3
+                    label += (f" · izin terlambat s/d {t['late_permit']}: tanpa potongan hari, tetap denda per menit"
+                              if t.get("late_permit_ok") else
+                              f" · izin terlambat s/d {t['late_permit']}, tapi datang lebih siang: aturan biasa")
             elif t["forgiven"]:
                 basis, label = "forgiven", "Dimaafkan HR"
             elif t["leave_label"]:

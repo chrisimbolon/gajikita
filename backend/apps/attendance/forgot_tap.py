@@ -110,7 +110,9 @@ def home(me, brief=False):
             recent.append(_row(x, can_cancel=can_cancel))
     return {"employee": _emp(me), "atasan": me.mandor.full_name if me.mandor_id else None, "is_atasan": bool(ids),
             "today": today.isoformat(), "mine": mine, "team": {"waiting": waiting, "recent": recent},
-            "to_decide": len([w for w in waiting if w["can_decide"]])}
+            "to_decide": len([w for w in waiting if w["can_decide"]]),
+            "shift": ({"start": f"{me.default_shift.start_time:%H:%M}", "end": f"{me.default_shift.end_time:%H:%M}"}
+                      if me.default_shift_id else None)}                                       # G25-5b-3
 
 
 def _span(x):
