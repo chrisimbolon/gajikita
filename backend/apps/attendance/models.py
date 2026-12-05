@@ -74,6 +74,7 @@ class ClockEvent(TenantScopedModel):
         KIOSK       = "kiosk",       "Kiosk gerbang"
         FINGERPRINT = "fingerprint", "Mesin sidik jari"
         HR_EDIT     = "hr_edit",     "Koreksi HR"
+        FORGOT      = "forgot",      "Lupa finger (disetujui atasan)"                  # G25-5b-2
 
     id            = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     day           = models.ForeignKey(AttendanceDay, on_delete=models.CASCADE, related_name="events")
@@ -351,6 +352,54 @@ class DutyRequest(TenantScopedModel):
 
     def __str__(self):
         return f"{self.employee} {self.start}..{self.end}: {self.task[:40]} ({self.status})"
+
+    def _resolve_organization(self):
+        return self.employee.organization if self.employee_id else None
+
+
+class ForgotTapRequest(TenantScopedModel):
+    """
+    G25-5b-2 (5 Des 2026, Anthony: lupa finger is tolerated through "apply lupa finger"): ONE missing tap (masuk or
+    pulang) asked by the worker on his phone with the time and a reason, decided by his atasan (forgot_tap.py,
+    forgot_rules.py). Approving adds a ClockEvent with source "forgot" at `occurred_at` (kept in `event`), so the day
+    is read like any tapped day. Nothing is deleted: a withdrawn, refused or cancelled request keeps its status.
+    """
+    class Status(models.TextChoices):
+        PENDING   = "pending",   "Menunggu atasan"
+        APPROVED  = "approved",  "Disetujui atasan"
+        REJECTED  = "rejected",  "Ditolak atasan"
+        CANCELLED = "cancelled", "Dibatalkan"
+
+    class Kind(models.TextChoices):
+        IN  = "in",  "Masuk"
+        OUT = "out", "Pulang"
+
+    id              = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee        = models.ForeignKey("employees.Employee", on_delete=models.CASCADE, related_name="forgot_taps")
+    date            = models.DateField(verbose_name="Tanggal")
+    kind            = models.CharField(max_length=4, choices=Kind.choices, verbose_name="Tap")
+    time            = models.TimeField(verbose_name="Jam")
+    occurred_at     = models.DateTimeField(verbose_name="Waktu tap")          # date + time (night shift: next day)
+    reason          = models.CharField(max_length=200, verbose_name="Alasan")
+    status          = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    event           = models.ForeignKey(ClockEvent, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_by      = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                        related_name="+")
+    decided_by_name = models.CharField(max_length=100, blank=True, default="")
+    decided_at      = models.DateTimeField(null=True, blank=True)
+    decision_note   = models.CharField(max_length=200, blank=True, default="", verbose_name="Alasan atasan")
+    created_at      = models.DateTimeField(auto_now_add=True)
+    updated_at      = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name        = "Pengajuan lupa finger"
+        verbose_name_plural = "Pengajuan lupa finger"
+        ordering            = ["-date", "-created_at"]
+        indexes             = [models.Index(fields=["organization", "status"], name="attendance_forgot_org_status"),
+                               models.Index(fields=["organization", "date"], name="attendance_forgot_org_date")]
+
+    def __str__(self):
+        return f"{self.employee} {self.date} {self.kind} {self.time:%H:%M} ({self.status})"
 
     def _resolve_organization(self):
         return self.employee.organization if self.employee_id else None
