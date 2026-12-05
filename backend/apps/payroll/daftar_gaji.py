@@ -5,7 +5,8 @@
 G24-1 (29 Nov 2026) — "Daftar gaji (Excel)": a pay run in the layout of the company's own payroll book
 (PT DKCB "Data Gaji (Real)"), so HR can lay SeeGaji's sheet next to theirs, row by row.
 
-  GET /api/hr/payroll/runs/<id>/daftar-gaji/   -> .xlsx
+  GET /api/hr/payroll/runs/<id>/daftar-gaji/        -> .xlsx
+  GET /api/hr/payroll/runs/<id>/daftar-gaji/data/   -> the same rows as data, for Laporan (G27-1)
 
 Two sections, like the book:
   1. Karyawan Tetap        PKWTT whose probation ("Lolos magang") ended by the last day of the period, or none set
@@ -24,6 +25,7 @@ from decimal import Decimal
 
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.employees.models import Employee
@@ -42,6 +44,12 @@ EARNINGS = [("base", "Gaji Pokok"), ("overtime", "Lembur"), ("overtime_rest_day"
 DEDUCTIONS = [("late", "Keterlambatan"), ("unpaid_leave", "Unpaid Leave"), ("jht", "BPJSTK JHT 2%"),
               ("loan", "Pinjaman"), ("other_deduction", "Lainnya"), ("pph21", "PPh21")]
 COMPANY_CODES = ("jht_employee_company", "pph21_company")      # paid by the company, shown in B and in C
+TOTAL_COLS = [("A", "Total (A)")]
+CLOSING_COLS = [("B", "Total (B)"), ("C", "Ditanggung perusahaan (C)"), ("net", "PENERIMAAN (A-B+C)"),
+                ("loan_balance", "Sisa Angsuran")]
+NOTE = ("Tetap = PKWTT yang sudah lolos magang pada akhir periode. Tidak tetap = PKWT, harian lepas, borongan, atau "
+        "masih magang. Ditanggung perusahaan (C) = JHT 2% karyawan dan PPh 21 yang dibayar perusahaan (juga tampil "
+        "di kolom B).")
 
 
 def section_of(employee, period_end):
@@ -85,6 +93,51 @@ def build(run):
     return sections
 
 
+def money_columns(sections):
+    """(earning columns, every money column in order). THR only when someone has it. The Excel and the Laporan page
+    (G27-1) both take their columns from here, so they can never differ."""
+    earnings = [c for c in EARNINGS if c[0] != "thr" or any(r["thr"] for rows in sections.values() for r in rows)]
+    return earnings, earnings + TOTAL_COLS + DEDUCTIONS + CLOSING_COLS
+
+
+def _text(value):
+    return None if value is None else f"{Decimal(value):f}"
+
+
+def left_text(e, period_end):
+    return f" (keluar {e.end_date:%d/%m/%Y})" if e.end_date and e.end_date <= period_end else ""
+
+
+def report(run):
+    """G27-1: the Daftar gaji as data (money as strings), built from build() and money_columns() like the Excel."""
+    sections = build(run)
+    earnings, cols = money_columns(sections)
+    group = {**{k: "A" for k, _ in earnings}, **{k: "B" for k, _ in DEDUCTIONS}}
+    grand = {k: ZERO for k, _ in cols}
+    out = []
+    for key in (TETAP, TIDAK_TETAP):
+        sub, rows = {k: ZERO for k, _ in cols}, []
+        for n, row in enumerate(sections[key], start=1):
+            e = row["employee"]
+            for k, _ in cols:
+                if row.get(k) is not None:
+                    sub[k] += Decimal(row[k])
+            rows.append({"no": n, "employee": {"id": str(e.pk), "employee_no": e.employee_no, "full_name": e.full_name,
+                                                "position": e.position or ""},
+                         "left": left_text(e, run.period_end).strip(" ()") or None,
+                         "values": {k: _text(row.get(k)) for k, _ in cols},
+                         "check": _text(row["check"]) if abs(row["check"]) >= 1 else None})
+        for k, _ in cols:
+            grand[k] += sub[k]
+        out.append({"key": key, "title": SECTION_TITLES[key], "short": SECTION_TITLES[key][3:], "rows": rows,
+                    "subtotal": {k: _text(v) for k, v in sub.items()}})
+    return {"run": {"id": str(run.pk), "name": run.name, "organization": run.organization.name,
+                    "period_start": run.period_start.isoformat(), "period_end": run.period_end.isoformat(),
+                    "pay_date": run.pay_date.isoformat() if run.pay_date else None, "is_locked": run.is_locked},
+            "columns": [{"key": k, "title": t, "group": group.get(k, "total")} for k, t in cols],
+            "sections": out, "total": {k: _text(v) for k, v in grand.items()}, "note": NOTE}
+
+
 def _num(value):
     if value is None:
         return None
@@ -100,11 +153,7 @@ def workbook(run, cfg):
     from .slip_views import long_date
 
     sections = build(run)
-    earnings = [c for c in EARNINGS if c[0] != "thr" or any(r["thr"] for rows in sections.values() for r in rows)]
-    money_cols = earnings + [("A", "Total (A)")] + DEDUCTIONS + [("B", "Total (B)"),
-                                                                 ("C", "Ditanggung perusahaan (C)"),
-                                                                 ("net", "PENERIMAAN (A-B+C)"),
-                                                                 ("loan_balance", "Sisa Angsuran")]
+    earnings, money_cols = money_columns(sections)                                      # G27-1: shared with Laporan
     ident = ["No.", "No. Karyawan", "Nama", "Posisi"]
     wb = Workbook()
     ws = wb.active
@@ -149,7 +198,7 @@ def workbook(run, cfg):
             r += 1
         for n, row in enumerate(rows, start=1):
             e = row["employee"]
-            name = e.full_name + (f" (keluar {e.end_date:%d/%m/%Y})" if e.end_date and e.end_date <= run.period_end else "")
+            name = e.full_name + left_text(e, run.period_end)
             for i, v in enumerate([n, e.employee_no, name, e.position or ""], start=1):
                 ws.cell(row=r, column=i, value=v).border = box
             for j, (k, _) in enumerate(money_cols, start=len(ident) + 1):
@@ -178,16 +227,22 @@ def workbook(run, cfg):
         cell = ws.cell(row=r, column=j, value=_num(grand[k]))
         cell.number_format, cell.font, cell.fill, cell.border = money, Font(bold=True), PatternFill("solid", fgColor="F8CBAD"), box
     r += 2
-    ws.cell(row=r, column=3, value="Tetap = PKWTT yang sudah lolos magang pada akhir periode. Tidak tetap = PKWT, harian "
-                                   "lepas, borongan, atau masih magang. Ditanggung perusahaan (C) = JHT 2% karyawan dan "
-                                   "PPh 21 yang dibayar perusahaan (juga tampil di kolom B).").font = Font(italic=True,
-                                                                                                         color="555555")
+    ws.cell(row=r, column=3, value=NOTE).font = Font(italic=True, color="555555")
     for i, width in enumerate([5, 12, 28, 20] + [14] * len(money_cols), start=1):
         ws.column_dimensions[get_column_letter(i)].width = width
     ws.freeze_panes = ws.cell(row=7, column=len(ident) + 1)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+class DaftarGajiDataView(APIView):
+    """G27-1: Laporan → Daftar gaji on the screen."""
+    permission_classes = [IsCompanyHR]
+
+    def get(self, request, pk):
+        run = get_object_or_404(PayRun.objects.filter(organization=request.hr_org).select_related("organization"), pk=pk)
+        return Response(report(run))
 
 
 class DaftarGajiView(APIView):
