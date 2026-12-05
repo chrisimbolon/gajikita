@@ -74,6 +74,9 @@ class PayrollSettings(TenantScopedModel):
     late_tolerance_minutes = models.PositiveSmallIntegerField(default=0)
     # G17-1: DKCB Note sheet "tidak clock out tp ada clock in / tidak clock in tp ada clock out: potong 1/2 hari"
     single_tap_half_day = models.BooleanField(default=False, verbose_name="Tap sekali = potong ½ hari")
+    # G25-5b-3 (visit sheet Q41): an approved izin terlambat never cuts ½ / 1 hari; is the per-minute fine still due?
+    late_permit_fine = models.BooleanField(default=True,
+                                           verbose_name="Izin terlambat (disetujui atasan) tetap didenda per menit")
     # G13-4 / G25-5a / G25-5a2: late / early leave long enough = ½ or 1 day instead of the per-minute fine; one
     # table with start dates (engine.py "G25-5a2"; migration 0022 moved the old three fields into it)
     late_rules = models.JSONField(blank=True, default=list, verbose_name="Aturan terlambat & pulang cepat",
