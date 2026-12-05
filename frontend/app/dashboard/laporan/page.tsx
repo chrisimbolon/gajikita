@@ -19,10 +19,15 @@ const num = (v: string | null | undefined) => {
   return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(n);
 };
 
+// G27-1c: right + bottom borders on a "separate" table, so the pinned cells keep their lines while the rest scrolls under
+const line = "1px solid var(--line)";
 const th: CSSProperties = { padding: "8px 10px", fontSize: 11.5, fontWeight: 700, color: "var(--midnight)", background: "#DCE6F1",
-                            border: "1px solid var(--line)", textAlign: "center", verticalAlign: "middle", whiteSpace: "normal", minWidth: 96 };
-const td: CSSProperties = { padding: "6px 10px", fontSize: 13, border: "1px solid var(--line)", textAlign: "right", whiteSpace: "nowrap" };
-const sticky: CSSProperties = { position: "sticky", left: 0, zIndex: 1, textAlign: "left", minWidth: 220, whiteSpace: "normal" };
+                            borderRight: line, borderBottom: line, textAlign: "center", verticalAlign: "middle", whiteSpace: "normal",
+                            minWidth: 96 };
+const td: CSSProperties = { padding: "6px 10px", fontSize: 13, borderRight: line, borderBottom: line, textAlign: "right", whiteSpace: "nowrap" };
+const NO_W = 48;                                                          // No. and Karyawan both stay in view (G27-1c)
+const pinNo: CSSProperties = { position: "sticky", left: 0, zIndex: 1, minWidth: NO_W, width: NO_W, maxWidth: NO_W, textAlign: "center" };
+const sticky: CSSProperties = { position: "sticky", left: NO_W, zIndex: 1, textAlign: "left", minWidth: 220, whiteSpace: "normal" };
 
 function SheetTable({ dg }: { dg: DaftarGaji }) {
   const a = dg.columns.filter((c) => c.group === "A").length + 1;          // + Total (A)
@@ -34,10 +39,10 @@ function SheetTable({ dg }: { dg: DaftarGaji }) {
   );
   return (
     <div style={{ overflowX: "auto", border: "1px solid var(--line)", borderRadius: 10, background: "#FFFFFF" }}>
-      <table style={{ borderCollapse: "collapse", width: "max-content", minWidth: "100%" }}>
+      <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "max-content", minWidth: "100%" }}>
         <thead>
           <tr>
-            <th rowSpan={2} style={{ ...th, minWidth: 40 }}>No.</th>
+            <th rowSpan={2} style={{ ...th, ...pinNo, zIndex: 2 }}>No.</th>
             <th rowSpan={2} style={{ ...th, ...sticky, background: "#DCE6F1", zIndex: 2 }}>Karyawan</th>
             <th colSpan={a} style={th}>PENGHASILAN (A)</th>
             <th colSpan={b} style={th}>PENGURANGAN (B)</th>
@@ -48,15 +53,21 @@ function SheetTable({ dg }: { dg: DaftarGaji }) {
         <tbody>
           {dg.sections.map((s) => (
             <Fragment key={s.key}>
-              <tr><td colSpan={2 + dg.columns.length} style={{ ...td, ...sticky, fontWeight: 800, color: "var(--midnight)", background: "#F4F6F8",
-                                                                 fontSize: 14 }}>{s.title}</td></tr>
+              <tr>
+                <td style={{ ...td, ...pinNo, background: "#F4F6F8" }} />
+                <td style={{ ...td, ...sticky, fontWeight: 800, color: "var(--midnight)", background: "#F4F6F8", fontSize: 14 }}>{s.title}</td>
+                <td colSpan={dg.columns.length} style={{ ...td, background: "#F4F6F8" }} />
+              </tr>
               {s.rows.length === 0 && (
-                <tr><td colSpan={2 + dg.columns.length} style={{ ...td, textAlign: "left", fontStyle: "italic", color: "var(--steel)" }}>
-                  Tidak ada karyawan di bagian ini.</td></tr>
+                <tr>
+                  <td style={{ ...td, ...pinNo, background: "#FFFFFF" }} />
+                  <td style={{ ...td, ...sticky, background: "#FFFFFF", fontStyle: "italic", color: "var(--steel)" }}>Tidak ada karyawan di bagian ini.</td>
+                  <td colSpan={dg.columns.length} style={{ ...td, background: "#FFFFFF" }} />
+                </tr>
               )}
               {s.rows.map((r) => (
                 <tr key={r.employee.id}>
-                  <td style={{ ...td, textAlign: "center" }}>{r.no}</td>
+                  <td style={{ ...td, ...pinNo, background: "#FFFFFF" }}>{r.no}</td>
                   <td style={{ ...td, ...sticky, background: "#FFFFFF" }}>
                     <div style={{ fontWeight: 600 }}>{r.employee.full_name}{r.left ? <span style={{ color: "var(--steel)", fontWeight: 400 }}> ({r.left})</span> : null}</div>
                     <div style={{ fontSize: 11.5, color: "var(--steel)" }}>{r.employee.employee_no}{r.employee.position ? ` · ${r.employee.position}` : ""}</div>
@@ -66,14 +77,14 @@ function SheetTable({ dg }: { dg: DaftarGaji }) {
                 </tr>
               ))}
               <tr>
-                <td style={{ ...td, background: "#D9D9D9" }} />
+                <td style={{ ...td, ...pinNo, background: "#D9D9D9" }} />
                 <td style={{ ...td, ...sticky, background: "#D9D9D9", fontWeight: 700 }}>Jumlah {s.short}</td>
                 {dg.columns.map((c) => cell(c, s.subtotal[c.key], "#D9D9D9", true))}
               </tr>
             </Fragment>
           ))}
           <tr>
-            <td style={{ ...td, background: "#F8CBAD" }} />
+            <td style={{ ...td, ...pinNo, background: "#F8CBAD" }} />
             <td style={{ ...td, ...sticky, background: "#F8CBAD", fontWeight: 800, color: "var(--midnight)" }}>TOTAL Tetap + Tidak Tetap</td>
             {dg.columns.map((c) => cell(c, dg.total[c.key], "#F8CBAD", true))}
           </tr>
