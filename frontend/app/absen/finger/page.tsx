@@ -87,6 +87,13 @@ export default function FingerPage() {
     );
   }
 
+  // G25-5b-3: the time starts at the shift's masuk / pulang; for today only a time already past
+  const defTime = home.shift ? (kind === "in" ? home.shift.start : home.shift.end) : "";
+  const n = new Date();
+  const nowHM = `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`;
+  const isToday = date === home.today;
+  const shown = time || (isToday && defTime > nowHM ? "" : defTime);
+
   return (
     <div>
       <div style={{ background: "var(--midnight)", color: "#FFFFFF", borderRadius: 20, padding: "16px 20px 18px", marginBottom: 14 }}>
@@ -135,6 +142,9 @@ export default function FingerPage() {
         </div>
       )}
 
+      {!home.atasan && home.is_atasan ? (                                                     /* G25-5b-3 */
+        <div style={{ ...small, margin: "0 4px 14px" }}>Lupa finger Anda sendiri: belum ada atasan di SeeGaji (diatur HR).</div>
+      ) : (
       <div className="card" style={{ padding: 16, marginBottom: 14 }}>
         <div className="label" style={{ marginBottom: 2 }}>Ajukan lupa finger</div>
         {!home.atasan ? (
@@ -155,13 +165,15 @@ export default function FingerPage() {
               <label><div style={label}>Tanggal</div>
                 <input className="input" type="date" value={date} max={home.today} style={field} onChange={(e) => setDate(e.target.value)} /></label>
               <label><div style={label}>Jam {kind === "in" ? "masuk" : "pulang"}</div>
-                <input className="input" type="time" value={time} style={field} onChange={(e) => setTime(e.target.value)} /></label>
+                <input className="input" type="time" value={shown} max={isToday ? nowHM : undefined} style={field}
+                       onChange={(e) => setTime(e.target.value)} /></label>
             </div>
+            {isToday && <div style={{ ...small, marginTop: 6 }}>Untuk hari ini, hanya jam yang sudah lewat.</div>}
             <label style={{ display: "block", marginTop: 10 }}><div style={label}>Alasan</div>
               <input className="input" value={reason} maxLength={200} placeholder="mis. Lupa finger pulang, buru-buru" style={field}
                      onChange={(e) => setReason(e.target.value)} /></label>
-            <button className="btn-marigold" disabled={busy || !time || reason.trim().length < 3}
-                    onClick={() => run(() => forgotApi.ask({ date, kind, time, reason }), "Pengajuan gagal dikirim. Periksa sinyal lalu coba lagi.",
+            <button className="btn-marigold" disabled={busy || !shown || reason.trim().length < 3}
+                    onClick={() => run(() => forgotApi.ask({ date, kind, time: shown, reason }), "Pengajuan gagal dikirim. Periksa sinyal lalu coba lagi.",
                                        () => { setReason(""); setTime(""); })}
                     style={{ width: "100%", justifyContent: "center", padding: "12px 0", fontSize: 15, borderRadius: 12, marginTop: 12,
                              display: "flex", alignItems: "center", gap: 6 }}>
@@ -170,6 +182,7 @@ export default function FingerPage() {
           </>
         )}
       </div>
+      )}
 
       <div className="card" style={{ padding: 16 }}>
         <div className="label" style={{ marginBottom: 2 }}>Pengajuan saya</div>

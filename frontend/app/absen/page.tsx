@@ -18,8 +18,9 @@ import {
 } from "@/lib/attendance";
 import { tokenStorage } from "@/lib/auth";
 import { workerLeaveApi } from "@/lib/api/leave";
-import { CalendarOff, ChevronRight, CloudOff, Fingerprint, Loader2, LogIn, LogOut, MapPin, Navigation, Repeat, Timer, Truck } from "lucide-react";
+import { CalendarOff, ChevronRight, Clock, CloudOff, Fingerprint, Loader2, LogIn, LogOut, MapPin, Navigation, Repeat, Timer, Truck } from "lucide-react";
 import { forgotApi } from "@/lib/api/forgot";                                              // G25-5b-2
+import { latePermitApi } from "@/lib/api/latePermit";                                      // G25-5b-3
 import { productionApi } from "@/lib/api/production";                                    // G26-2
 import { teamOvertimeApi } from "@/lib/api/teamOvertime";                                  // G25-1
 import Link from "next/link";
@@ -61,11 +62,13 @@ export default function AbsenPage() {
   const [otAnswer, setOtAnswer] = useState(0);             // G25-1: lembur waiting for me (G25-1b: + rencana, decisions)
   const [operatorOf, setOperatorOf] = useState(0);         // G26-2: the Produksi jenis I fill in
   const [forgotWaiting, setForgotWaiting] = useState(0);   // G25-5b-2: lupa finger of my crew waiting for me
+  const [permitWaiting, setPermitWaiting] = useState(0);   // G25-5b-3: izin terlambat of my crew waiting for me
 
   useEffect(() => {
     if (!tokenStorage.getAccess()) return;
     workerLeaveApi.mine().then((m) => setLeaveWaiting(m.to_approve.length)).catch(() => { /* no signal: no badge */ });
     forgotApi.brief().then(setForgotWaiting).catch(() => { /* no signal: no badge */ });               // G25-5b-2
+    latePermitApi.brief().then(setPermitWaiting).catch(() => { /* no signal: no badge */ });           // G25-5b-3
     teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0) + (b.to_verify ?? 0) + (b.to_dl ?? 0)))   // G25-3b
       .catch(() => { /* no signal: no badge */ });
     productionApi.brief().then(setOperatorOf).catch(() => { /* no signal: no card */ });              // G26-2
@@ -344,6 +347,21 @@ export default function AbsenPage() {
         {forgotWaiting > 0 && (
           <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999, padding: "2px 10px",
                          fontWeight: 800, fontSize: 13 }}>{forgotWaiting} perlu disetujui</span>
+        )}
+        <ChevronRight size={18} style={{ color: "var(--steel)" }} />
+      </Link>
+
+      {/* izin terlambat (G25-5b-3) */}
+      <Link href="/absen/terlambat" className="card" style={{ padding: "14px 16px", marginBottom: 10, display: "flex", alignItems: "center",
+                                                         gap: 12, textDecoration: "none", color: "var(--ink)" }}>
+        <Clock size={20} style={{ color: "var(--midnight)" }} />
+        <div style={{ flexGrow: 1 }}>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>Izin terlambat</div>
+          <div style={{ fontSize: 13, color: "var(--steel)" }}>Ajukan sebelum datang, disetujui atasan</div>
+        </div>
+        {permitWaiting > 0 && (
+          <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999, padding: "2px 10px",
+                         fontWeight: 800, fontSize: 13 }}>{permitWaiting} perlu disetujui</span>
         )}
         <ChevronRight size={18} style={{ color: "var(--steel)" }} />
       </Link>
