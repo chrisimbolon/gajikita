@@ -10,7 +10,7 @@ from apps.payroll.payrun_views import (ItemDeleteView, LineDetailView, LineItems
                                        RunLockView, RunRecalculateView, SettingsView)
 from apps.payroll.payrun_views import LineRecalculateView                                  # G21-2
 from apps.payroll.slip_views import SlipsView, TransfersView
-from apps.payroll.daftar_gaji import DaftarGajiView                                            # G24-1
+from apps.payroll.daftar_gaji import DaftarGajiDataView, DaftarGajiView                        # G24-1, G27-1
 from apps.payroll.item_grid import ItemGridView                                            # G13
 from apps.payroll.production import HrProductionDayView, HrProductionDeleteView, HrProductionView   # G26-2, G26-3
 from apps.payroll.loan_views import LoanDetailView, LoanListView                            # G13 part 2
@@ -140,6 +140,7 @@ urlpatterns = [
          name="hr-payroll-line-recalc"),                                                     # G21-2
     path("payroll/runs/<uuid:pk>/items/<uuid:item_id>/",         ItemDeleteView.as_view(),     name="hr-payroll-item"),
     path("payroll/runs/<uuid:pk>/items/grid/",                   ItemGridView.as_view(),       name="hr-payroll-item-grid"),   # G13
+    path("payroll/runs/<uuid:pk>/daftar-gaji/data/",             DaftarGajiDataView.as_view(), name="hr-payroll-daftar-gaji-data"),  # G27-1
     path("payroll/runs/<uuid:pk>/slips/",                        SlipsView.as_view(),          name="hr-payroll-slips"),
     path("payroll/runs/<uuid:pk>/transfers/",                    TransfersView.as_view(),      name="hr-payroll-transfers"),
     path("payroll/runs/<uuid:pk>/daftar-gaji/",                  DaftarGajiView.as_view(),     name="hr-payroll-daftar-gaji"),  # G24-1
