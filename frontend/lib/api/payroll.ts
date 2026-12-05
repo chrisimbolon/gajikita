@@ -39,6 +39,7 @@ export interface PayrollSettings {
   late_fine_per_minute:         string;
   late_tolerance_minutes:       number;
   single_tap_half_day?:         boolean;  // G17-1
+  late_permit_fine?:            boolean;  // G25-5b-3: izin terlambat (disetujui atasan) tetap didenda per menit
   late_rules?:                  LateRuleVersion[];   // G25-5a2: one table with start dates (backend engine.py)
   breakfast_needs_overtime?:    boolean;  // G13-4: breakfast only with an SPL (paid overtime that day)
   meal_needs_overtime?:         boolean;  // G23-1: 'pulang malam' meal only with that day's overtime approved

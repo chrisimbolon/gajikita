@@ -20,6 +20,7 @@ export interface ForgotRow {
 export interface ForgotHome {
   employee: { id: string; full_name: string; employee_no: string };
   atasan: string | null; is_atasan: boolean; today: string;
+  shift?: { start: string; end: string } | null;          // G25-5b-3: the time field starts at the shift's masuk / pulang
   mine: ForgotRow[];
   team: { waiting: ForgotRow[]; recent: ForgotRow[] };
   to_decide: number;

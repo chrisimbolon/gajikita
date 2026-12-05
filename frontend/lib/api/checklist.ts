@@ -5,6 +5,7 @@
 // =============================================================================
 import api from "@/lib/api";
 import type { ForgotRow } from "@/lib/api/forgot";                                          // G25-5b-2
+import type { PermitRow } from "@/lib/api/latePermit";                                      // G25-5b-3
 
 export interface CkEmployee { id: string; employee_no: string; full_name: string }
 export interface CkNote { code: string; text: string }
@@ -21,7 +22,8 @@ export interface CkDLPerson {                                                   
 }
 export interface CkDL { days: number; people: CkDLPerson[] }
 export interface CkMissingDay extends CkDayBase { kind: string; forgiven: boolean; cut: boolean }
-export interface CkLateDay extends CkDayBase { late: number; early: number; charged: number; half: number; rupiah: number; forgiven: boolean }
+export interface CkLateDay extends CkDayBase { late: number; early: number; charged: number; half: number; rupiah: number; forgiven: boolean;
+  permit?: string; permit_ok?: boolean }                                                  // G25-5b-3: izin terlambat s/d HH:MM
 export interface CkOvertimePerson { employee: CkEmployee; days: CkOvertimeDay[]; proposed: number; atasan?: string | null }
 export interface CkMissingPerson { employee: CkEmployee; days: CkMissingDay[]; cut_days: number; rupiah: number }
 export interface CkLatePerson { employee: CkEmployee; days: CkLateDay[]; minutes: number; rupiah: number; count: number; half_days: number }
@@ -40,6 +42,7 @@ export interface CkConflictPerson { employee: CkEmployee; items: CkConflict[] }
 export interface Checklist {
   month: string; label: string; start: string; end: string; prev: string; next: string;
   rules: { late_fine_per_minute: string; late_tolerance_minutes: number; fine_set: boolean; single_tap_half_day: boolean; overtime_cap_minutes: number | null;
+    late_permit_fine?: boolean;                                                              // G25-5b-3
            late_rules_text: string;                                                       // G25-5a2
            overtime_mode?: string; overtime_rounding?: string; rest_day_rate?: string | null };   // G24-2
   no_track: CkNoTrack[];
@@ -51,6 +54,7 @@ export interface Checklist {
   dl?: CkDL;                                                                                 // G25-3
   leave_open?: { count: number; waiting_hr: number };                                        // G25-5b-1
   forgot?: { approved: number; waiting: number; rows: ForgotRow[] };                         // G25-5b-2: lupa finger
+  late_permits?: { approved: number; waiting: number; rows: PermitRow[] };                   // G25-5b-3: izin terlambat
   missing: { days: number; cut_days: number; rupiah: number; people: CkMissingPerson[] };
   late: { count: number; minutes: number; half_days: number; rupiah: number; people: CkLatePerson[] };
   conflicts: { days: number; people: CkConflictPerson[] };                                  // G20-2
