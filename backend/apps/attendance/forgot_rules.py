@@ -96,6 +96,11 @@ def day_problem(kind, at, first_in, last_out, next_start=None):
     return None
 
 
+def duplicate_text(kind):
+    """G27-6b: one request per tap. The POST refuses with this, and the phone's check says it before sending."""
+    return f"Sudah ada pengajuan lupa finger {KINDS[kind].lower()} untuk tanggal itu."
+
+
 def decide_problem(status, decision, today, period_end):
     """The atasan's Setujui / Tolak."""
     if decision not in DECISIONS:

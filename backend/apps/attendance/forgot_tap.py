@@ -183,7 +183,7 @@ class ForgotHomeView(APIView):
         with transaction.atomic():
             if ForgotTapRequest.objects.select_for_update().filter(employee=me, date=d, kind=kind,
                                                                    status__in=[F.PENDING, F.APPROVED]).exists():
-                return _bad(f"Sudah ada pengajuan lupa finger {F.KINDS[kind].lower()} untuk tanggal itu.")
+                return _bad(F.duplicate_text(kind))                                          # G27-6b: shared text
             x = ForgotTapRequest.objects.create(organization=org, employee=me, date=d, kind=kind,
                                                 time=v["time"].replace(second=0, microsecond=0), occurred_at=at,
                                                 reason=reason)
@@ -227,6 +227,8 @@ class ForgotCheckView(APIView):
         out["problem"] = (F.ask_problem(kind, d, at, _local(timezone.now()), today, bool(me.mandor_id), None,
                                         period_end(me.organization, d))
                           or (LOCKED if _is_locked(me.organization, me.pk, d, d) else None)
+                          or (F.duplicate_text(kind) if ForgotTapRequest.objects.filter(               # G27-6b
+                              employee=me, date=d, kind=kind, status__in=[F.PENDING, F.APPROVED]).exists() else None)
                           or F.day_problem(kind, at, first_in, last_out, next_start(me, d)))
         return Response(out)
 

@@ -14,18 +14,20 @@ sees in Rekap Absensi, and fixes a missing tap from the day itself.
   * The machine file comes late (HR imports it): a day after what the last file covers, which would read as
     A / TP / TM only because the file isn't in yet, is "Belum ada data mesin" (grey), never red. Covered = before the
     day the last file was imported AND not after the last day that file has taps for.
+    G27-6b: a day HR has already corrected (Ubah jam) or decided is known, so it is never grey.
   * A TP / TM day offers "Ajukan lupa finger" (date and masuk / pulang filled in) only while the lupa finger rules
     allow it: the current, unlocked period (the 25th cut-off), a day already past, an atasan to send it to, and no
     request for it already waiting or approved. A closed period is read-only.
 """
 from datetime import date as Date, timedelta
 
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import ClockEvent, ForgotTapRequest
+from .models import AttendanceDay, ClockEvent, ForgotTapRequest
 
 MON = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
 DOW = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
@@ -52,14 +54,16 @@ def covered_until(last_import, last_tap_day):
     return min(limit, last_tap_day) if last_tap_day else limit
 
 
-def shape_days(cells, today, covered, can_fix, requests, counted):
+def shape_days(cells, today, covered, can_fix, requests, counted, hr_days=frozenset()):
     """Rekap cells (rekap_codes.day_cell) -> the worker's days. Pure.
-    requests: {(date, kind): {"status", "time", "next_day"}} of lupa finger; counted: minutes -> counted minutes."""
+    requests: {(date, kind): {"status", "time", "next_day"}} of lupa finger; counted: minutes -> counted minutes;
+    hr_days (G27-6b): dates HR corrected or decided, never grey."""
     out = []
     for c in cells:
         d = Date.fromisoformat(c["d"])
         code, label = c["c"], c["l"]
-        no_data = covered is not None and d > covered and d < today and code in GREY_CODES
+        no_data = (covered is not None and d > covered and d < today and code in GREY_CODES
+                   and d not in hr_days)
         if no_data:
             code, label = "?", NO_DATA
         if d >= today and code in GREY_CODES:                  # today and later: not judged yet
@@ -132,8 +136,11 @@ def build(me, month=None):
         tap = _local(x.occurred_at)
         requests[(x.date, x.kind)] = {"status": x.status, "status_text": status_text[x.status],
                                       "time": f"{x.time:%H:%M}", "next_day": bool(tap and tap.date() > x.date)}
+    hr_days = set(AttendanceDay.objects.filter(employee=me, date__gte=start, date__lte=end)               # G27-6b
+                  .filter(Q(hr_in__isnull=False) | Q(hr_out__isnull=False) | ~Q(decision=""))
+                  .values_list("date", flat=True))
     days = shape_days(cells, today, covered, can_fix, {k: v for k, v in requests.items() if v["status"] in OPEN},
-                      lambda m: counted(m, cfg))
+                      lambda m: counted(m, cfg), hr_days)
     for x in days:                                                        # a refused request: say so, offer again
         k = (Date.fromisoformat(x["date"]), FIX.get(x["code"]))
         if x["forgot"] is None and k in requests:
