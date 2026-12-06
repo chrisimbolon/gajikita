@@ -3,15 +3,17 @@
 // /absen/finger — lupa finger on the phone (G25-5b-2, 5 Des 2026). Mirrors backend/apps/attendance/forgot_tap.py.
 // The worker asks for one missing tap (masuk or pulang, the time, a reason) until the payroll period of that date
 // ends; his atasan approves or refuses here too. Approved = a tap at that time: the day is complete.
+// G27-5: a pulang earlier than that day's masuk is the next morning (lembur past midnight); the page asks the server
+// (/check/) what the time means and shows "besok (Jum 6 Nov)" or why not, before anything is sent.
 // =============================================================================
-import { ForgotHome, ForgotKind, ForgotRow, forgotApi } from "@/lib/api/forgot";
+import { ForgotCheck, ForgotHome, ForgotKind, ForgotRow, forgotApi } from "@/lib/api/forgot";
 import { periodText } from "@/lib/api/leave";
 import { errorMessage } from "@/lib/api/worker";
 import { tokenStorage } from "@/lib/auth";
 import { todayISO } from "@/lib/format";
 import { ArrowLeft, Check, Fingerprint, Loader2, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface Notice { tone: "ok" | "error"; text: string }
 const small: React.CSSProperties = { fontSize: 13, color: "var(--steel)" };
@@ -20,7 +22,8 @@ const label: React.CSSProperties = { fontSize: 13, fontWeight: 600, marginBottom
 const linkBtn: React.CSSProperties = { background: "none", border: "none", color: "var(--steel)", fontSize: 13, padding: 0 };
 const COLOR: Record<string, string> = { approved: "#2E7D4F", rejected: "var(--danger)", cancelled: "var(--steel)", pending: "#9A6700" };
 
-const line = (r: ForgotRow) => `${periodText(r.date, r.date)} · ${r.kind_label.toLowerCase()} jam ${r.time}`;
+const line = (r: ForgotRow) => `${periodText(r.date, r.date)} · ${r.kind_label.toLowerCase()} jam ${r.time}`
+  + (r.next_day ? ` (besok, ${r.tap_day})` : "");                                                         // G27-5
 
 function CrewCard({ r, busy, onDecide }: { r: ForgotRow; busy: boolean; onDecide: (d: "approved" | "rejected", note: string) => void }) {
   const [rejecting, setRejecting] = useState(false);
@@ -61,6 +64,30 @@ export default function FingerPage() {
   const [kind, setKind] = useState<ForgotKind>("out");
   const [time, setTime] = useState("");
   const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState<{ key: string; c: ForgotCheck } | null>(null);       // G27-5
+  const seq = useRef(0);
+
+  // G25-5b-3: the time starts at the shift's masuk / pulang; for today only a time already past
+  const defTime = home?.shift ? (kind === "in" ? home.shift.start : home.shift.end) : "";
+  const n = new Date();
+  const nowHM = `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`;
+  const isToday = !!home && date === home.today;
+  const shown = time || (isToday && defTime > nowHM ? "" : defTime);
+  const key = `${date}|${kind}|${shown}`;
+  const canAsk = !!home?.atasan;
+
+  // G27-5: ask the server what this date / time means (the same rules as sending), a moment after typing stops
+  useEffect(() => {
+    if (!canAsk || !date) return;
+    const id = ++seq.current;
+    const timer = setTimeout(() => {
+      forgotApi.check(date, kind, shown || undefined)
+        .then((c) => { if (id === seq.current) setChecked({ key, c }); })
+        .catch(() => { if (id === seq.current) setChecked(null); });                // the POST still checks
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [canAsk, date, kind, shown, key]);
+  const chk = checked && checked.key === key ? checked.c : null;
 
   const load = useCallback(async () => {
     try { setHome(await forgotApi.home()); }
@@ -87,13 +114,7 @@ export default function FingerPage() {
     );
   }
 
-  // G25-5b-3: the time starts at the shift's masuk / pulang; for today only a time already past
-  const defTime = home.shift ? (kind === "in" ? home.shift.start : home.shift.end) : "";
-  const n = new Date();
-  const nowHM = `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`;
-  const isToday = date === home.today;
-  const shown = time || (isToday && defTime > nowHM ? "" : defTime);
-
+  // G27-5: the time defaults (defTime, shown) are worked out above, before the page waits for its data
   return (
     <div>
       <div style={{ background: "var(--midnight)", color: "#FFFFFF", borderRadius: 20, padding: "16px 20px 18px", marginBottom: 14 }}>
@@ -169,10 +190,25 @@ export default function FingerPage() {
                        onChange={(e) => setTime(e.target.value)} /></label>
             </div>
             {isToday && <div style={{ ...small, marginTop: 6 }}>Untuk hari ini, hanya jam yang sudah lewat.</div>}
+            {chk && (                                                                                  /* G27-5 */
+              <div style={{ marginTop: 8 }}>
+                <div style={small}>
+                  Tap tercatat hari itu: masuk {chk.first_in ?? "–"} · pulang {chk.last_out ?? "–"}
+                  {chk.last_out_day ? ` (${chk.last_out_day})` : ""}
+                </div>
+                {chk.next_day && !chk.problem && (
+                  <div style={{ marginTop: 6, background: "#FFF4D6", color: "#6A4400", borderRadius: 8, padding: "8px 10px",
+                                fontSize: 14, fontWeight: 700 }}>
+                    Pulang {shown} · besok ({chk.tap_day}), lewat tengah malam.
+                  </div>
+                )}
+                {chk.problem && <div style={{ marginTop: 6, color: "var(--danger)", fontSize: 13.5, fontWeight: 600 }}>{chk.problem}</div>}
+              </div>
+            )}
             <label style={{ display: "block", marginTop: 10 }}><div style={label}>Alasan</div>
               <input className="input" value={reason} maxLength={200} placeholder="mis. Lupa finger pulang, buru-buru" style={field}
                      onChange={(e) => setReason(e.target.value)} /></label>
-            <button className="btn-marigold" disabled={busy || !shown || reason.trim().length < 3}
+            <button className="btn-marigold" disabled={busy || !shown || reason.trim().length < 3 || !!chk?.problem}
                     onClick={() => run(() => forgotApi.ask({ date, kind, time: shown, reason }), "Pengajuan gagal dikirim. Periksa sinyal lalu coba lagi.",
                                        () => { setReason(""); setTime(""); })}
                     style={{ width: "100%", justifyContent: "center", padding: "12px 0", fontSize: 15, borderRadius: 12, marginTop: 12,

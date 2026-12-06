@@ -2,8 +2,8 @@ from django.urls import include, path
 
 from apps.payroll.production import ProductionDayView, ProductionDeleteView, ProductionHomeView   # G26-2, G26-3
 
-from apps.attendance.forgot_tap import (ForgotCancelView, ForgotDecideView, ForgotHomeView,      # G25-5b-2
-                                        ForgotWithdrawView)
+from apps.attendance.forgot_tap import (ForgotCancelView, ForgotCheckView, ForgotDecideView,    # G25-5b-2, G27-5
+                                        ForgotHomeView, ForgotWithdrawView)
 
 from apps.attendance.late_permit import (LatePermitCancelView, LatePermitDecideView, LatePermitHomeView,   # G25-5b-3
                                          LatePermitWithdrawView)
@@ -21,6 +21,7 @@ urlpatterns = [
     path("late-permit/<uuid:pk>/withdraw/", LatePermitWithdrawView.as_view(), name="worker-late-permit-withdraw"),
     path("late-permit/<uuid:pk>/decide/", LatePermitDecideView.as_view(), name="worker-late-permit-decide"),
     path("late-permit/<uuid:pk>/cancel/", LatePermitCancelView.as_view(), name="worker-late-permit-cancel"),
+    path("forgot/check/", ForgotCheckView.as_view(), name="worker-forgot-check"),                        # G27-5
     path("forgot/<uuid:pk>/withdraw/", ForgotWithdrawView.as_view(), name="worker-forgot-withdraw"),
     path("forgot/<uuid:pk>/decide/", ForgotDecideView.as_view(), name="worker-forgot-decide"),
     path("forgot/<uuid:pk>/cancel/", ForgotCancelView.as_view(), name="worker-forgot-cancel"),
