@@ -122,7 +122,7 @@ class ForgotApiTests(base.PayRunTests):
 
     def test_what_the_phone_refuses(self):
         self.assertIn("sudah ada (jam 07:55)", self.ask(kind="in", at="07:50").data["message"])
-        self.assertIn("sesudah jam masuk", self.ask(at="07:00").data["message"])
+        self.assertIn("sesudah jam masuk", self.ask(at="07:55").data["message"])   # G27-5: 07:00 = next morning now
         self.assertIn("tidak ada tap sama sekali", self.ask(d=date(2026, 10, 7)).data["message"])   # absent that day
         self.assertIn("belum lewat", self.ask(d=date(2026, 10, 27)).data["message"])
         self.assertIn("Jamnya belum lewat", self.ask(d=TODAY, at="17:00").data["message"])

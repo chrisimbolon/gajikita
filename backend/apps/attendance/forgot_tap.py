@@ -9,6 +9,8 @@ G25-5b-2 (5 Des 2026) — lupa finger on the phone (/absen/finger). The rules ar
     GET  /api/worker/forgot/?brief=1              {"to_decide": n} for the home badge
     POST /api/worker/forgot/                      {date, kind: "in" | "out", time: "HH:MM", reason}
     POST /api/worker/forgot/<id>/withdraw/        take it back while it waits
+    GET  /api/worker/forgot/check/?date=&kind=&time=   G27-5: what the asked time means before sending (the same
+                                                  rules as the POST): the day's taps, "besok (Jum 6 Nov)", or why not
   Atasan (for his own crew):
     POST /api/worker/forgot/<id>/decide/          {decision: "approved" | "rejected", note}
     POST /api/worker/forgot/<id>/cancel/          undo his own approval (a mistake) while the period is open
@@ -20,7 +22,7 @@ one tap when the atasan cancels his approval; the request keeps its status. Ever
 taps in the day panel (Sumber) and all requests of the period in Siap gajian?.
 """
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -62,12 +64,30 @@ def day_now(employee, d):
     return _local(r.first_in), _local(r.last_out)
 
 
-def tap_at(employee, d, t, kind):
-    """The aware datetime of the asked tap (night shifts: a pulang after midnight is the next calendar day)."""
+def shift_of(employee, d):
     day = AttendanceDay.objects.filter(employee=employee, date=d).select_related("shift").first()
-    shift = (day.shift if day and day.shift_id else None) or employee.default_shift
-    naive = F.moment(d, t, kind, shift.start_time if shift else None, shift.end_time if shift else None)
+    return (day.shift if day and day.shift_id else None) or employee.default_shift
+
+
+def tap_at(employee, d, t, kind, first_in=None):
+    """The aware datetime of the asked tap. A pulang after midnight is the next calendar day: on a night shift, and
+    (G27-5) on any shift when it is earlier than the day's masuk (first_in, local naive)."""
+    shift = shift_of(employee, d)
+    naive = F.moment(d, t, kind, shift.start_time if shift else None, shift.end_time if shift else None, first_in)
     return timezone.make_aware(naive, timezone.get_current_timezone())
+
+
+def next_start(employee, d):
+    """G27-5: the shift's masuk time, the latest a next-morning pulang may be."""
+    shift = shift_of(employee, d)
+    return shift.start_time if shift else None
+
+
+def when(x):
+    """G27-5: {"next_day", "tap_day"} of a request whose tap is on the next morning ("Jum 6 Nov")."""
+    tap = _local(x.occurred_at)
+    nxt = bool(tap and tap.date() > x.date)
+    return {"next_day": nxt, "tap_day": F.day_label(tap.date()) if nxt else ""}
 
 
 def _emp(e):
@@ -78,7 +98,7 @@ def _row(x, **extra):
     return {"id": str(x.pk), "employee": _emp(x.employee), "date": x.date.isoformat(), "kind": x.kind,
             "kind_label": F.KINDS.get(x.kind, x.kind), "time": f"{x.time:%H:%M}", "reason": x.reason,
             "status": x.status, "status_text": STATUS_TEXT.get(x.status, x.status), "decided_by": x.decided_by_name,
-            "decision_note": x.decision_note, **extra}
+            "decision_note": x.decision_note, **when(x), **extra}
 
 
 def home(me, brief=False):
@@ -116,7 +136,9 @@ def home(me, brief=False):
 
 
 def _span(x):
-    return f"{F.KINDS[x.kind].lower()} {x.date:%d-%m-%Y} jam {x.time:%H:%M}"
+    w = when(x)
+    return (f"{F.KINDS[x.kind].lower()} {x.date:%d-%m-%Y} jam {x.time:%H:%M}"
+            + (f" (besok, {w['tap_day']})" if w["next_day"] else ""))                            # G27-5
 
 
 class AskInput(serializers.Serializer):
@@ -147,15 +169,15 @@ class ForgotHomeView(APIView):
         d, kind, reason = v["date"], v["kind"], v["reason"].strip()
         org = me.organization
         today = timezone.localdate()
-        at = tap_at(me, d, v["time"].replace(second=0, microsecond=0), kind)
+        first_in, last_out = day_now(me, d)                                  # G27-5: before the time is read
+        at = tap_at(me, d, v["time"].replace(second=0, microsecond=0), kind, first_in)
         problem = F.ask_problem(kind, d, _local(at), _local(timezone.now()), today, bool(me.mandor_id), reason,
                                 period_end(org, d))
         if problem:
             return _bad(problem)
         if _is_locked(org, me.pk, d, d):
             return _bad(LOCKED)
-        first_in, last_out = day_now(me, d)
-        problem = F.day_problem(kind, _local(at), first_in, last_out)
+        problem = F.day_problem(kind, _local(at), first_in, last_out, next_start(me, d))
         if problem:
             return _bad(problem)
         with transaction.atomic():
@@ -171,6 +193,42 @@ class ForgotHomeView(APIView):
         body = home(me)
         body["message"] = "Pengajuan lupa finger terkirim. Tunggu keputusan atasan Anda."
         return Response(body, status=status.HTTP_201_CREATED)
+
+
+class ForgotCheckView(APIView):
+    """G27-5: GET ?date=YYYY-MM-DD&kind=in|out[&time=HH:MM] -> what that tap would be, before the worker sends it.
+    The same rules as the POST (reason and duplicates aside), so the phone never promises what the POST refuses."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        me, refused = _me_or_403(request)
+        if refused:
+            return refused
+        q = request.query_params
+        try:
+            d = datetime.strptime(q.get("date", ""), "%Y-%m-%d").date()
+            t = datetime.strptime(q["time"], "%H:%M").time() if q.get("time") else None
+        except (ValueError, KeyError):
+            return _bad("Periksa tanggal dan jamnya.")
+        kind = q.get("kind", F.OUT)
+        if kind not in F.KINDS:
+            return _bad("Pilih: lupa absen masuk atau lupa absen pulang.")
+        today = timezone.localdate()
+        first_in, last_out = day_now(me, d) if d <= today else (None, None)
+        out = {"date": d.isoformat(), "first_in": f"{first_in:%H:%M}" if first_in else None,
+               "last_out": f"{last_out:%H:%M}" if last_out else None,
+               "last_out_day": (F.day_label(last_out.date()) if last_out and last_out.date() > d else ""),
+               "next_day": False, "tap_day": "", "problem": None}
+        if t is None:
+            return Response(out)
+        at = _local(tap_at(me, d, t, kind, first_in))
+        out["next_day"] = at.date() > d
+        out["tap_day"] = F.day_label(at.date()) if out["next_day"] else ""
+        out["problem"] = (F.ask_problem(kind, d, at, _local(timezone.now()), today, bool(me.mandor_id), None,
+                                        period_end(me.organization, d))
+                          or (LOCKED if _is_locked(me.organization, me.pk, d, d) else None)
+                          or F.day_problem(kind, at, first_in, last_out, next_start(me, d)))
+        return Response(out)
 
 
 class ForgotWithdrawView(APIView):
@@ -230,7 +288,7 @@ class ForgotDecideView(APIView):
                 if _is_locked(org, emp.pk, x.date, x.date):
                     return _bad(LOCKED)
                 first_in, last_out = day_now(emp, x.date)                    # the finger file may have it by now
-                problem = F.day_problem(x.kind, _local(x.occurred_at), first_in, last_out)
+                problem = F.day_problem(x.kind, _local(x.occurred_at), first_in, last_out, next_start(emp, x.date))
                 if problem:
                     return _bad(f"{problem} Tolak pengajuan ini.")
                 day, _ = AttendanceDay.objects.get_or_create(
@@ -253,8 +311,10 @@ class ForgotDecideView(APIView):
                          after={"status": x.status, "event": str(x.event_id) if x.event_id else None,
                                 "note": x.decision_note})
         body = home(me)
-        body["message"] = (f"Lupa finger {emp.full_name} disetujui: tap {F.KINDS[x.kind].lower()} jam {x.time:%H:%M} "
-                           f"ditambahkan." if decision == F.APPROVED else f"Lupa finger {emp.full_name} ditolak.")
+        nxt = when(x)                                                                              # G27-5
+        later = f" (besok, {nxt['tap_day']})" if nxt["next_day"] else ""
+        body["message"] = (f"Lupa finger {emp.full_name} disetujui: tap {F.KINDS[x.kind].lower()} jam {x.time:%H:%M}"
+                           f"{later} ditambahkan." if decision == F.APPROVED else f"Lupa finger {emp.full_name} ditolak.")
         return Response(body)
 
 
