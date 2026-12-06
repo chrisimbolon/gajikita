@@ -8,6 +8,8 @@ from apps.attendance.forgot_tap import (ForgotCancelView, ForgotCheckView, Forgo
 from apps.attendance.late_permit import (LatePermitCancelView, LatePermitDecideView, LatePermitHomeView,   # G25-5b-3
                                          LatePermitWithdrawView)
 
+from apps.attendance.my_days import MyDaysView                                                   # G27-6
+
 from .views import WorkerLoginView, WorkerPinView
 
 urlpatterns = [
@@ -22,6 +24,7 @@ urlpatterns = [
     path("late-permit/<uuid:pk>/decide/", LatePermitDecideView.as_view(), name="worker-late-permit-decide"),
     path("late-permit/<uuid:pk>/cancel/", LatePermitCancelView.as_view(), name="worker-late-permit-cancel"),
     path("forgot/check/", ForgotCheckView.as_view(), name="worker-forgot-check"),                        # G27-5
+    path("my-days/", MyDaysView.as_view(), name="worker-my-days"),                                       # G27-6
     path("forgot/<uuid:pk>/withdraw/", ForgotWithdrawView.as_view(), name="worker-forgot-withdraw"),
     path("forgot/<uuid:pk>/decide/", ForgotDecideView.as_view(), name="worker-forgot-decide"),
     path("forgot/<uuid:pk>/cancel/", ForgotCancelView.as_view(), name="worker-forgot-cancel"),
