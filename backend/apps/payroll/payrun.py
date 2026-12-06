@@ -396,7 +396,8 @@ def calculate_line(line, cfg):
                              for l in lines]
     line.result = {"earnings": as_json(slip.earnings), "deductions": as_json(slip.deductions),
                    "employer": as_json(slip.employer), "warnings": slip.warnings,
-                   "notes": slip.notes}                                         # G18-0: not counted
+                   "notes": slip.notes,                                         # G18-0: not counted
+                   "bpjs_wage": str(slip.bpjs_wage) if slip.bpjs_wage is not None else None}     # G27-2
     line.gross, line.deductions, line.net = slip.gross, slip.total_deductions, slip.net
     line.employer_cost = sum((l.amount for l in slip.employer), Decimal("0"))
     line.warning_count = len(slip.warnings)
