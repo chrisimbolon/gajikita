@@ -20,6 +20,7 @@ import { tokenStorage } from "@/lib/auth";
 import { workerLeaveApi } from "@/lib/api/leave";
 import { CalendarOff, ChevronRight, Clock, CloudOff, Fingerprint, Loader2, LogIn, LogOut, MapPin, Navigation, Repeat, Timer, Truck } from "lucide-react";
 import { forgotApi } from "@/lib/api/forgot";                                              // G25-5b-2
+import MyDays from "@/components/MyDays";                                                  // G27-6
 import { latePermitApi } from "@/lib/api/latePermit";                                      // G25-5b-3
 import { productionApi } from "@/lib/api/production";                                    // G26-2
 import { teamOvertimeApi } from "@/lib/api/teamOvertime";                                  // G25-1
@@ -307,6 +308,9 @@ export default function AbsenPage() {
       </p>
       </>
       )}
+
+      {/* G27-6: my pay period and my days, the same codes HR sees; a missing tap opens Lupa finger filled in */}
+      <MyDays />
 
       {/* lembur (G25-1): orders to answer; an atasan orders lembur for his crew */}
       <Link href="/absen/lembur" className="card" style={{ padding: "14px 16px", marginBottom: 10, display: "flex", alignItems: "center",

@@ -67,6 +67,14 @@ export default function FingerPage() {
   const [checked, setChecked] = useState<{ key: string; c: ForgotCheck } | null>(null);       // G27-5
   const seq = useRef(0);
 
+  // G27-6: opened from a day on the home calendar (?date=YYYY-MM-DD&kind=in|out): that day, that tap
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const d = q.get("date"), k = q.get("kind");
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setDate(d);
+    if (k === "in" || k === "out") setKind(k);
+  }, []);
+
   // G25-5b-3: the time starts at the shift's masuk / pulang; for today only a time already past
   const defTime = home?.shift ? (kind === "in" ? home.shift.start : home.shift.end) : "";
   const n = new Date();
