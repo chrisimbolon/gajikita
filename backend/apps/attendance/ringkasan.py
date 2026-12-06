@@ -88,6 +88,18 @@ def _hm(minutes):
     return f"{h} j" if h else f"{m} mnt"
 
 
+def counted(minutes, cfg):
+    """G27-3: one day's overtime as the payroll counts it (engine.round_overtime with the company's rounding, e.g.
+    DKCB's blocks: 2 j 37 mnt -> 2 j 30 mnt). The same rule the slip uses, so Ringkasan never says other hours."""
+    from apps.payroll.engine import EXACT, round_overtime
+    return round_overtime(int(minutes or 0), getattr(cfg, "overtime_rounding", EXACT))
+
+
+def _ot(raw, count):
+    """'2 j 30 mnt (tap 2 j 37 mnt)'; just '2 j 30 mnt' when the tap and the count are the same."""
+    return _hm(count) if int(count) == int(raw or 0) else f"{_hm(count)} (tap {_hm(raw)})"
+
+
 def _dot(amount):
     """12500 -> '12.500' (rupiah in sentences)."""
     return f"{int(Decimal(amount)):,}".replace(",", ".")
@@ -291,18 +303,20 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
         chip("half_leave", "Cuti ½ hari", "indigo")
         why.append("Cuti ½ hari (dibayar).")
 
-    # overtime
+    # overtime (G27-3: in hours as the payroll counts them, the tapped time in brackets when it differs)
     if t["overtime"]:
-        chip("overtime", f"Lembur {_hm(t['overtime'])}", "blue")
+        ot = counted(t["overtime"], cfg)
+        chip("overtime", f"Lembur {_hm(ot)}", "blue")
         source = "disetujui HR" if t["decision"] == "approved" else (f"dari SPL ({t['spl']})" if t["spl"] else "dari SPL")
         how = overtime_text(price)
         amount = Decimal(price["amount"]) if price and price.get("amount") else ZERO
-        why.append(f"Lembur {_hm(t['overtime'])} {source}"
+        why.append(f"Lembur {_ot(t['overtime'], ot)} {source}"
                    + (f": Rp {_dot(amount)} ({how})." if amount else (f": {how}." if how else ".")))
-        add(f"Lembur {_hm(t['overtime'])}", amount, "overtime")
+        add(f"Lembur {_hm(ot)}", amount, "overtime")
     if cell.get("otp"):
-        chip("overtime_open", f"Lembur {_hm(cell['otp'])} belum diputuskan", "amber")
-        why.append(f"Ada lembur {_hm(cell['otp'])} di tap yang belum diputuskan HR: belum dibayar.")
+        open_ot = counted(cell["otp"], cfg)
+        chip("overtime_open", f"Lembur {_hm(open_ot)} belum diputuskan", "amber")
+        why.append(f"Ada lembur {_ot(cell['otp'], open_ot)} yang belum diputuskan HR: belum dibayar.")
 
     # meals
     for r in rows.get("meal", []):
@@ -382,6 +396,8 @@ def build_days(emp, trace, cells, rates, cfg, notes, price_for, dismissed=frozen
             "shift": _shift_window(shift, d) if (t and t["working"]) else None,
             "worked_minutes": t["worked_minutes"] if t else 0,
             "overtime_minutes": t["overtime"] if t else 0, "overtime_open_minutes": cell.get("otp", 0),
+            "overtime_counted_minutes": counted(t["overtime"], cfg) if t else 0,                  # G27-3
+            "overtime_open_counted_minutes": counted(cell.get("otp", 0), cfg),                     # G27-3
             "late_minutes": t["late_raw"] if t and t["late_tag"] else 0,
             "meals": t["meal"] if t else 0, "breakfast": bool(t and t["breakfast"]),
             "review": bool(cell.get("rv")), "hr_fixed": bool(t and t["hr_fixed"]),
@@ -404,7 +420,8 @@ def attention(days):
             items.append({"date": d["date"], "kind": "review", "tone": "amber", "text": "Belum ditinjau HR."})
         if d["overtime_open_minutes"]:
             items.append({"date": d["date"], "kind": "overtime_open", "tone": "amber",
-                          "text": f"Lembur {_hm(d['overtime_open_minutes'])} di tap belum diputuskan: belum dibayar."})
+                          "text": f"Lembur {_ot(d['overtime_open_minutes'], d['overtime_open_counted_minutes'])} "
+                                  f"belum diputuskan: belum dibayar."})
         if d["status"] == "no_clock_out" and not d["overtime_minutes"]:
             items.append({"date": d["date"], "kind": "no_clock_out", "tone": "amber",
                           "text": "Tidak ada tap pulang."})
@@ -424,6 +441,7 @@ def totals(nums, days, cfg, rates):
         "late_minutes": nums["late_minutes"],
         "half_days": nums["half_days"] + nums["permit_half_days"] + nums["long_halves"],
         "overtime_minutes": ot, "overtime_days": len(nums.get("overtime", [])),
+        "overtime_counted_minutes": sum(counted(o["minutes"], cfg) for o in nums.get("overtime", [])),   # G27-3
         "overtime_open_days": sum(1 for d in days if d["overtime_open_minutes"]),
         "meals": nums["meal_days"], "breakfasts": nums["breakfast_days"],
         "review_days": sum(1 for d in days if d["review"]),
