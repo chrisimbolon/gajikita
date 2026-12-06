@@ -152,6 +152,7 @@ class Payslip:
     gross: Decimal = ZERO
     total_deductions: Decimal = ZERO
     net: Decimal = ZERO
+    bpjs_wage: Decimal = None                          # G27-2: the wage BPJS TK was counted on (None = not enrolled)
 
     def amount(self, code):
         return sum((l.amount for l in self.earnings + self.deductions + self.employer if l.code == code), ZERO)
@@ -547,6 +548,7 @@ def calculate(terms, period, rules):
                rate=rupiah(cut_per_day))
     wage = bpjs_wage(terms, rules)
     if terms.bpjs_tk:
+        slip.bpjs_wage = rupiah(wage)                                                  # G27-2: kept for the report
         if terms.jht_by_company:                                                       # G13-3
             amount = rupiah(wage * rules.jht_employee)
             if amount:
