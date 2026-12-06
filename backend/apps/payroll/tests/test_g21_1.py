@@ -47,7 +47,11 @@ class RingkasanTests(base.PayRunTests):
         self.assertEqual(d["overtime_minutes"], 276)
         self.assertEqual({m["group"]: m["amount"] for m in d["money"]}, {"overtime": "56250", "meal": "15000"})
         self.assertEqual(d["rupiah"], "71250")                                    # 4,5 j x 12.500 + 1 x 15.000
-        self.assertTrue(any(w.startswith("Lembur 4 j 36 mnt disetujui HR: Rp 56.250") for w in d["why"]), d["why"])
+        # G27-3: the hours the payroll counts (nearest ½ hour here), the tapped time in brackets
+        self.assertTrue(any(w.startswith("Lembur 4 j 30 mnt (tap 4 j 36 mnt) disetujui HR: Rp 56.250") for w in d["why"]),
+                        d["why"])
+        self.assertEqual((d["overtime_counted_minutes"], [c["label"] for c in d["chips"] if c["key"] == "overtime"]),
+                         (270, ["Lembur 4 j 30 mnt"]))
 
     def test_without_payroll_only_attendance_parts(self):
         money = self.get(self.andi)["money"]
