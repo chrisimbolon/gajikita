@@ -21,6 +21,7 @@ export interface RkDay {
   in_min: number | null; out_min: number | null;            // minutes from 00:00 of the date (next day > 1440)
   shift: { start: number; end: number } | null;
   worked_minutes: number; overtime_minutes: number; overtime_open_minutes: number; late_minutes: number;
+  overtime_counted_minutes: number; overtime_open_counted_minutes: number;   // G27-3: as the payroll counts (blocks)
   meals: number; breakfast: boolean; review: boolean; hr_fixed: boolean; decision: string; locked: boolean;
   note: string; hr_note: HrNote | null;
   chips: RkChip[]; money: RkMoney[]; rupiah: string; why: string[]; conflicts: RkConflict[];
@@ -62,6 +63,7 @@ export interface Ringkasan {
     working_days: number; present_days: number; absent_days: number; unpaid_days: number; unpaid_leave_days: number;
     paid_leave_days: number; leave: Record<string, number>; sick_days: number; late_days: number; late_minutes: number;
     half_days: number; overtime_minutes: number; overtime_days: number; overtime_open_days: number;
+    overtime_counted_minutes: number;                                         // G27-3
     meals: number; breakfasts: number; review_days: number; hr_fixed_days: number;
   };
   kinds: Record<DayKind, string>;
