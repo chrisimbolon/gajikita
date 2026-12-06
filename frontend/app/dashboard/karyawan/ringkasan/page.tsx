@@ -64,6 +64,8 @@ const hoursText = (m: number) => {
   const h = Math.floor(m / 60), r = m % 60;
   return h && r ? `${h} j ${r} mnt` : h ? `${h} j` : `${r} mnt`;
 };
+// G27-3: overtime as the payroll counts it, the tapped time in brackets when it differs
+const otText = (raw: number, counted: number) => (counted === raw ? hoursText(counted) : `${hoursText(counted)} (tap ${hoursText(raw)})`);
 const signed = (v: string) => (Number(v) > 0 ? `+${rupiah(v)}` : Number(v) < 0 ? `−${rupiah(String(-Number(v)))}` : "Rp 0");
 
 // the time bar: 05:00 to 05:00 the next day
@@ -419,7 +421,8 @@ function Detail({ data, d, onEdit, onDone }: { data: Ringkasan; d: RkDay; onEdit
   const facts: [string, string, string?][] = [
     ["Masuk", d.in ?? "–"], ["Pulang", d.out ? `${d.out}${d.out_min !== null && d.out_min >= 1440 ? " (+1)" : ""}` : "–"],
     ["Jam kerja", d.worked_minutes ? hoursText(d.worked_minutes) : "–"],
-    ["Lembur", d.overtime_minutes ? hoursText(d.overtime_minutes) : "–", d.overtime_minutes ? "#123E78" : undefined],
+    ["Lembur", d.overtime_minutes ? otText(d.overtime_minutes, d.overtime_counted_minutes ?? d.overtime_minutes) : "–",
+     d.overtime_minutes ? "#123E78" : undefined],
     ["Makan", d.meals ? `${d.meals}×` : "–", d.meals ? "#6A4400" : undefined],
     ["Telat", d.late_minutes ? `${d.late_minutes} mnt` : "–", d.late_minutes ? "#8A1A11" : undefined],
   ];
@@ -651,7 +654,8 @@ export default function RingkasanPage() {
               <div style={{ fontSize: 12.5, color: MUTED }}>
                 Hadir {t.present_days} dari {t.working_days} hari kerja
                 {t.absent_days ? ` · tidak hadir ${t.absent_days}` : ""}{t.paid_leave_days ? ` · cuti ${t.paid_leave_days}` : ""}
-                {t.late_days ? ` · telat ${t.late_days}×` : ""}{t.overtime_days ? ` · lembur ${hoursText(t.overtime_minutes)}` : ""}
+                {t.late_days ? ` · telat ${t.late_days}×` : ""}
+                {t.overtime_days ? ` · lembur ${hoursText(t.overtime_counted_minutes ?? t.overtime_minutes)}` : ""}
                 {t.meals ? ` · makan ${t.meals}×` : ""}
               </div>
             </div>
