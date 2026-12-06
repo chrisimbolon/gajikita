@@ -169,8 +169,8 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
     daily = getattr(emp, "pay_type", "monthly") == "daily"
     after = cfg.meal_late_after.strftime("%H:%M") if cfg.meal_late_after else ""
 
-    def chip(key, label, tone):
-        chips.append({"key": key, "label": label, "tone": tone})
+    def chip(key, label, tone, strong=None):
+        chips.append({"key": key, "label": label, "tone": tone, **({"strong": strong} if strong else {})})   # G27-4
 
     def add(label, amount, group):
         if amount:
@@ -306,7 +306,7 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
     # overtime (G27-3: in hours as the payroll counts them, the tapped time in brackets when it differs)
     if t["overtime"]:
         ot = counted(t["overtime"], cfg)
-        chip("overtime", f"Lembur {_hm(ot)}", "blue")
+        chip("overtime", f"Lembur {_hm(ot)}", "blue", strong=_hm(ot))
         source = "disetujui HR" if t["decision"] == "approved" else (f"dari SPL ({t['spl']})" if t["spl"] else "dari SPL")
         how = overtime_text(price)
         amount = Decimal(price["amount"]) if price and price.get("amount") else ZERO
@@ -315,7 +315,7 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
         add(f"Lembur {_hm(ot)}", amount, "overtime")
     if cell.get("otp"):
         open_ot = counted(cell["otp"], cfg)
-        chip("overtime_open", f"Lembur {_hm(open_ot)} belum diputuskan", "amber")
+        chip("overtime_open", f"Lembur {_hm(open_ot)} belum diputuskan", "amber", strong=_hm(open_ot))
         why.append(f"Ada lembur {_ot(cell['otp'], open_ot)} yang belum diputuskan HR: belum dibayar.")
 
     # meals
@@ -421,7 +421,8 @@ def attention(days):
         if d["overtime_open_minutes"]:
             items.append({"date": d["date"], "kind": "overtime_open", "tone": "amber",
                           "text": f"Lembur {_ot(d['overtime_open_minutes'], d['overtime_open_counted_minutes'])} "
-                                  f"belum diputuskan: belum dibayar."})
+                                  f"belum diputuskan: belum dibayar.",
+                          "strong": f"Lembur {_hm(d['overtime_open_counted_minutes'])}"})                  # G27-4
         if d["status"] == "no_clock_out" and not d["overtime_minutes"]:
             items.append({"date": d["date"], "kind": "no_clock_out", "tone": "amber",
                           "text": "Tidak ada tap pulang."})

@@ -50,8 +50,8 @@ class RingkasanTests(base.PayRunTests):
         # G27-3: the hours the payroll counts (nearest ½ hour here), the tapped time in brackets
         self.assertTrue(any(w.startswith("Lembur 4 j 30 mnt (tap 4 j 36 mnt) disetujui HR: Rp 56.250") for w in d["why"]),
                         d["why"])
-        self.assertEqual((d["overtime_counted_minutes"], [c["label"] for c in d["chips"] if c["key"] == "overtime"]),
-                         (270, ["Lembur 4 j 30 mnt"]))
+        self.assertEqual((d["overtime_counted_minutes"], [(c["label"], c["strong"]) for c in d["chips"] if c["key"] == "overtime"]),
+                         (270, [("Lembur 4 j 30 mnt", "4 j 30 mnt")]))                       # G27-4: the hours stand out
 
     def test_without_payroll_only_attendance_parts(self):
         money = self.get(self.andi)["money"]
