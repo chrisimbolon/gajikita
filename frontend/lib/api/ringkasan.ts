@@ -10,7 +10,7 @@ export type DayKind = "present" | "late" | "absent" | "unpaid" | "leave" | "sick
   | "pending" | "outside";
 export type ChipTone = "blue" | "green" | "amber" | "red" | "violet" | "indigo" | "sky" | "slate";
 
-export interface RkChip { key: string; label: string; tone: ChipTone }
+export interface RkChip { key: string; label: string; tone: ChipTone; strong?: string }   // G27-4: part of label to emphasise
 export interface RkMoney { label: string; amount: string; group: "wage" | "overtime" | "meal" | "late" | "cut" }
 export interface RkConflict { kind: string; kind_label: string; text: string }
 
@@ -36,7 +36,7 @@ export type RkMoneyBlock =
       net: string; warnings: string[]; line_id: string; note: string; check: RkCheck }
   | { source: "attendance"; parts: { group: string; label: string; amount: string }[]; check: RkCheck };
 
-export interface RkAttention { date: string; kind: string; tone: ChipTone; text: string }
+export interface RkAttention { date: string; kind: string; tone: ChipTone; text: string; strong?: string }   // G27-4
 
 /** G21-3a: Saran SeeGaji (s1 night tap is the day before's pulang, s2 lembur without pulang, s3 lone night tap,
  *  s4 leave with taps). kuat = a statement with its evidence, lemah = a question. Read-only until G21-3b. */
