@@ -75,9 +75,33 @@ const pct = (m: number) => Math.max(0, Math.min(100, ((m - BAR_FROM) / BAR_SPAN)
 const card: CSSProperties = { background: "#FFFFFF", border: `1px solid ${LINE}`, borderRadius: 18, padding: "16px 18px" };
 const h2: CSSProperties = { margin: 0, fontSize: 16, fontWeight: 800, color: INK };
 
-function Chip({ label, tone, size = 11.5, wrap }: { label: string; tone: ChipTone; size?: number; wrap?: boolean }) {
+/** G27-4: `text` with its first `strong` part bigger and bolder (Perlu dilihat). Without `strong`: plain text. */
+function Emph({ text, strong, scale = 1.18 }: { text: string; strong?: string; scale?: number }) {
+  const i = strong ? text.indexOf(strong) : -1;
+  if (!strong || i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <span style={{ fontSize: `${scale}em`, fontWeight: 800 }}>{strong}</span>
+      {text.slice(i + strong.length)}
+    </>
+  );
+}
+
+function Chip({ label, tone, size = 11.5, wrap, strong }: { label: string; tone: ChipTone; size?: number; wrap?: boolean;
+                                                            strong?: string }) {
   const t = TONE[tone] ?? TONE.slate;
   // wrap (G21-3b.2): long evidence ("catatan HR: ...") breaks inside the card instead of running past its edge
+  const i = strong && !wrap ? label.indexOf(strong) : -1;
+  if (strong && i >= 0) {
+    // G27-4: the pieces sit on one baseline, so the chip keeps the height of its neighbours
+    const parts = [label.slice(0, i).trim(), strong, label.slice(i + strong.length).trim()];
+    return <span style={{ padding: "3px 8px", borderRadius: 999, fontSize: size, fontWeight: 700, background: t.bg, color: t.fg,
+                          whiteSpace: "nowrap", display: "inline-flex", alignItems: "baseline", gap: "0.28em",
+                          lineHeight: `${Math.round(size * 1.4)}px` }}>
+      {parts.map((p, k) => p && <span key={k} style={k === 1 ? { fontSize: "1.18em", fontWeight: 800 } : undefined}>{p}</span>)}
+    </span>;
+  }
   return <span style={{ padding: "3px 8px", borderRadius: wrap ? 10 : 999, fontSize: size, fontWeight: 700, background: t.bg,
                         color: t.fg, whiteSpace: wrap ? "normal" : "nowrap", maxWidth: "100%", overflowWrap: "anywhere",
                         lineHeight: wrap ? 1.35 : undefined }}>{label}</span>;
@@ -433,9 +457,9 @@ function Detail({ data, d, onEdit, onDone }: { data: Ringkasan; d: RkDay; onEdit
       <div>
         <div style={{ fontSize: 12.5, color: MUTED, fontWeight: 600 }}>Hari terpilih</div>
         <h2 style={{ margin: "2px 0 0", fontSize: 20, fontWeight: 800, color: INK }}>{d.dow}, {dmy(d.date)}</h2>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
           <Chip label={data.kinds[d.kind] ?? d.kind} tone="slate" size={12} />
-          {d.chips.map((c, i) => <Chip key={i} label={c.label} tone={c.tone} size={12} />)}
+          {d.chips.map((c, i) => <Chip key={i} label={c.label} tone={c.tone} size={12} strong={c.strong} />)}
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
@@ -714,7 +738,7 @@ export default function RingkasanPage() {
                           style={{ display: "flex", gap: 12, alignItems: "center", textAlign: "left", background: "#FFFFFF",
                                    border: "1px solid #E6DAF8", borderRadius: 12, padding: "9px 12px", cursor: "pointer", color: INK }}>
                     <span style={{ fontWeight: 800, fontSize: 13.5, minWidth: 54 }}>{dayText(a.date)}</span>
-                    <span style={{ fontSize: 13.5, flex: 1 }}>{a.text}</span>
+                    <span style={{ fontSize: 13.5, flex: 1 }}><Emph text={a.text} strong={a.strong} scale={1.12} /></span>
                     <ChevronRight size={14} style={{ color: "#5A3D86", flex: "0 0 auto" }} />
                   </button>
                 ))}
@@ -776,8 +800,8 @@ export default function RingkasanPage() {
                           {timeText(d) || data.kinds[d.kind]}
                         </span>
                         {(d.chips.length > 0 || d.conflicts.length > 0) && (
-                          <span style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                            {d.chips.map((c, i) => <Chip key={i} label={c.label} tone={c.tone} />)}
+                          <span style={{ display: "flex", flexWrap: "wrap", gap: 5, alignItems: "center" }}>
+                            {d.chips.map((c, i) => <Chip key={i} label={c.label} tone={c.tone} strong={c.strong} />)}
                             {d.conflicts.length > 0 && <Chip label="Tidak cocok" tone="violet" />}
                           </span>
                         )}
