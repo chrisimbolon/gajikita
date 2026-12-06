@@ -15,6 +15,13 @@ export interface ForgotRow {
   date: string; kind: ForgotKind; kind_label: string; time: string; reason: string;
   status: ForgotStatus; status_text: string; decided_by: string; decision_note: string;
   can_withdraw?: boolean; can_decide?: boolean; why?: string; can_cancel?: boolean; atasan?: string;
+  next_day?: boolean; tap_day?: string;                    // G27-5: a pulang on the next morning ("Jum 6 Nov")
+}
+
+/** G27-5: what an asked tap would be, from the server's own rules, before the worker sends it. */
+export interface ForgotCheck {
+  date: string; first_in: string | null; last_out: string | null; last_out_day: string;
+  next_day: boolean; tap_day: string; problem: string | null;
 }
 
 export interface ForgotHome {
@@ -40,6 +47,10 @@ export const forgotApi = {
   },
   async ask(body: ForgotAsk): Promise<ForgotHome> {
     const { data } = await api.post("/api/worker/forgot/", body);
+    return data;
+  },
+  async check(date: string, kind: ForgotKind, time?: string): Promise<ForgotCheck> {                   // G27-5
+    const { data } = await api.get("/api/worker/forgot/check/", { params: { date, kind, ...(time ? { time } : {}) } });
     return data;
   },
   async withdraw(id: string): Promise<ForgotHome> {
