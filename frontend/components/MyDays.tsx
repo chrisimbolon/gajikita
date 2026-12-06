@@ -59,8 +59,9 @@ export default function MyDays() {
     try {
       const d = await myDaysApi.get(m);
       setData(d); setFailed(false);
-      // open on the first day that needs fixing, else today, else the last day
-      const first = d.days.find((x) => x.fix) ?? d.days.find((x) => x.today) ?? d.days[d.days.length - 1];
+      // open on the first day that needs fixing, else one waiting for the atasan (G27-6b), else today, else the last
+      const first = d.days.find((x) => x.fix) ?? d.days.find((x) => x.forgot?.status === "pending")
+        ?? d.days.find((x) => x.today) ?? d.days[d.days.length - 1];
       setPicked(first ? first.date : null);
     } catch { setFailed(true); }
     finally { setLoading(false); }
