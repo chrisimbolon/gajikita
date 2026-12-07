@@ -241,7 +241,8 @@ function OvertimePerson({ p, rules, act, busy }: { p: CkOvertimePerson; rules: C
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
         <button className="btn-rust" disabled={busy || bad} style={{ padding: "5px 12px", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}
                 onClick={() => act({ action: "pay_overtime", ids, overtime: Object.fromEntries(p.days.map((d, i) => [d.day_id, minutes[i] ?? 0])) },
-                                   (r) => `${p.employee.full_name}: lembur ${minutesText(r.overtime_minutes)} dibayar (${r.decided} hari)`)}>
+                                   (r) => `${p.employee.full_name}: lembur ${minutesText(total)}${restDays ? ` + ${restDays} hari libur` : ""} `
+                                          + `dibayar (${r.decided} hari)`)}>                                 {/* G27-7: as the button */}
           <Wallet size={14} /> Bayar lembur · {minutesText(total)}{restDays ? ` + ${restDays} hari libur` : ""}</button>
         <button className="btn-ghost" disabled={busy} style={{ padding: "5px 12px", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}
                 onClick={() => act({ action: "no_overtime", ids }, (r) => `${p.employee.full_name}: ${r.decided} hari hadir, tanpa lembur`)}>
