@@ -5,12 +5,21 @@
 // Lobam") or a role that doesn't tap (sales). A dated period with a reason; saved straight away (not with the
 // panel's Simpan), audited, and refused when it would change a locked payroll. Ending a period changes only
 // the days after its new end, never a month already paid.
+//
+// G27-9 (7 Des 2026): one-day periods ("Tugas luar" from Perlu Tinjau, G17-3) can run to 20 a month for a
+// logistics person (DKCB: Feny). They are grouped by month under one collapsed line ("Tugas luar 1 hari ·
+// 19 hari"), each month collapsible again, each day a compact row with the same "Hapus (salah isi)". Real
+// periods (more than one day, or open-ended) stay on top, always visible.
 // =============================================================================
 import { Exemption, exemptionApi } from "@/lib/api/exemptions";
 import { readErrors } from "@/lib/api/hr";
 import { todayISO } from "@/lib/format";
-import { Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+
+const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
+  "November", "Desember"];
+const SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
 function d(iso: string | null): string {
   if (!iso) return "seterusnya";
@@ -18,6 +27,37 @@ function d(iso: string | null): string {
   return new Intl.DateTimeFormat("id-ID", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })
     .format(new Date(Date.UTC(y, m - 1, day)));
 }
+
+/** "2026-11-25" → "25 Nov" (the month is in the group heading). */
+function dayMonth(iso: string): string {
+  const [, m, day] = iso.split("-").map(Number);
+  return `${day} ${SHORT[m - 1]}`;
+}
+
+/** "2026-11" → "November 2026". */
+function monthLabel(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  return `${MONTHS[m - 1]} ${y}`;
+}
+
+/** A one-day period: what "Tugas luar" in Perlu Tinjau creates. */
+export function isOneDay(x: Exemption): boolean {
+  return !!x.end && x.end === x.start;
+}
+
+/** One-day periods grouped by month, newest month first, days newest first. */
+export function groupByMonth(items: Exemption[]): { month: string; items: Exemption[] }[] {
+  const by = new Map<string, Exemption[]>();
+  for (const x of items) {
+    const ym = x.start.slice(0, 7);
+    by.set(ym, [...(by.get(ym) ?? []), x]);
+  }
+  return [...by.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([month, xs]) => ({ month, items: xs.sort((a, b) => b.start.localeCompare(a.start)) }));
+}
+
+const linkBtn = { background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13 } as const;
 
 export default function ExemptionCard({ employeeId, onChanged }: {
   employeeId: string; onChanged: (current: Exemption | null) => void;
@@ -32,9 +72,13 @@ export default function ExemptionCard({ employeeId, onChanged }: {
   const [endDate, setEndDate] = useState(todayISO());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [daysOpen, setDaysOpen] = useState(false);                  // G27-9: the "Tugas luar 1 hari" line
+  const [monthsOpen, setMonthsOpen] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     exemptionApi.list(employeeId).then((r) => setList(r.exemptions)).catch(() => setList([]));
+    setDaysOpen(false);
+    setMonthsOpen(new Set());
   }, [employeeId]);
 
   const apply = async (call: () => Promise<{ exemptions: Exemption[]; current: Exemption | null }>) => {
@@ -58,6 +102,27 @@ export default function ExemptionCard({ employeeId, onChanged }: {
 
   if (list === null) return null;
   const spin = { animation: "spin 1s linear infinite" };
+  const periods = list.filter((x) => !isOneDay(x));
+  const days = list.filter(isOneDay);
+  const groups = groupByMonth(days);
+  const toggleMonth = (ym: string) => setMonthsOpen((s) => {
+    const n = new Set(s);
+    if (n.has(ym)) n.delete(ym); else n.add(ym);
+    return n;
+  });
+
+  const remove = (x: Exemption) => removing === x.id ? (
+    <span style={{ fontSize: 13 }}>
+      {isOneDay(x) ? "Hapus? Hari ini kembali dihitung dari tap." : "Hapus periode ini? Hari-harinya kembali dihitung dari tap."}{" "}
+      <button onClick={() => apply(() => exemptionApi.remove(x.id))} disabled={busy}
+              style={{ ...linkBtn, color: "var(--danger)", fontWeight: 700 }}>
+        Ya, hapus
+      </button>{" · "}
+      <button onClick={() => setRemoving(null)} style={{ ...linkBtn, color: "var(--steel)" }}>Batal</button>
+    </span>
+  ) : (
+    <button onClick={() => setRemoving(x.id)} style={{ ...linkBtn, color: "var(--steel)" }}>Hapus (salah isi)</button>
+  );
 
   return (
     <div style={{ marginBottom: 12 }}>
@@ -69,7 +134,7 @@ export default function ExemptionCard({ employeeId, onChanged }: {
       </div>
 
       {list.length === 0 && !adding && <div style={{ fontSize: 13, color: "var(--steel)" }}>Tidak ada. Karyawan ini wajib absen.</div>}
-      {list.map((x) => (
+      {periods.map((x) => (
         <div key={x.id} style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px", marginBottom: 6, fontSize: 13.5 }}>
           <div><b>{d(x.start)} – {d(x.end)}</b> · {x.reason}</div>
           {ending === x.id ? (
@@ -84,31 +149,48 @@ export default function ExemptionCard({ employeeId, onChanged }: {
           ) : (
             <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
               {!x.end && <button onClick={() => { setEnding(x.id); setEndDate(todayISO()); }}
-                                 style={{ background: "none", border: "none", padding: 0, color: "var(--rust)", fontWeight: 600, cursor: "pointer", fontSize: 13 }}>
+                                 style={{ ...linkBtn, color: "var(--rust)", fontWeight: 600 }}>
                 Akhiri (sudah kembali absen)
               </button>}
-              {removing === x.id ? (
-                <span style={{ fontSize: 13 }}>
-                  Hapus periode ini? Hari-harinya kembali dihitung dari tap.{" "}
-                  <button onClick={() => apply(() => exemptionApi.remove(x.id))} disabled={busy}
-                          style={{ background: "none", border: "none", padding: 0, color: "var(--danger)", fontWeight: 700, cursor: "pointer", fontSize: 13 }}>
-                    Ya, hapus
-                  </button>{" · "}
-                  <button onClick={() => setRemoving(null)}
-                          style={{ background: "none", border: "none", padding: 0, color: "var(--steel)", cursor: "pointer", fontSize: 13 }}>
-                    Batal
-                  </button>
-                </span>
-              ) : (
-                <button onClick={() => setRemoving(x.id)}
-                        style={{ background: "none", border: "none", padding: 0, color: "var(--steel)", cursor: "pointer", fontSize: 13 }}>
-                  Hapus (salah isi)
-                </button>
-              )}
+              {remove(x)}
             </div>
           )}
         </div>
       ))}
+
+      {days.length > 0 && (                                                                  /* G27-9 */
+        <div style={{ border: "1px solid var(--line)", borderRadius: 8, marginBottom: 6, fontSize: 13.5 }}>
+          <button onClick={() => setDaysOpen(!daysOpen)} aria-expanded={daysOpen}
+                  style={{ ...linkBtn, fontSize: 13.5, width: "100%", display: "flex", alignItems: "center", gap: 6,
+                           padding: "8px 10px", color: "inherit", textAlign: "left" }}>
+            {daysOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            <b>Tugas luar 1 hari</b>
+            <span style={{ color: "var(--steel)" }}>· {days.length} hari{groups.length > 1 ? ` dalam ${groups.length} bulan` : ""}</span>
+          </button>
+          {daysOpen && groups.map((g) => {
+            const open = monthsOpen.has(g.month);
+            return (
+              <div key={g.month} style={{ borderTop: "1px solid var(--line)" }}>
+                <button onClick={() => toggleMonth(g.month)} aria-expanded={open}
+                        style={{ ...linkBtn, fontSize: 13.5, width: "100%", display: "flex", alignItems: "center", gap: 6,
+                                 padding: "7px 10px 7px 24px", color: "inherit", textAlign: "left" }}>
+                  {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <span style={{ fontWeight: 600 }}>{monthLabel(g.month)}</span>
+                  <span style={{ color: "var(--steel)" }}>· {g.items.length} hari</span>
+                </button>
+                {open && g.items.map((x) => (
+                  <div key={x.id} style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap",
+                                           padding: "5px 10px 5px 44px", borderTop: "1px dashed var(--line)" }}>
+                    <b style={{ minWidth: 52 }}>{dayMonth(x.start)}</b>
+                    <span style={{ flex: 1, minWidth: 140 }}>{x.reason.replace(/^Tugas luar:\s*/, "")}</span>
+                    {remove(x)}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {adding ? (
         <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 10, background: "var(--paper)" }}>
