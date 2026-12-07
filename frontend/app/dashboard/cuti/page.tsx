@@ -5,11 +5,13 @@
 //   Requests from the workers' phones wait for their site manager (mandor / atasan)
 //   or HR. HR can decide any of them, cancel approved leave, see the doctor's
 //   letter, and record a paper form (approved straight away).
+//   G27-8: the form records a ½ hari too (cuti tahunan = paid, ½ day off the balance; izin tanpa upah = ½ day cut),
+//   listed under the table with "Batalkan" (backend leave/half_day.py).
 // =============================================================================
 import { Employee, hrApi, readErrors } from "@/lib/api/hr";
 import {
-  AnnualBalance, CALENDAR_KINDS, HrLeaveList, Leave, LeaveKind, LeaveMc, LeaveTab, LEAVE_STATUS_STYLE, defaultEnd,
-  hrLeaveApi, periodText,
+  AnnualBalance, CALENDAR_KINDS, HalfDayRow, HrLeaveList, Leave, LeaveKind, LeaveMc, LeaveTab, LEAVE_STATUS_STYLE,
+  defaultEnd, hrLeaveApi, periodText,
 } from "@/lib/api/leave";
 import { dateTimeWIB, todayISO } from "@/lib/format";
 import { AlertTriangle, FilePlus2, Info, Loader2, Paperclip, Search, X } from "lucide-react";
@@ -79,8 +81,11 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
   const [end, setEnd] = useState(todayISO());
   const [reason, setReason] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [half, setHalf] = useState(false);                                // G27-8: ½ hari (cuti tahunan / izin tanpa upah)
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{ fields: Record<string, string>; summary: string } | null>(null);
+  const canHalf = kind === "annual" || kind === "unpaid";
+  const isHalf = half && canHalf;
 
   useEffect(() => { hrApi.employees().then((list) => setEmployees(list.filter((e) => e.status === "active"))).catch(() => {}); }, []);
   useEffect(() => {
@@ -91,6 +96,16 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
   const save = async () => {
     setBusy(true);
     setErrors(null);
+    if (isHalf) {                                                                           // G27-8
+      try {
+        const r = await hrLeaveApi.halfDay({ employee, date: start, kind: kind === "annual" ? "paid" : "unpaid", reason });
+        onDone(r.message);
+      } catch (err) {
+        setErrors(readErrors(err));
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const l = await hrLeaveApi.record(employee, {
         kind, special_reason: special, start_date: start, end_date: end < start ? start : end, reason,
@@ -168,6 +183,25 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
           )}
         </label>
 
+        {canHalf && (                                                                        /* G27-8 */
+          <div style={{ marginBottom: 12 }}>
+            <div className="label">Lama</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              {[{ v: false, t: "1 hari atau lebih" }, { v: true, t: "½ hari" }].map((o) => (
+                <button key={o.t} type="button" onClick={() => setHalf(o.v)} className={half === o.v ? "btn-rust" : "btn-ghost"}
+                        style={{ padding: "6px 14px", fontSize: 13.5 }}>{o.t}</button>
+              ))}
+            </div>
+            {isHalf && (
+              <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 4 }}>
+                {kind === "annual"
+                  ? "Dibayar penuh, memakai ½ hari cuti tahunan. Terlambat / pulang cepat hari itu tidak dihitung."
+                  : "Gaji dipotong ½ hari. Terlambat / pulang cepat hari itu tidak dihitung."}
+              </div>
+            )}
+          </div>
+        )}
+
         {kind === "special" && (
           <label style={{ display: "block", marginBottom: 12 }}>
             <div className="label">Alasan cuti khusus</div>
@@ -179,9 +213,9 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
           </label>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isHalf ? "1fr" : "1fr 1fr", gap: 10, marginBottom: 12 }}>
           <label>
-            <div className="label">Mulai</div>
+            <div className="label">{isHalf ? "Tanggal" : "Mulai"}</div>
             <input className="input" type="date" value={start} style={{ width: "100%" }}
                    onChange={(e) => {
                      const v = e.target.value;
@@ -191,34 +225,84 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
                    }} />
             {field("start_date")}
           </label>
-          <label>
-            <div className="label">Sampai</div>
-            <input className="input" type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%" }} />
-            {field("end_date")}
-          </label>
+          {!isHalf && (
+            <label>
+              <div className="label">Sampai</div>
+              <input className="input" type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%" }} />
+              {field("end_date")}
+            </label>
+          )}
         </div>
 
         <label style={{ display: "block", marginBottom: 12 }}>
-          <div className="label">Keterangan</div>
-          <input className="input" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} style={{ width: "100%" }} />
+          <div className="label">{isHalf ? "Alasan (wajib)" : "Keterangan"}</div>
+          <input className="input" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} style={{ width: "100%" }}
+                 placeholder={isHalf ? "mis. Antar orang tua ke dokter" : undefined} />
         </label>
 
-        <label style={{ display: "block", marginBottom: 4 }}>
-          <div className="label">Lampiran (surat dokter / scan formulir, JPG/PNG/PDF, maks. 5 MB)</div>
-          <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          {field("attachment")}
-        </label>
+        {!isHalf && (
+          <label style={{ display: "block", marginBottom: 4 }}>
+            <div className="label">Lampiran (surat dokter / scan formulir, JPG/PNG/PDF, maks. 5 MB)</div>
+            <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            {field("attachment")}
+          </label>
+        )}
 
-        {errors?.summary && !Object.keys(errors.fields).length && (
+        {errors?.summary && (isHalf || !Object.keys(errors.fields).length) && (
           <div style={{ color: "var(--danger)", fontSize: 13, marginTop: 10 }}>{errors.summary}</div>
         )}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}>
           <button className="btn-ghost" onClick={onClose}>Batal</button>
-          <button className="btn-rust" disabled={busy || !employee || (kind === "special" && !special)} onClick={save}>
-            {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} />} Simpan & setujui
+          <button className="btn-rust" disabled={busy || !employee || (kind === "special" && !special) || (isHalf && reason.trim().length < 3)}
+                  onClick={save}>
+            {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} />} {isHalf ? "Simpan ½ hari" : "Simpan & setujui"}
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** G27-8: the ½ days HR recorded this year, newest first, each with "Batalkan" (the day goes back to belum ditinjau). */
+function HalfDays({ reload, onDone, onError }: { reload: number; onDone: (msg: string) => void; onError: (msg: string) => void }) {
+  const [rows, setRows] = useState<HalfDayRow[] | null>(null);
+  const [year, setYear] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    hrLeaveApi.halfDays().then((r) => { setRows(r.rows); setYear(r.year); }).catch(() => setRows([]));
+  }, [reload]);
+  if (!rows || rows.length === 0) return null;
+  return (
+    <div className="card" style={{ padding: 0, marginTop: 14 }}>
+      <div style={{ padding: "12px 16px", fontWeight: 800, color: "var(--midnight)" }}>
+        ½ hari {year} <span style={{ fontWeight: 400, color: "var(--steel)", fontSize: 13 }}>· cuti tahunan dibayar / izin tanpa upah, dicatat HR</span>
+      </div>
+      <table className="data-table">
+        <thead><tr><th>Karyawan</th><th>Jenis</th><th>Tanggal</th><th>Alasan</th><th>Dicatat</th><th></th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td><div style={{ fontWeight: 600 }}>{r.employee.full_name}</div>
+                <div className="mono" style={{ fontSize: 12, color: "var(--steel)" }}>{r.employee.employee_no}</div></td>
+              <td>{r.label}{r.kind === "unpaid" && <div style={{ fontSize: 12, color: "var(--hazard-dark)" }}>potong ½ hari</div>}</td>
+              <td style={{ whiteSpace: "nowrap" }}>{periodText(r.date, r.date)}</td>
+              <td style={{ fontSize: 13, maxWidth: 280 }}>{r.reason || "-"}</td>
+              <td style={{ fontSize: 12.5, color: "var(--steel)" }}>{r.decided_by || "-"}</td>
+              <td style={{ textAlign: "right" }}>
+                {r.locked ? <span style={{ fontSize: 12, color: "var(--steel)" }}>payroll dikunci</span> : (
+                  <button className="btn-ghost" disabled={busy === r.id} style={{ padding: "6px 12px", fontSize: 13 }}
+                          onClick={async () => {
+                            setBusy(r.id);
+                            try { onDone((await hrLeaveApi.cancelHalfDay(r.id)).message); }
+                            catch (err) { onError(readErrors(err).summary); }
+                            finally { setBusy(null); }
+                          }}>Batalkan</button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -259,6 +343,7 @@ export default function CutiPage() {
   const [paper, setPaper] = useState(false);
   const [viewing, setViewing] = useState<Leave | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [halfReload, setHalfReload] = useState(0);                                          // G27-8
 
   const load = useCallback(async (t: LeaveTab, query: string) => {
     setLoading(true);
@@ -274,6 +359,7 @@ export default function CutiPage() {
 
   const done = async (msg: string) => {
     setNoteFor(null); setPaper(false); setFlash(msg);
+    setHalfReload((n) => n + 1);                                                             // G27-8
     await load(tab, q.trim());
   };
 
@@ -438,6 +524,8 @@ export default function CutiPage() {
           </table>
         </div>
       )}
+
+      <HalfDays reload={halfReload} onDone={done} onError={(m) => { setFlash(null); setError(m); }} />
 
       {noteFor && <NoteDialog leave={noteFor.leave} action={noteFor.action} onClose={() => setNoteFor(null)} onDone={done} />}
       {paper && data && <PaperFormDialog data={data} onClose={() => setPaper(false)} onDone={done} />}
