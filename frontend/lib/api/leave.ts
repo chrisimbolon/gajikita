@@ -210,7 +210,26 @@ export const workerLeaveApi = {
   },
 };
 
+/** G27-8: a ½ hari cuti tahunan ("paid") or ½ hari izin tanpa upah ("unpaid") HR recorded on a day. */
+export type HalfKind = "paid" | "unpaid";
+export interface HalfDayRow {
+  id: string; employee: { id: string; full_name: string; employee_no: string };
+  date: string; kind: HalfKind; label: string; reason: string; decided_by: string; locked: boolean;
+}
+
 export const hrLeaveApi = {
+  async halfDays(year?: number, q = ""): Promise<{ year: number; rows: HalfDayRow[] }> {                // G27-8
+    const { data } = await api.get("/api/hr/leave/half-day/", { params: { ...(year ? { year } : {}), ...(q ? { q } : {}) } });
+    return data;
+  },
+  async halfDay(body: { employee: string; date: string; kind: HalfKind; reason: string }): Promise<{ message: string }> {
+    const { data } = await api.post("/api/hr/leave/half-day/", body);
+    return data;
+  },
+  async cancelHalfDay(id: string): Promise<{ message: string }> {
+    const { data } = await api.post(`/api/hr/leave/half-day/${id}/cancel/`);
+    return data;
+  },
   async list(status: LeaveTab, q = ""): Promise<HrLeaveList> {
     const { data } = await api.get("/api/hr/leave/", { params: q ? { status, q } : { status } });
     return data;
