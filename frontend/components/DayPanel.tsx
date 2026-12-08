@@ -5,12 +5,16 @@
 // distance, GPS accuracy, flags), the minutes, and HR's three actions:
 // Setujui (approve), Tolak (reject), Ubah jam (fix times). Every action
 // lands in the audit log at the bottom.
+// G28-2 (8 Des 2026): the actions are now one question, "Apa yang terjadi
+// hari ini?" (DayResolveBox), with the rupiah shown before saving. The old
+// buttons stay under "Lanjutan" for one release.
 // =============================================================================
 import { DayDetail, DayRow, STATUS_STYLE, attendanceApi, minutesText } from "@/lib/api/attendance";
 import { readErrors } from "@/lib/api/hr";
 import { dateTimeWIB, dmy, rupiah } from "@/lib/format";
-import { Check, Clock, ExternalLink, Fingerprint, Loader2, RotateCcw, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Clock, ExternalLink, Fingerprint, Loader2, RotateCcw, X } from "lucide-react";
 import { HrNoteBox } from "@/components/HrNote";
+import DayResolveBox from "@/components/DayResolveBox";
 import { useEffect, useState } from "react";
 
 type Mode = null | "approve" | "reject" | "fix";
@@ -55,7 +59,8 @@ interface Props {
 export default function DayPanel({ row, onChanged, onClose }: Props) {
   const [detail, setDetail] = useState<DayDetail | null>(null);
   const [loading, setLoading] = useState(!!row.day_id);
-  const [mode, setMode] = useState<Mode>(row.day_id ? null : "fix");
+  const [mode, setMode] = useState<Mode>(null);                              // G28-2: the box comes first
+  const [advanced, setAdvanced] = useState(false);                         // G28-2: "Lanjutan" (the old buttons)
   const [note, setNote] = useState("");
   const [waiveLate, setWaiveLate] = useState(false);
   const [overtime, setOvertime] = useState<number>(row.overtime_proposed_minutes);
@@ -81,6 +86,13 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
   const run = async (fn: () => Promise<DayDetail>) => {
     setBusy(true); setError(null);
     try { done(await fn()); } catch (err) { setError(readErrors(err).summary); } finally { setBusy(false); }
+  };
+
+  // G28-2: after the box saves, read the day again (it may exist only now) and tell the page
+  const resolved = async (dayId: string | null) => {
+    if (!dayId) { onChanged(view); return; }
+    try { const d = await attendanceApi.day(dayId); setDetail(d); onChanged(d); }
+    catch (err) { setError(readErrors(err).summary); }
   };
 
   const canPayOvertime = view.employee.overtime_eligible !== false;          // G12h
@@ -224,6 +236,13 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
           {/* actions */}
           {!locked && (
             <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
+              <DayResolveBox employeeId={view.employee.id} date={view.date} onSaved={resolved} />
+              <button onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}
+                      style={{ background: "none", border: "none", padding: 0, marginTop: 14, color: "var(--steel)",
+                               fontSize: 12.5, cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>
+                {advanced ? <ChevronDown size={14} /> : <ChevronRight size={14} />} Lanjutan (tombol lama)
+              </button>
+              {advanced && (<div style={{ marginTop: 8 }}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {view.day_id && <button className={mode === "approve" ? "btn-rust" : "btn-ghost"} onClick={() => setMode("approve")}
                                         style={{ padding: "7px 12px", fontSize: 13 }}><Check size={14} /> Setujui</button>}
@@ -310,6 +329,7 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
                   </button>
                 </div>
               )}
+              </div>)}
               {error && <div style={{ color: "var(--danger)", fontSize: 13.5, marginTop: 10 }}>{error}</div>}
             </div>
           )}
