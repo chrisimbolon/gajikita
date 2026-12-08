@@ -381,6 +381,7 @@ def _payload(org, emp, d, day, state):
 
 def _clear(day):
     day.decision, day.decision_note, day.waive_late = "", "", False
+    day.late_confirmed = False                                                           # G28-3
     day.overtime_approved_minutes, day.half_day_leave = None, ""
     day.decided_by = day.decided_at = None
 
@@ -451,6 +452,7 @@ def apply(org, user, emp, d, v):
         else:
             day.decision, day.decided_by, day.decided_at = "approved", user, now
             day.waive_late = choice == FORGIVE
+            day.late_confirmed = choice != FORGIVE         # G28-3: "sesuai aturan" / jam diisi = checked, fined by the rule
     elif choice == WRONG:
         day.decision, day.decided_by, day.decided_at = "rejected", user, now
     elif choice == AWAY:

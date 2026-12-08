@@ -15,6 +15,8 @@ GET  /api/hr/attendance/checklist/?month=YYYY-MM
      the rule unless forgiven), late & early (minutes and rupiah by the rule unless forgiven). Each person's days
      carry day_id, so the screen acts with the existing bulk actions (pay_overtime, no_overtime, forgive, away)
      and their Urungkan.
+     G28-3: rows also carry "confirmed" (HR checked: dipotong sesuai aturan); missing.open / late.open = the days
+     neither forgiven nor confirmed. 0 open = the step is done (the money is the same either way).
 POST /api/hr/attendance/checklist/dismiss/  {start, end} | {employee}   "Bukan kejadian" / "Bukan, dia wajib absen":
      the suggestion stops showing (audited)
 
@@ -233,7 +235,8 @@ def build(org, month=None, now=None):
                 cut = cfg.single_tap_half_day and not forgiven
                 p = miss.setdefault(emp.id, {"employee": _emp(emp), "days": [], "cut_days": 0, "rupiah": 0})
                 kind = "Tidak absen masuk" if Status.NO_CLOCK_IN in r.tags else "Tidak absen pulang"
-                p["days"].append({**base, "kind": kind, "forgiven": forgiven, "cut": cut})
+                p["days"].append({**base, "kind": kind, "forgiven": forgiven, "cut": cut,
+                                  "confirmed": bool(day.late_confirmed and not forgiven)})          # G28-3
                 if cut:
                     p["cut_days"] += 1
                     p["rupiah"] += R.rupiah_int(rate / 2)
@@ -257,6 +260,7 @@ def build(org, month=None, now=None):
                 p["days"].append({**base, "late": r.late_minutes or 0, "early": r.early_minutes or 0,
                                   "charged": charged, "half": halves, "rupiah": money,
                                   "forgiven": bool(day.waive_late and not charged and not halves),
+                                  "confirmed": bool(day.late_confirmed and (charged or halves)),       # G28-3
                                   "permit": f"{permit_until:%H:%M}" if permit_until and r.late_minutes else "",   # G25-5b-3
                                   "permit_ok": permit_ok})
                 if charged or halves:
@@ -374,10 +378,13 @@ def build(org, month=None, now=None):
                      "unverified_days": sum(1 for p in ot_rows for x in p["days"] if x["spl"]),
                      "no_spl_days": sum(1 for p in ot_rows for x in p["days"] if not x["spl"])},
         "missing": {"days": sum(len(p["days"]) for p in miss_rows), "cut_days": sum(p["cut_days"] for p in miss_rows),
-                    "rupiah": sum(p["rupiah"] for p in miss_rows), "people": miss_rows},
+                    "rupiah": sum(p["rupiah"] for p in miss_rows), "people": miss_rows,
+                    "open": sum(1 for p in miss_rows for x in p["days"] if not x["forgiven"] and not x["confirmed"])},
         "late": {"count": sum(p["count"] for p in late_rows), "minutes": sum(p["minutes"] for p in late_rows),
                  "half_days": sum(p["half_days"] for p in late_rows),                                         # G13-4
-                 "rupiah": sum(p["rupiah"] for p in late_rows), "people": late_rows},
+                 "rupiah": sum(p["rupiah"] for p in late_rows), "people": late_rows,
+                 "open": sum(1 for p in late_rows for x in p["days"]                                         # G28-3
+                             if (x["charged"] or x["half"]) and not x["confirmed"])},
         "conflicts": conflicts_for(org, start, end, now, long_limit, traced),                           # G20-2
         "saran": saran_for(org, start, end, cfg, traced),                                               # G21-3a
         "run": ({"id": str(run.id), "name": run.name, "locked": run.is_locked} if run else None),
