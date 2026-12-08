@@ -21,6 +21,11 @@ are never touched. Every change is one audit line carrying the batch id.
 
   forgive        G17-7: late, early leave and the one-tap ½ day of those days are not fined (waive_late); a day
                  with nothing else open becomes "approved", one with open overtime keeps waiting for it
+  confirm        G28-3 "Potong sesuai aturan": HR checked the days and the fines stand. Nothing about the money
+                 changes (late, early, one tap are fined by the rule either way); the day is marked late_confirmed,
+                 a day with nothing else open becomes "approved", and the lembur is never touched: approved minutes
+                 stay as they are, open lembur keeps waiting for its decision. Ticked days only (ids). A forgiven,
+                 rejected or already confirmed day is skipped. Undo as any batch.
 POST /api/hr/attendance/review/undo/  {"batch": "..."}
   puts every day of that batch back as it was (also bulk Setujui / Tolak / Tugas luar). A day changed again
   since, or locked, is left alone and listed.
@@ -43,9 +48,10 @@ from .day_status import Status
 from .models import AttendanceDay, AttendanceExemption
 from .review_kinds import capped_overtime, over_legal
 
-OVERTIME_ACTIONS = ("pay_overtime", "no_overtime", "reset", "forgive")          # G17-7: forgive
+OVERTIME_ACTIONS = ("pay_overtime", "no_overtime", "reset", "forgive", "confirm")   # G17-7: forgive, G28-3: confirm
 AUDIT_ACTION = {"pay_overtime": "attendance.overtime_pay", "no_overtime": "attendance.overtime_none",
-                "reset": "attendance.reset", "forgive": "attendance.forgive"}
+                "reset": "attendance.reset", "forgive": "attendance.forgive",
+                "confirm": "attendance.confirm_fine"}                                    # G28-3
 BATCH = re.compile(r"^[0-9a-f]{32}$")
 
 
@@ -57,6 +63,7 @@ def as_pending(day):
     """The day as if HR had not decided yet: what the taps propose, which kinds it has."""
     c = copy.copy(day)
     c.decision, c.waive_late, c.overtime_approved_minutes = "", False, None
+    c.late_confirmed = False                                                             # G28-3
     return c
 
 
@@ -98,6 +105,7 @@ def decide_overtime(request, org, action, todo, minutes_by_id, waive_late, note)
                     skip(day, "sudah dimaafkan")
                     continue
                 day.waive_late = True
+                day.late_confirmed = False                # G28-3: forgiven wins
                 if note:
                     day.decision_note = note[:1000]
                 open_ot = (r.overtime_proposed_minutes or 0) and day.overtime_approved_minutes is None
@@ -106,11 +114,31 @@ def decide_overtime(request, org, action, todo, minutes_by_id, waive_late, note)
                     day.decided_by, day.decided_at = request.user, now
                 summary = "Dimaafkan (terlambat / pulang cepat / tap sekali)" + (f": {note}" if note else "") + \
                           (" · lembur tetap menunggu" if open_ot and not day.decision else "")
+            elif action == "confirm":                     # G28-3 "Potong sesuai aturan": the money stays, lembur too
+                if day.decision == "rejected":
+                    skip(day, "ditolak: kembalikan ke belum dulu")
+                    continue
+                if day.waive_late:
+                    skip(day, "sudah dimaafkan: urungkan dulu kalau memang dipotong")
+                    continue
+                if day.late_confirmed:
+                    skip(day, "sudah dicek: dipotong sesuai aturan")
+                    continue
+                day.late_confirmed = True
+                if note:
+                    day.decision_note = note[:1000]
+                open_ot = (r.overtime_proposed_minutes or 0) and day.overtime_approved_minutes is None
+                if not day.decision and not open_ot:      # nothing else to decide: the day is settled
+                    day.decision = "approved"
+                    day.decided_by, day.decided_at = request.user, now
+                summary = "Dipotong sesuai aturan (dicek HR)" + (f": {note}" if note else "") + \
+                          (" · lembur tetap menunggu" if open_ot and not day.decision else "")
             elif action == "reset":
-                if not day.decision:
+                if not day.decision and not day.late_confirmed:
                     skip(day, "belum diputuskan")
                     continue
                 day.decision, day.decision_note, day.waive_late = "", "", False
+                day.late_confirmed = False                                                # G28-3
                 day.overtime_approved_minutes, day.half_day_leave = None, ""
                 day.decided_by = day.decided_at = None
                 summary = "Dikembalikan ke belum diputuskan (tunggu SPL)"
@@ -141,7 +169,7 @@ def decide_overtime(request, org, action, todo, minutes_by_id, waive_late, note)
                 summary = (f"Lembur dibayar {minutes} menit" + (f" (usulan absen {proposed})" if minutes != proposed else "")
                            if minutes else "Hadir, tanpa lembur")
             day.save(update_fields=["decision", "decision_note", "decided_by", "decided_at", "waive_late",
-                                    "overtime_approved_minutes", "half_day_leave", "updated_at"])
+                                    "late_confirmed", "overtime_approved_minutes", "half_day_leave", "updated_at"])
             audits.append(AuditEntry(
                 organization=org, actor=request.user, action=AUDIT_ACTION[action],
                 target_type=day._meta.label_lower, target_id=str(day.pk),
@@ -201,10 +229,12 @@ def undo_batch(request, org, batch):
             day.waive_late = bool(b.get("waive_late"))
             day.overtime_approved_minutes = b.get("overtime_approved_minutes")
             day.half_day_leave = b.get("half_day_leave", "") or ""
+            day.late_confirmed = bool(b.get("late_confirmed"))                       # G28-3
             if not day.decision:
                 day.decided_by = day.decided_at = None
-            day.save(update_fields=["decision", "decision_note", "waive_late", "overtime_approved_minutes",
-                                    "half_day_leave", "decided_by", "decided_at", "updated_at"])
+            day.save(update_fields=["decision", "decision_note", "waive_late", "late_confirmed",
+                                    "overtime_approved_minutes", "half_day_leave", "decided_by", "decided_at",
+                                    "updated_at"])
             audits.append(AuditEntry(organization=org, actor=request.user, action="attendance.undo",
                                      target_type=day_label, target_id=str(day.pk),
                                      summary=f"{day.employee.full_name} {day.date:%d-%m-%Y}: keputusan massal diurungkan"[:255],

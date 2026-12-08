@@ -197,6 +197,8 @@ class BulkSerializer(serializers.Serializer):
             raise serializers.ValidationError({"note": "Tulis tugasnya, mis. \"Belanja alat lori fuso\"."})
         if not attrs.get("ids") and not attrs["month"]:
             raise serializers.ValidationError({"ids": "Pilih hari yang akan diputuskan."})
+        if attrs["action"] == "confirm" and not attrs.get("ids"):                           # G28-3: never a whole filter
+            raise serializers.ValidationError({"ids": "Centang hari yang dipotong sesuai aturan."})
         return attrs
 
 
