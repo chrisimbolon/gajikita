@@ -74,16 +74,19 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
   };
   useEffect(load, [employeeId, date]);                     // eslint-disable-line react-hooks/exhaustive-deps
 
+  // G28-4c: a ½ day of cuti / izin keeps its lembur too
+  const lemburChoice = !!choice && (LEMBUR_CHOICES.includes(choice)
+    || (choice === "leave" && leaveLength === "half" && !!leaveKind && leaveKind !== "sick"));
   // what the form says right now, or null while something required is missing
   const body: ResolveBody | null = (() => {
     if (!data || !choice) return null;
-    if (choice !== "rule" && reason.trim().length < 3) return null;
+    if (choice !== "rule" && reason.trim().length < 2) return null;        // G28-4b: "UL" is a reason
     if (choice === "times" && !clockIn && !clockOut) return null;
     if (choice === "leave" && (!leaveKind || (leaveKind === "sick" && !mc))) return null;
     return {
       employee: employeeId, date, choice, reason: reason.trim(),
       clock_in: choice === "times" ? clockIn || null : null, clock_out: choice === "times" ? clockOut || null : null,
-      overtime: LEMBUR_CHOICES.includes(choice) && !payOt ? 0 : null,
+      overtime: lemburChoice && !payOt ? 0 : null,
       leave_kind: choice === "leave" ? leaveKind : "", leave_length: leaveKind === "sick" ? "full" : leaveLength,
       mc: choice === "leave" && leaveKind === "sick" ? mc : "",
     };
@@ -133,7 +136,7 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
   const f = data.facts;
   const currentLabel = data.choices.find((c) => c.key === data.current.choice)?.label;
   const eligible = data.employee.overtime_eligible;
-  const showLembur = !!choice && LEMBUR_CHOICES.includes(choice) && (choice === "times" || f.overtime_proposed > 0);
+  const showLembur = lemburChoice && (choice === "times" || f.overtime_proposed > 0);
 
   return (
     <div>
