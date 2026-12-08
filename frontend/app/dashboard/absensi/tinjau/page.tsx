@@ -374,6 +374,7 @@ export default function SiapGajianPage() {
             Ikuti langkahnya dari atas. Yang tidak diubah mengikuti aturan perusahaan, jadi payroll tetap bisa dihitung.{" "}
             <Link href="/dashboard/absensi/tinjau/harian" style={{ color: "var(--rust)" }}>Antrean harian</Link>
             {" · "}<Link href="/dashboard/absensi/tinjau/periode" style={{ color: "var(--rust)" }}>Tabel lengkap per periode</Link>
+            {" · "}<Link href="/dashboard/absensi/catatan-hr" style={{ color: "var(--rust)" }}>Catatan HR (template)</Link>
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>

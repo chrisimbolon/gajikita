@@ -253,7 +253,7 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
         )}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}>
           <button className="btn-ghost" onClick={onClose}>Batal</button>
-          <button className="btn-rust" disabled={busy || !employee || (kind === "special" && !special) || (isHalf && reason.trim().length < 3)}
+          <button className="btn-rust" disabled={busy || !employee || (kind === "special" && !special) || (isHalf && reason.trim().length < 2)}
                   onClick={save}>
             {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} />} {isHalf ? "Simpan ½ hari" : "Simpan & setujui"}
           </button>
