@@ -132,6 +132,7 @@ def apply(org, p, actor, reason):
             taps_removed += n
             if hr_touched(day) or day.decision_note:
                 day.decision, day.decision_note, day.waive_late = "", "", False
+                day.late_confirmed = False                                            # G28-3
                 day.overtime_approved_minutes = None
                 day.hr_in = day.hr_out = None
                 day.decided_by = day.decided_at = None

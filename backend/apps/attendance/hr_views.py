@@ -189,13 +189,16 @@ class DayDetailView(APIView):
 
 
 def _snapshot(day):
-    return {
+    s = {
         "decision": day.decision, "note": day.decision_note, "waive_late": day.waive_late,
         "overtime_approved_minutes": day.overtime_approved_minutes,
         "half_day_leave": day.half_day_leave,                                         # G17-4
         "hr_in": timezone.localtime(day.hr_in).strftime("%Y-%m-%d %H:%M") if day.hr_in else None,
         "hr_out": timezone.localtime(day.hr_out).strftime("%Y-%m-%d %H:%M") if day.hr_out else None,
     }
+    if day.late_confirmed:        # G28-3: only when set, so every snapshot written before still compares equal (Urungkan)
+        s["late_confirmed"] = True
+    return s
 
 
 class DecideSerializer(serializers.Serializer):
@@ -228,6 +231,7 @@ class DecideView(APIView):
         with transaction.atomic():
             if d["action"] == "reset":
                 day.decision, day.decision_note, day.waive_late = "", "", False
+                day.late_confirmed = False                                            # G28-3
                 day.overtime_approved_minutes = None
                 day.half_day_leave = ""                                               # G17-4
                 day.decided_by = day.decided_at = None
