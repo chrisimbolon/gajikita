@@ -51,8 +51,8 @@ def problem(*, kind, d, today, joined, left_on, working, full_leave, half_alread
     """Pure: why this ½ day can't be recorded, or None. Every input is a plain value (tested without a database)."""
     if kind not in KINDS:
         return "Pilih: ½ hari cuti tahunan atau ½ hari izin tanpa upah."
-    if len((reason or "").strip()) < 3:
-        return "Tulis alasannya (minimal 3 huruf)."
+    if len((reason or "").strip()) < 2:                                   # G28-4b: "UL" is a reason
+        return "Tulis alasannya (minimal 2 huruf, mis. UL)."
     if d < joined or (left_on is not None and d > left_on):
         return "Tanggal itu di luar masa kerja karyawan ini."
     if d > today + timedelta(days=AHEAD_DAYS):
