@@ -167,8 +167,8 @@ def problem(state, v):
     why = available(state)[choice]
     if why:
         return why
-    if choice != RULE and len((v.get("reason") or "").strip()) < 3:
-        return "Tulis alasannya (minimal 3 huruf)."
+    if choice != RULE and len((v.get("reason") or "").strip()) < 2:       # G28-4b: "UL" is a reason
+        return "Tulis alasannya (minimal 2 huruf, mis. UL)."
     if choice == TIMES and not v.get("clock_in") and not v.get("clock_out"):
         return "Isi jam masuk, jam pulang, atau keduanya."
     if choice == LEAVE:
@@ -181,7 +181,8 @@ def problem(state, v):
             return "Sakit dicatat 1 hari. Untuk ½ hari pilih cuti tahunan atau izin tanpa upah."
         if kind == SICK and v.get("mc") not in (MC_OK, MC_NONE):
             return "Ada surat dokter? Pilih ada (dibayar) atau tidak ada (tidak dibayar)."
-    if choice in (RULE, TIMES, FORGIVE) and (v.get("overtime") or 0) > 0 and not state.get("eligible"):
+    pays_lembur = choice in (RULE, TIMES, FORGIVE) or (choice == LEAVE and v.get("leave_length") == HALF)   # G28-4c
+    if pays_lembur and (v.get("overtime") or 0) > 0 and not state.get("eligible"):
         return (f"{state.get('name', 'Karyawan ini')} tidak berhak upah lembur. "
                 f"Ubah di Karyawan → Berhak Upah Lembur kalau memang berhak.")
     return None
@@ -190,7 +191,8 @@ def problem(state, v):
 def consequences(before, after):
     """Plain lines of what changes for the day, from the day before / after (effect() dicts). Pure."""
     lines = []
-    if before["status_label"] != after["status_label"]:
+    same_away = before["status_label"].startswith("Tugas luar") and after["status_label"].startswith("Tugas luar")
+    if before["status_label"] != after["status_label"] and not same_away:   # G28-4c: a new tugas luar text is no news
         lines.append(f"{before['status_label']} → {after['status_label']}.")
     b, a = before["overtime_paid"], after["overtime_paid"]
     if b != a:
@@ -278,10 +280,15 @@ def load_state(org, emp, d, day):
     }
 
 
-def effect(org, emp, d, now=None):
-    """The day as payroll counts it now: Ringkasan's day row (payrun.collect_numbers) + the cuti balance."""
-    from apps.leave.services import annual_balance
+EMPTY_EFFECT = {"status_label": "", "chips": [], "money": [], "rupiah": "0", "overtime_paid": 0, "overtime_open": 0,
+                "meals": 0}
+
+
+def period_effects(org, emp, start, end, now=None):
+    """G28-4: {iso date: the day as payroll counts it} for one person's whole period, from ONE payrun.collect_numbers
+    (Ringkasan's day rows). effect() reads one day from it; the Catatan HR import reads many."""
     from apps.payroll.engine import round_overtime
+    from apps.payroll.models import PayrollSettings
     from apps.payroll.payrun import _days_by_employee, _leaves_by_employee, collect_numbers
     from apps.payroll.services import price_overtime
     from . import attendance_log as log
@@ -289,7 +296,7 @@ def effect(org, emp, d, now=None):
     from .review import night_context
     from .ringkasan import build_days
 
-    cfg, start, end = _period(org, d)
+    cfg = PayrollSettings.for_org(org)
     now = now or timezone.now()
     days = _days_by_employee(org, start, end, [emp.id]).get(emp.id, {})
     leaves = _leaves_by_employee(org, start, end, [emp.id]).get(emp.id, {})
@@ -306,14 +313,21 @@ def effect(org, emp, d, now=None):
         return price_overtime(emp, day_shift, minutes, not t["working"], cfg)
 
     rows = build_days(emp, trace, cells, rates, cfg, notes_for(org, [emp.id], start, end), price_for)
-    row = next((r for r in rows if r["date"] == d.isoformat()), None)
-    left = float(annual_balance(emp, d)["left"])
-    if row is None:                                                      # outside the period's cells (never, in practice)
-        return {"status_label": "", "chips": [], "money": [], "rupiah": "0", "overtime_paid": 0, "overtime_open": 0,
-                "meals": 0, "annual_left": left}
-    return {"status_label": row["status_label"], "chips": [c["label"] for c in row["chips"]], "money": row["money"],
-            "rupiah": row["rupiah"], "overtime_paid": row["overtime_counted_minutes"],
-            "overtime_open": row["overtime_open_counted_minutes"], "meals": row["meals"], "annual_left": left}
+    return {row["date"]: {"status_label": row["status_label"], "chips": [c["label"] for c in row["chips"]],
+                          "money": row["money"], "rupiah": row["rupiah"],
+                          "overtime_paid": row["overtime_counted_minutes"],
+                          "overtime_open": row["overtime_open_counted_minutes"], "meals": row["meals"]}
+            for row in rows}
+
+
+def effect(org, emp, d, now=None):
+    """The day as payroll counts it now: Ringkasan's day row (payrun.collect_numbers) + the cuti balance."""
+    from apps.leave.services import annual_balance
+
+    _, start, end = _period(org, d)
+    out = dict(period_effects(org, emp, start, end, now).get(d.isoformat()) or EMPTY_EFFECT)
+    out["annual_left"] = float(annual_balance(emp, d)["left"])
+    return out
 
 
 def _facts(org, emp, d, day):
@@ -477,7 +491,8 @@ def apply(org, user, emp, d, v):
     day.save()
 
     # 3. lembur, from the day as it now stands (new clock times included)
-    if day.decision == "approved" and not day.half_day_leave:
+    # G28-4c: a ½ day of cuti / izin keeps its lembur (DKCB: "jam OT tetap dihitung" when ½ hari is cut)
+    if day.decision == "approved":
         fresh = _days_qs(org).get(pk=day.pk)
         p = taps_overtime(fresh)                                    # G28-1b: also when not eligible
         proposed = p.overtime_proposed_minutes or 0
