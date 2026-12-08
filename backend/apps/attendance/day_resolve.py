@@ -357,6 +357,7 @@ def _payload(org, emp, d, day, state):
         "employee": {"id": str(emp.id), "full_name": emp.full_name, "employee_no": emp.employee_no,
                      "overtime_eligible": emp.overtime_eligible},
         "date": d.isoformat(), "working": state["working"], "locked": state["locked"], "has_taps": state["has_taps"],
+        "day_id": str(day.pk) if day is not None else None,                                     # G28-2
         "facts": _facts(org, emp, d, day), "current": cur, "blocked": why,
         "choices": [{"key": k, "label": label, "ok": why is None and can[k] is None, "why": why or can[k]}
                     for k, label in CHOICES.items()],
