@@ -520,7 +520,7 @@ function Detail({ data, d, onEdit, onDone }: { data: Ringkasan; d: RkDay; onEdit
       {canEdit && (
         <button className="btn-ghost" onClick={onEdit} disabled={d.locked}
                 style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 42 }}>
-          <Pencil size={14} /> {d.locked ? "Hari dikunci" : "Ubah jam / setujui di panel hari"}
+          <Pencil size={14} /> {d.locked ? "Hari dikunci" : "Apa yang terjadi hari ini?"}
         </button>
       )}
     </div>

@@ -143,7 +143,7 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
       <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 2 }}>Apa yang terjadi hari ini?</div>
       <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 10 }}>
         Sekarang: <b>{currentLabel ?? "Belum diputuskan"}</b> · {data.effect.status_label} ·{" "}
-        <b style={{ color: Number(data.effect.rupiah) < 0 ? "var(--danger)" : "inherit" }}>{signedRupiah(data.effect.rupiah)}</b>
+        <b style={{ color: Number(data.effect.rupiah) < 0 ? "var(--danger)" : "inherit", whiteSpace: "nowrap" }}>{signedRupiah(data.effect.rupiah)}</b>
       </div>
 
       {data.blocked ? (
@@ -235,7 +235,7 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
                     <div style={{ fontSize: 12, color: "var(--steel)" }}>Paling banyak {minutesText(f.overtime_cap)} per hari kerja (Pengaturan payroll).</div>
                   )}
                 </>
-              ) : (
+              ) : preview ? null : (                       /* G28-2b: Akibatnya says it once */
                 <div style={{ color: "var(--steel)" }}>
                   {data.employee.full_name} tidak berhak upah lembur{f.overtime_proposed > 0 ? `: lembur ${minutesText(f.overtime_proposed)} dari tap tidak dibayar` : ""}.
                   Ubah di Karyawan → Berhak Upah Lembur kalau memang berhak.

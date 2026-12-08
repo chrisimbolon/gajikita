@@ -24,7 +24,7 @@ import { hrApi, readErrors } from "@/lib/api/hr";
 import { dmy, rupiah } from "@/lib/format";                                               // G25-5b-2: dmy
 import { hoursText, paidMinutes, parseHours, roundingText } from "@/lib/overtimeInput";
 import { AlertTriangle, ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
-         Loader2, Undo2, Wallet, X } from "lucide-react";
+         ClipboardList, Loader2, Undo2, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
@@ -35,7 +35,7 @@ const taps = (i: string | null, o: string | null) => (i || o ? `${i ?? "–"} �
 const halves = (n: number) => { const w = Math.floor(n / 2); return `${w || ""}${n % 2 ? "½" : ""}` || "0"; };   // G13-4: 1 -> ½, 3 -> 1½
 
 type State = "done" | "todo" | "rule";
-type Act = (body: { action: "pay_overtime" | "no_overtime" | "forgive" | "away"; ids: string[]; note?: string;
+type Act = (body: { action: "pay_overtime" | "no_overtime" | "forgive" | "away" | "confirm"; ids: string[]; note?: string;
                     overtime?: Record<string, number> }, text: (r: BulkDecideResult) => string) => Promise<boolean>;
 
 function StepIcon({ state }: { state: State }) {
@@ -69,6 +69,16 @@ function Step({ n, state, title, summary, ifNothing, children, open, onToggle, a
   );
 }
 
+/** G28-2b: many days at once (month end, from the book) go faster in the Catatan HR template. */
+function CatatanHrLink() {
+  return (
+    <Link href="/dashboard/absensi/catatan-hr" className="btn-ghost"
+          style={{ padding: "5px 12px", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}>
+      <ClipboardList size={14} /> Banyak hari? Isi lewat Catatan HR (Excel)
+    </Link>
+  );
+}
+
 function Who({ name, no, right, open, onClick, href }: { name: string; no: string; right: ReactNode; open: boolean; onClick: () => void;
                                                        href?: string }) {
   return (
@@ -89,18 +99,25 @@ function Who({ name, no, right, open, onClick, href }: { name: string; no: strin
   );
 }
 
-/** Late / one-tap days of one person: tick the ones with a reason, then Maafkan or Tugas luar. */
+/** Late / one-tap days of one person: tick days, then Potong sesuai aturan (checked, the fine stands), Maafkan or
+ *  Tugas luar. G28-3: a checked day stays tickable (Maafkan later is fine); a forgiven one is done. */
+type ExMode = "confirm" | "forgive" | "away";
+const EX_DONE: Record<ExMode, (n: number) => string> = {
+  confirm: (n) => `${n} hari dicek: dipotong sesuai aturan (lembur tidak berubah)`,
+  forgive: (n) => `${n} hari dimaafkan (tanpa potongan)`,
+  away: (n) => `${n} hari ditandai tugas luar (dihitung hadir penuh)`,
+};
 function Exceptions({ rows, act, busy }: {
-  rows: { id: string; date: string; text: ReactNode; money: ReactNode; note: string | null; forgiven: boolean }[];
+  rows: { id: string; date: string; text: ReactNode; money: ReactNode; note: string | null; forgiven: boolean; confirmed?: boolean }[];
   act: Act; busy: boolean;
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [mode, setMode] = useState<null | "forgive" | "away">(null);
+  const [mode, setMode] = useState<null | ExMode>(null);
   const [note, setNote] = useState("");
   const open = rows.filter((r) => !r.forgiven);
+  const toCheck = open.filter((r) => picked.has(r.id) && !r.confirmed).length;
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const go = () => act({ action: mode!, ids: Array.from(picked), note: note.trim() },
-                       (r) => mode === "away" ? `${r.decided} hari ditandai tugas luar (dihitung hadir penuh)` : `${r.decided} hari dimaafkan (tanpa potongan)`)
+  const go = () => act({ action: mode!, ids: Array.from(picked), note: note.trim() }, (r) => EX_DONE[mode!](r.decided))
     .then((ok) => { if (ok) { setPicked(new Set()); setMode(null); setNote(""); } });
   return (
     <div style={{ padding: "4px 0 10px 24px" }}>
@@ -111,7 +128,8 @@ function Exceptions({ rows, act, busy }: {
               <td style={{ width: 30 }}>{!r.forgiven && <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} />}</td>
               <td style={{ whiteSpace: "nowrap" }}>{dayText(r.date)}</td>
               <td>{r.text}{r.note && <div style={{ fontSize: 12, color: "var(--steel)" }}>Catatan HR: {r.note}</div>}</td>
-              <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{r.forgiven ? "dimaafkan" : r.money}</td>
+              <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{r.forgiven ? "dimaafkan" : r.money}
+                {!r.forgiven && r.confirmed && <div style={{ fontSize: 12, color: "#2E7D4F", fontWeight: 600 }}>✓ dicek, dipotong</div>}</td>
             </tr>
           ))}
         </tbody>
@@ -122,6 +140,9 @@ function Exceptions({ rows, act, busy }: {
                   onClick={() => setPicked(picked.size === open.length ? new Set() : new Set(open.map((r) => r.id)))}>
             {picked.size === open.length ? "Batal pilih" : "Pilih semua"}
           </button>
+          <button className="btn-ghost" disabled={!toCheck} onClick={() => setMode("confirm")} style={{ padding: "4px 10px", fontSize: 12.5 }}
+                  title="Memang dipotong: hari ditandai sudah dicek. Rupiah dan lembur tidak berubah.">
+            Potong sesuai aturan {toCheck || ""} hari…</button>
           <button className="btn-ghost" disabled={!picked.size} onClick={() => setMode("forgive")} style={{ padding: "4px 10px", fontSize: 12.5 }}>
             Maafkan {picked.size || ""} hari…</button>
           <button className="btn-ghost" disabled={!picked.size} onClick={() => setMode("away")} style={{ padding: "4px 10px", fontSize: 12.5, display: "flex", alignItems: "center", gap: 4 }}>
@@ -129,9 +150,11 @@ function Exceptions({ rows, act, busy }: {
           {mode && (
             <>
               <input className="input" autoFocus value={note} onChange={(e) => setNote(e.target.value)} style={{ width: 260, padding: "4px 8px", fontSize: 13 }}
-                     placeholder={mode === "away" ? "Tugas apa? mis. Belanja alat (wajib)" : "Alasan, mis. izin atasan (opsional)"} />
+                     placeholder={mode === "away" ? "Tugas apa? mis. Belanja alat (wajib)"
+                                  : mode === "confirm" ? "Catatan, mis. sesuai buku (opsional)" : "Alasan, mis. izin atasan (opsional)"} />
               <button className="btn-rust" disabled={busy || (mode === "away" && note.trim().length < 3)} onClick={go} style={{ padding: "5px 12px", fontSize: 13 }}>
-                {mode === "away" ? `Tandai ${picked.size} hari tugas luar` : `Maafkan ${picked.size} hari`}</button>
+                {mode === "away" ? `Tandai ${picked.size} hari tugas luar`
+                  : mode === "confirm" ? `Potong ${toCheck} hari sesuai aturan` : `Maafkan ${picked.size} hari`}</button>
               <button className="btn-ghost" onClick={() => setMode(null)} style={{ padding: "4px 10px", fontSize: 12.5 }}>Batal</button>
             </>
           )}
@@ -355,8 +378,8 @@ export default function SiapGajianPage() {
     track: (data.no_track.length ? "todo" : "done") as State,
     notes: (data.notes && data.notes.todo > 0 ? "todo" : "done") as State,
     overtime: (data.overtime.open_days ? "todo" : "done") as State,
-    missing: (data.missing.days ? "rule" : "done") as State,
-    late: (data.late.count ? "rule" : "done") as State,
+    missing: ((data.missing.open ?? data.missing.days) ? "rule" : "done") as State,     // G28-3: all checked = done
+    late: ((data.late.open ?? data.late.count) ? "rule" : "done") as State,
     conflicts: (data.conflicts.days ? "todo" : "done") as State,                     // G20-2
     saran: (data.saran.count ? "rule" : "done") as State,                             // G21-3a: soft, never blocking
   };
@@ -579,14 +602,16 @@ export default function SiapGajianPage() {
                     : <>Aturan &quot;tap sekali = potong ½ hari&quot; belum aktif. <Link href="/dashboard/payroll/pengaturan" style={{ color: "var(--rust)" }}>Atur di Pengaturan payroll</Link></>}</>
               : "Tidak ada."}
             ifNothing={data.missing.days ? (data.rules.single_tap_half_day ? "dipotong ½ hari per hari sesuai aturan perusahaan." : "tidak ada potongan.") : undefined}
+            actions={data.missing.open ? <CatatanHrLink /> : undefined}
             open={!!open.missing} onToggle={data.missing.days ? () => setOpen({ ...open, missing: !open.missing }) : undefined}>
-        <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 6 }}>Buka orangnya, centang hari yang ada alasannya, lalu Maafkan atau Tugas luar.</div>
+        <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 6 }}>
+          Buka orangnya, centang harinya, lalu <b>Potong sesuai aturan</b> (memang dipotong), Maafkan atau Tugas luar.</div>
         {data.missing.people.map((p: CkMissingPerson) => (
           <div key={p.employee.id}>
             <Who href={ringkasanHref(p.employee.id, data.month)} name={p.employee.full_name} no={p.employee.employee_no} open={person === `ms-${p.employee.id}`} onClick={() => togglePerson(`ms-${p.employee.id}`)}
                  right={<>{p.days.length} hari{p.cut_days ? <> · dipotong <b>{rupiah(p.rupiah)}</b></> : ""}</>} />
             {person === `ms-${p.employee.id}` && (
-              <Exceptions act={act} busy={busy} rows={p.days.map((d) => ({ id: d.day_id, date: d.date, forgiven: d.forgiven,
+              <Exceptions act={act} busy={busy} rows={p.days.map((d) => ({ id: d.day_id, date: d.date, forgiven: d.forgiven, confirmed: d.confirmed,
                 text: <>{d.kind} <span className="mono" style={{ color: "var(--steel)" }}>({taps(d.in, d.out)})</span></>,
                 money: d.cut ? "½ hari" : "-", note: d.note ? (d.note.text || d.note.code) : null }))} />
             )}
@@ -610,14 +635,17 @@ export default function SiapGajianPage() {
               ? `dipotong sesuai aturan (toleransi ${data.rules.late_tolerance_minutes} menit untuk datang, ${rupiah(fine)}/menit${
                   data.rules.late_rules_text ? `; ${data.rules.late_rules_text}` : ""}).`
               : "tidak ada potongan, karena denda per menit di Pengaturan payroll masih Rp 0.") : undefined}
+            actions={data.late.open ? <CatatanHrLink /> : undefined}
             open={!!open.late} onToggle={data.late.people.length ? () => setOpen({ ...open, late: !open.late }) : undefined}>
-        <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 6 }}>Terlambat adalah fakta: cukup buka orang yang punya alasan (izin, belanja alat, mati lampu).</div>
+        <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 6 }}>
+          Terlambat adalah fakta: buka orangnya, lalu <b>Potong sesuai aturan</b> untuk hari yang memang dipotong, atau Maafkan /
+          Tugas luar untuk yang punya alasan (izin, belanja alat, mati lampu).</div>
         {data.late.people.map((p: CkLatePerson) => (
           <div key={p.employee.id}>
             <Who href={ringkasanHref(p.employee.id, data.month)} name={p.employee.full_name} no={p.employee.employee_no} open={person === `lt-${p.employee.id}`} onClick={() => togglePerson(`lt-${p.employee.id}`)}
                  right={p.count ? <>{p.count} kali · {p.minutes} menit{p.half_days ? ` · ${halves(p.half_days)} hari` : ""} · <b>{rupiah(p.rupiah)}</b></> : <span style={{ color: "var(--steel)" }}>semua dimaafkan</span>} />
             {person === `lt-${p.employee.id}` && (
-              <Exceptions act={act} busy={busy} rows={p.days.map((d) => ({ id: d.day_id, date: d.date, forgiven: d.forgiven,
+              <Exceptions act={act} busy={busy} rows={p.days.map((d) => ({ id: d.day_id, date: d.date, forgiven: d.forgiven, confirmed: d.confirmed,
                 text: <>{d.late > data.rules.late_tolerance_minutes ? `Terlambat ${d.late} mnt` : ""}{d.late > data.rules.late_tolerance_minutes && d.early ? " · " : ""}{d.early ? `Pulang cepat ${d.early} mnt` : ""}{" "}
                        <span className="mono" style={{ color: "var(--steel)" }}>({taps(d.in, d.out)})</span>
                        {d.permit && <span style={{ color: d.permit_ok ? "#2E7D4F" : "var(--hazard-dark)" }}>
