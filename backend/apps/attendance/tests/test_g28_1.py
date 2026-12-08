@@ -60,7 +60,8 @@ class RuleTests(SimpleTestCase):
     def test_what_each_choice_needs(self):
         self.assertIsNone(R.problem(state(), ask()))
         self.assertIsNone(R.problem(state(), ask(choice=R.RULE, reason="")))          # no reason needed
-        self.assertIn("alasan", R.problem(state(), ask(reason="ok")))
+        self.assertIn("alasan", R.problem(state(), ask(reason="x")))
+        self.assertIsNone(R.problem(state(), ask(reason="UL")))                       # G28-4b
         self.assertIn("Tidak ada tap", R.problem(state(has_taps=False), ask()))
         self.assertIn("Tidak ada tap", R.problem(state(has_taps=False), ask(choice=R.WRONG)))
         self.assertIn("jam masuk", R.problem(state(), ask(choice=R.TIMES)))
@@ -197,6 +198,14 @@ class DayResolveApiTests(base.PayRunTests):
         self.client.force_authenticate(u)
         self.send(self.andi, "2026-10-06", R.FORGIVE, status=404)
         self.assertEqual(self.client.get(URL, {"employee": str(self.andi.id), "date": "2026-10-06"}).status_code, 404)
+
+    def test_half_day_keeps_its_lembur(self):                                      # G28-4c (Ganda, 9 Nov)
+        data = self.send(self.andi, "2026-10-03", R.LEAVE, leave_kind=R.ANNUAL, leave_length=R.HALF)
+        day = self.day(self.andi, "2026-10-03")
+        self.assertEqual((day.half_day_leave, day.overtime_approved_minutes), ("paid", 276))
+        self.assertFalse(any("tidak dibayar lagi" in c for c in data["consequences"]), data["consequences"])
+        self.send(self.andi, "2026-10-03", R.LEAVE, leave_kind=R.ANNUAL, leave_length=R.HALF, overtime=0)
+        self.assertIsNone(self.day(self.andi, "2026-10-03").overtime_approved_minutes)
 
 
 for _name in [n for n in dir(base.PayRunTests) if n.startswith("test_")]:
