@@ -34,6 +34,9 @@ class AttendanceDay(TenantScopedModel):
                                      choices=[("approved", "Disetujui"), ("rejected", "Ditolak")])
     decision_note = models.TextField(blank=True, default="", verbose_name="Catatan HR")
     waive_late    = models.BooleanField(default=False, verbose_name="Terlambat dimaafkan")
+    # G28-3: HR checked the day's late / early / one-tap fines and they stand ("Potong sesuai aturan"). The money never
+    # depends on it (the rule fines the day either way); it only closes the Siap gajian? row. Forgiven wins over it.
+    late_confirmed = models.BooleanField(default=False, verbose_name="Potongan dicek HR")
     # G17-4: a ½ day permit / leave HR decided ("Izin pulang cepat", "Cuti 1/2 hari"): no late or early minutes;
     # "unpaid" cuts ½ day of pay, "paid" cuts nothing
     half_day_leave = models.CharField(max_length=10, blank=True, default="", verbose_name="½ hari izin / cuti",
