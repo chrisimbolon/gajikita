@@ -10,6 +10,7 @@
 import { Employee, hrApi, readErrors } from "@/lib/api/hr";
 import { Loan, LoanOpenRun, LoanRun, loanApi as payrollApi } from "@/lib/api/payroll";
 import { rupiah } from "@/lib/format";
+import KasbonRequests from "@/components/KasbonRequests";                                   // G29-3
 import { ArrowLeft, Ban, Loader2, Pencil, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -127,6 +128,7 @@ export default function PinjamanPage() {
       </div>
 
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
+      <KasbonRequests onChanged={load} />{/* G29-3: pengajuan dari HP; a hand-over adds a kasbon below */}
       {done && (
         <div className="card" style={{ padding: "10px 14px", marginBottom: 12, background: "var(--workshop-lt)", color: "var(--workshop)", fontWeight: 700, display: "flex" }}>
           {done}<button onClick={() => setDone(null)} aria-label="Tutup" style={{ marginLeft: "auto", background: "none", border: "none", color: "inherit" }}><X size={15} /></button>
