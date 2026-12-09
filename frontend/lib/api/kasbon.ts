@@ -1,0 +1,88 @@
+// =============================================================================
+// === frontend/lib/api/kasbon.ts ===
+// Pengajuan kasbon dari HP (G29-1/2, 9 Des 2026). Mirrors backend/apps/payroll/kasbon.py and kasbon_rules.py.
+// The worker asks; (his atasan,) HR decides; HR hands the money over ("Dicairkan") and only then the payroll
+// deducts it. The worker only ever sees his own kasbon, never his pay.
+// =============================================================================
+import api from "@/lib/api";
+
+export type KasbonKind = "kasbon" | "cicilan";
+export type KasbonStatus = "atasan" | "hr" | "approved" | "paid" | "rejected" | "cancelled";
+
+export interface KasbonRow {
+  id: string;
+  kind: KasbonKind; kind_text: string;
+  amount: string; months: number; installment: string | null;
+  reason: string; status: KasbonStatus; status_text: string; asked_on: string;
+  atasan_by: string; atasan_note: string; decided_by: string; decision_note: string;
+  paid_on: string | null; via: string; deduct_month: string | null;
+  can_withdraw?: boolean;
+  employee?: { id: string; full_name: string; employee_no: string };      // the atasan's list
+}
+
+export interface KasbonHome {
+  success: boolean;
+  employee: { id: string; full_name: string; employee_no: string };
+  enabled: boolean;
+  rules: { approver: "hr" | "atasan_hr"; installment: boolean; max_months: number; cutoff_day: number | null;
+           atasan: string | null };
+  month: string;                 // the pay month a kasbon handed over today is deducted from
+  limit: string | null;          // the most kasbon in that month (null = no limit)
+  left: string | null;           // what he may still ask for
+  mine: KasbonRow[];
+  team: KasbonRow[];             // (atasan) his crew's requests waiting for him
+  to_decide: number;
+  message?: string;
+}
+
+export interface KasbonBrief { enabled: boolean; to_decide: number; latest: KasbonRow | null }
+
+export interface KasbonAsk { kind: KasbonKind; amount: string; months?: number; reason: string }
+
+export const WAITING: KasbonStatus[] = ["atasan", "hr"];
+
+/** Same as kasbon_rules.installment_for: per month rounded UP to Rp 1.000, the last month takes the rest. */
+export function installmentFor(amount: number, months: number): number {
+  if (!(amount > 0) || months <= 1) return amount;
+  return Math.min(amount, Math.ceil(amount / months / 1000) * 1000);
+}
+
+export const kasbonApi = {
+  async home(): Promise<KasbonHome> {
+    const { data } = await api.get("/api/worker/kasbon/");
+    return data;
+  },
+  async brief(): Promise<KasbonBrief> {
+    const { data } = await api.get("/api/worker/kasbon/", { params: { brief: 1 } });
+    return { enabled: !!data.enabled, to_decide: data.to_decide ?? 0, latest: data.latest ?? null };
+  },
+  async ask(body: KasbonAsk): Promise<KasbonHome> {
+    const { data } = await api.post("/api/worker/kasbon/", body);
+    return data;
+  },
+  async withdraw(id: string): Promise<KasbonHome> {
+    const { data } = await api.post(`/api/worker/kasbon/${id}/withdraw/`);
+    return data;
+  },
+  async decide(id: string, decision: "approved" | "rejected", note = ""): Promise<KasbonHome> {
+    const { data } = await api.post(`/api/worker/kasbon/${id}/decide/`, { decision, note });
+    return data;
+  },
+};
+
+/** One line for the Absen home card and the list: what happened, in his words. */
+export function kasbonNews(r: KasbonRow): string {
+  const note = r.decision_note || r.atasan_note;
+  switch (r.status) {
+    case "paid": return r.deduct_month ? `Dicairkan, dipotong dari gaji ${r.deduct_month}` : "Dicairkan";
+    case "approved": return "Disetujui, tunggu dicairkan HR";
+    case "rejected": return note ? `Ditolak: ${note}` : "Ditolak";
+    case "atasan": return "Menunggu persetujuan atasan";
+    case "hr": return "Menunggu keputusan HR";
+    default: return r.status_text;
+  }
+}
+
+export const KASBON_COLOR: Record<KasbonStatus, string> = {
+  atasan: "#9A6700", hr: "#9A6700", approved: "#2E7D4F", paid: "#2E7D4F", rejected: "var(--danger)", cancelled: "var(--steel)",
+};
