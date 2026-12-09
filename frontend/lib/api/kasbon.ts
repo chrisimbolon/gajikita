@@ -41,6 +41,56 @@ export interface KasbonAsk { kind: KasbonKind; amount: string; months?: number; 
 
 export const WAITING: KasbonStatus[] = ["atasan", "hr"];
 
+// ── G29-3: HR's side (Payroll → Pinjaman → Pengajuan dari HP) and the settings ──
+/** PayrollSettings.kasbon_requests, as backend kasbon_rules.Rules.as_json(). {} = never saved = OFF. */
+export interface KasbonRulesJson {
+  enabled: boolean;
+  approver: "hr" | "atasan_hr";
+  limit: { kind: "rp" | "pct"; value: string } | null;
+  cutoff_day: number | null;
+  installment: boolean;
+  max_months: number;
+}
+export const KASBON_DEFAULTS: KasbonRulesJson = {
+  enabled: false, approver: "hr", limit: null, cutoff_day: null, installment: false, max_months: 12,
+};
+export const kasbonRules = (v: Partial<KasbonRulesJson> | null | undefined): KasbonRulesJson => ({ ...KASBON_DEFAULTS, ...(v ?? {}) });
+
+export interface HrKasbonRow extends KasbonRow {
+  employee: { id: string; full_name: string; employee_no: string };
+  atasan: string | null;                  // his atasan (whether or not the atasan had to decide)
+  can_approve: boolean; can_reject: boolean; can_pay: boolean;
+  estimate?: { run: string; locked: boolean; net: string; kasbon: string } | null;   // HR only: his draft pay now
+  limit?: string | null; used?: string; over_limit?: boolean;
+}
+export interface HrKasbonList {
+  success: boolean; rules: KasbonRulesJson; month: string; today: string;
+  rows: HrKasbonRow[]; counts: { atasan: number; hr: number; approved: number }; to_handle: number;
+  message?: string;
+}
+export type PayVia = "tunai" | "transfer";
+
+export const hrKasbonApi = {
+  async list(show: "open" | "all"): Promise<HrKasbonList> {
+    const { data } = await api.get("/api/hr/payroll/kasbon/", { params: { show } });
+    return data;
+  },
+  /** The sidebar badge: requests waiting for HR (to decide or to hand over). */
+  async brief(): Promise<{ enabled: boolean; to_handle: number }> {
+    const { data } = await api.get("/api/hr/payroll/kasbon/", { params: { brief: 1 } });
+    return { enabled: !!data.enabled, to_handle: data.to_handle ?? 0 };
+  },
+  async decide(id: string, decision: "approved" | "rejected", note = "",
+               pay?: { paid_on: string; via: PayVia }): Promise<HrKasbonList> {
+    const { data } = await api.post(`/api/hr/payroll/kasbon/${id}/decide/`, { decision, note, ...(pay ? { pay } : {}) });
+    return data;
+  },
+  async pay(id: string, paid_on: string, via: PayVia): Promise<HrKasbonList> {
+    const { data } = await api.post(`/api/hr/payroll/kasbon/${id}/pay/`, { paid_on, via });
+    return data;
+  },
+};
+
 /** Same as kasbon_rules.installment_for: per month rounded UP to Rp 1.000, the last month takes the rest. */
 export function installmentFor(amount: number, months: number): number {
   if (!(amount > 0) || months <= 1) return amount;
