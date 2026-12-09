@@ -263,11 +263,12 @@ export default function ItemGridPage() {
         </div>
       )}
 
-      <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+      {/* G28-3c: column names and Total stay in view while scrolling down / sideways */}
+      <div className="card table-scroll" style={{ padding: 0 }}>
         <table className="data-table" style={{ minWidth: 700 }}>
           <thead>
             <tr>
-              <th style={{ position: "sticky", left: 0, background: "var(--paper-2, #fff)", zIndex: 1 }}>Karyawan</th>
+              <th style={{ position: "sticky", left: 0, top: 0, background: "var(--paper-2, #fff)", zIndex: 3 }}>Karyawan</th>
               {columns.map(head)}
               {showLoan && <th style={{ textAlign: "right", minWidth: 130, verticalAlign: "bottom" }}>Sisa pinjaman<div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--steel)", textTransform: "none", letterSpacing: 0 }}>di slip</div></th>}
               <th style={{ textAlign: "right", verticalAlign: "bottom" }}>Bersih</th>
@@ -339,7 +340,7 @@ export default function ItemGridPage() {
           </tbody>
           <tfoot>
             <tr>
-              <td style={{ fontWeight: 700, position: "sticky", left: 0, background: "var(--paper-2, #fff)" }}>Total</td>
+              <td style={{ fontWeight: 700, position: "sticky", left: 0, bottom: 0, background: "var(--paper-2, #fff)", zIndex: 3 }}>Total</td>
               {codes.map((code) => (
                 <td key={code} style={{ textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
                   {total(code) ? rupiah(total(code)) : "-"}
