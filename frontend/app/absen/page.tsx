@@ -22,6 +22,9 @@ import { CalendarOff, ChevronRight, Clock, CloudOff, Fingerprint, Loader2, LogIn
 import { forgotApi } from "@/lib/api/forgot";                                              // G25-5b-2
 import MyDays from "@/components/MyDays";                                                  // G27-6
 import { latePermitApi } from "@/lib/api/latePermit";                                      // G25-5b-3
+import { KASBON_COLOR, KasbonBrief, kasbonApi, kasbonNews } from "@/lib/api/kasbon";       // G29-2
+import { rupiah } from "@/lib/format";                                                       // G29-2
+import { Wallet } from "lucide-react";                                                       // G29-2
 import { productionApi } from "@/lib/api/production";                                    // G26-2
 import { teamOvertimeApi } from "@/lib/api/teamOvertime";                                  // G25-1
 import Link from "next/link";
@@ -64,12 +67,14 @@ export default function AbsenPage() {
   const [operatorOf, setOperatorOf] = useState(0);         // G26-2: the Produksi jenis I fill in
   const [forgotWaiting, setForgotWaiting] = useState(0);   // G25-5b-2: lupa finger of my crew waiting for me
   const [permitWaiting, setPermitWaiting] = useState(0);   // G25-5b-3: izin terlambat of my crew waiting for me
+  const [kasbon, setKasbon] = useState<KasbonBrief | null>(null);   // G29-2: switched on? my latest; crew waiting
 
   useEffect(() => {
     if (!tokenStorage.getAccess()) return;
     workerLeaveApi.mine().then((m) => setLeaveWaiting(m.to_approve.length)).catch(() => { /* no signal: no badge */ });
     forgotApi.brief().then(setForgotWaiting).catch(() => { /* no signal: no badge */ });               // G25-5b-2
     latePermitApi.brief().then(setPermitWaiting).catch(() => { /* no signal: no badge */ });           // G25-5b-3
+    kasbonApi.brief().then(setKasbon).catch(() => { /* no signal: no card */ });                       // G29-2
     teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0) + (b.to_verify ?? 0) + (b.to_dl ?? 0)))   // G25-3b
       .catch(() => { /* no signal: no badge */ });
     productionApi.brief().then(setOperatorOf).catch(() => { /* no signal: no card */ });              // G26-2
@@ -369,6 +374,28 @@ export default function AbsenPage() {
         )}
         <ChevronRight size={18} style={{ color: "var(--steel)" }} />
       </Link>
+
+      {/* kasbon (G29-2): only once the company switched it on, or while he has one to follow */}
+      {kasbon && (kasbon.enabled || kasbon.latest || kasbon.to_decide > 0) && (
+        <Link href="/absen/kasbon" className="card" style={{ padding: "14px 16px", marginBottom: 10, display: "flex", alignItems: "center",
+                                                        gap: 12, textDecoration: "none", color: "var(--ink)" }}>
+          <Wallet size={20} style={{ color: "var(--midnight)" }} />
+          <div style={{ flexGrow: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>Kasbon</div>
+            {kasbon.latest ? (
+              <div style={{ fontSize: 13, color: KASBON_COLOR[kasbon.latest.status] ?? "var(--steel)" }}>
+                {rupiah(kasbon.latest.amount)} · {kasbonNews(kasbon.latest)}</div>
+            ) : (
+              <div style={{ fontSize: 13, color: "var(--steel)" }}>Ajukan kasbon, dipotong dari gaji</div>
+            )}
+          </div>
+          {kasbon.to_decide > 0 && (
+            <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999, padding: "2px 10px",
+                           fontWeight: 800, fontSize: 13 }}>{kasbon.to_decide} perlu disetujui</span>
+          )}
+          <ChevronRight size={18} style={{ color: "var(--steel)" }} />
+        </Link>
+      )}
 
       {/* cuti / izin (G7) */}
       <Link href="/absen/cuti" className="card" style={{ padding: "14px 16px", marginBottom: 14, display: "flex", alignItems: "center",
