@@ -306,7 +306,11 @@ class HrKasbonListView(APIView):
     permission_classes = [IsCompanyHR]
 
     def get(self, request):
-        return Response(hr_list(request.hr_org, request.query_params.get("show") or "open"))
+        org = request.hr_org
+        if request.query_params.get("brief") == "1":          # G29-3: the sidebar badge, one count query
+            n = KasbonRequest.objects.filter(organization=org, status__in=(K.HR, K.APPROVED)).count()
+            return Response({"success": True, "enabled": rules_of(org)[1].enabled, "to_handle": n})
+        return Response(hr_list(org, request.query_params.get("show") or "open"))
 
 
 def _date(raw):
