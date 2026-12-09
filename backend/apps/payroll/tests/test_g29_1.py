@@ -273,6 +273,21 @@ class KasbonApiTests(base.ItemGridTests):
         self.assertEqual((loan.amount, loan.installment, loan.is_kasbon), (Decimal("3000000"), Decimal("1000000"), False))
         self.assertEqual(PayRunItem.objects.get(loan=loan).amount, Decimal("1000000"))
 
+    def test_the_badge_counts_what_waits_for_hr(self):                       # G29-3
+        self.as_(self.hr)
+        self.assertEqual(self.client.get(HR, {"brief": "1"}).data, {"success": True, "enabled": False, "to_handle": 0})
+        self.rules(approver="atasan_hr")
+        Employee.objects.filter(pk=self.budi.pk).update(mandor=self.andi)
+        b = self.ask(self.budi)["mine"][0]                                      # waits for his atasan: not HR's yet
+        a = self.ask(self.andi)["mine"][0]                                      # no atasan: HR's
+        self.as_(self.hr)
+        self.assertEqual(self.client.get(HR, {"brief": "1"}).data["to_handle"], 1)
+        self.hr_post(a["id"], "decide", decision="approved")                    # approved, not handed over: still HR's
+        self.assertEqual(self.client.get(HR, {"brief": "1"}).data["to_handle"], 1)
+        self.hr_post(a["id"], "pay", paid_on="2026-10-26", via="tunai")
+        self.hr_post(b["id"], "decide", decision="rejected", note="belum bisa")
+        self.assertEqual(self.client.get(HR, {"brief": "1"}).data, {"success": True, "enabled": True, "to_handle": 0})
+
     def test_other_companies_see_nothing(self):
         self.rules()
         x = self.ask(self.budi)["mine"][0]
