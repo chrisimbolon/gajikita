@@ -98,6 +98,13 @@ class SettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(str(e))
         return v or []
 
+    def validate_kasbon_requests(self, v):                                             # G29-1
+        from .kasbon_rules import KasbonRuleError, parse
+        try:
+            return parse(v).as_json()
+        except KasbonRuleError as e:
+            raise serializers.ValidationError(str(e))
+
     def validate_piece_rates(self, v):                                                 # G26-1
         from .piece_rates import RateError, parse_rates
         try:
