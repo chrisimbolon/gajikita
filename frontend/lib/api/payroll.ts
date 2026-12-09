@@ -3,6 +3,7 @@
 // Payroll settings and pay runs (G8b part 1, 1 Nov 2026). Mirrors backend/apps/payroll/payrun_views.py.
 // =============================================================================
 import api from "@/lib/api";
+import type { KasbonRulesJson } from "@/lib/api/kasbon";                                    // G29-3
 
 // G12e: "until" "01:59" (empty = any later time, last row only); "start" "10:00" (empty = day off)
 export interface NightRule { until: string; start: string }
@@ -41,6 +42,7 @@ export interface PayrollSettings {
   single_tap_half_day?:         boolean;  // G17-1
   late_permit_fine?:            boolean;  // G25-5b-3: izin terlambat (disetujui atasan) tetap didenda per menit
   late_rules?:                  LateRuleVersion[];   // G25-5a2: one table with start dates (backend engine.py)
+  kasbon_requests?:             Partial<KasbonRulesJson>;   // G29-3: pengajuan kasbon dari HP ({} = OFF)
   breakfast_needs_overtime?:    boolean;  // G13-4: breakfast only with an SPL (paid overtime that day)
   meal_needs_overtime?:         boolean;  // G23-1: 'pulang malam' meal only with that day's overtime approved
   bpjs_base_includes_allowance: boolean;
