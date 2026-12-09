@@ -8,6 +8,7 @@ import { Employee, hrApi, readErrors } from "@/lib/api/hr";                     
 import { DKCB_NIGHT_RULES, LatePartRule, LateRuleVersion, MASA_LABELS, MasaConfirmNeeded, MasaMode, NightRule,
          PayrollSettings, PieceRateRow, Pph21Readiness, payrollApi } from "@/lib/api/payroll";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
+import KasbonSettings from "@/components/KasbonSettings";                                    // G29-3
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -481,6 +482,13 @@ export default function PayrollSettingsPage() {
           </div>
           {err("piece_rates")}
         </div>
+      </Section>
+
+      {/* G29-3 */}
+      <Section title="Pengajuan kasbon dari HP"
+               hint="Karyawan mengajukan di HP; HR menyetujui di Payroll → Pinjaman & kasbon. Dipotong dari gaji setelah uangnya dicairkan.">
+        <KasbonSettings value={form.kasbon_requests} onChange={(v) => set("kasbon_requests", v)} />
+        <div style={{ gridColumn: "1 / -1" }}>{err("kasbon_requests")}</div>
       </Section>
 
       <Section title="BPJS Ketenagakerjaan & UMK" hint="JHT 2% dipotong dari karyawan; JHT 3,7%, JKK dan JKM ditanggung perusahaan.">
