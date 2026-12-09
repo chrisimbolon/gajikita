@@ -100,7 +100,7 @@ function Who({ name, no, right, open, onClick, href }: { name: string; no: strin
 }
 
 /** Late / one-tap days of one person: tick days, then Potong sesuai aturan (checked, the fine stands), Maafkan or
- *  Tugas luar. G28-3: a checked day stays tickable (Maafkan later is fine); a forgiven one is done. */
+ *  Tugas luar. . */
 type ExMode = "confirm" | "forgive" | "away";
 const EX_DONE: Record<ExMode, (n: number) => string> = {
   confirm: (n) => `${n} hari dicek: dipotong sesuai aturan (lembur tidak berubah)`,
