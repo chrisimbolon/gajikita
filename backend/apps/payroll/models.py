@@ -67,6 +67,9 @@ class PayrollSettings(TenantScopedModel):
     night_ot_rules    = models.JSONField(default=list, blank=True, verbose_name="Masuk siang setelah lembur malam",
                                          help_text='[{"until": "01:59", "start": "10:00"}, ...], see night_rules.py')
     # G26-1 (Anthony, 27 Nov 2026): "insentif kubikasi harus muncul kubikasinya". See piece_rates.py.
+    # G29-1 (Anthony, WA 9 Des 2026: "Boleh"): pengajuan kasbon dari HP, switched OFF by default. See kasbon_rules.py.
+    kasbon_requests   = models.JSONField(default=dict, blank=True, verbose_name="Pengajuan kasbon dari HP",
+                                         help_text='{"enabled": false, "approver": "hr", ...}, see kasbon_rules.py')
     piece_rates       = models.JSONField(default=list, blank=True, verbose_name="Tarif per satuan",
                                          help_text='[{"code": "kubikasi_tm", "label": "Kubikasi TM", "unit": "m3", '
                                                    '"rate": "6000.00"}], see piece_rates.py')
@@ -305,6 +308,61 @@ class EmployeeLoan(TenantScopedModel):
     @property
     def is_kasbon(self):
         return self.installment >= self.amount
+
+    def _resolve_organization(self):
+        return self.employee.organization if self.employee_id else None
+
+
+class KasbonRequest(TenantScopedModel):
+    """G29-1 (9 Des 2026): a kasbon / cicilan a worker asked for on his phone. Nothing is deducted until HR hands the
+    money over ("Dicairkan"): that creates the EmployeeLoan (`loan`). See kasbon.py and kasbon_rules.py."""
+    class Kind(models.TextChoices):
+        KASBON  = "kasbon",  "Kasbon"
+        CICILAN = "cicilan", "Pinjaman cicilan"
+
+    class Status(models.TextChoices):
+        ATASAN    = "atasan",    "Menunggu atasan"
+        HR        = "hr",        "Menunggu HR"
+        APPROVED  = "approved",  "Disetujui, belum dicairkan"
+        PAID      = "paid",      "Dicairkan"
+        REJECTED  = "rejected",  "Ditolak"
+        CANCELLED = "cancelled", "Dibatalkan"
+
+    class Via(models.TextChoices):
+        TUNAI    = "tunai",    "Tunai"
+        TRANSFER = "transfer", "Transfer"
+
+    id            = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee      = models.ForeignKey("employees.Employee", on_delete=models.PROTECT, related_name="kasbon_requests")
+    kind          = models.CharField(max_length=10, choices=Kind.choices, default=Kind.KASBON, verbose_name="Jenis")
+    amount        = models.DecimalField(max_digits=14, decimal_places=2, verbose_name="Jumlah")
+    months        = models.PositiveSmallIntegerField(default=1, verbose_name="Lama cicilan (bulan)")
+    reason        = models.CharField(max_length=200, blank=True, default="", verbose_name="Keperluan")
+    status        = models.CharField(max_length=10, choices=Status.choices, default=Status.HR)
+    atasan_by     = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name="+")
+    atasan_at     = models.DateTimeField(null=True, blank=True)
+    atasan_note   = models.CharField(max_length=200, blank=True, default="")
+    decided_by    = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name="+")
+    decided_at    = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=200, blank=True, default="")
+    paid_on       = models.DateField(null=True, blank=True, verbose_name="Tanggal dicairkan")
+    paid_via      = models.CharField(max_length=10, choices=Via.choices, blank=True, default="",
+                                     verbose_name="Dicairkan lewat")
+    paid_by       = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name="+")
+    paid_at       = models.DateTimeField(null=True, blank=True)
+    loan          = models.OneToOneField(EmployeeLoan, null=True, blank=True, on_delete=models.SET_NULL,
+                                         related_name="request")
+    created_at    = models.DateTimeField(auto_now_add=True)
+    updated_at    = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Pengajuan kasbon"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["organization", "status"], name="payroll_kasbon_org_status"),
+                   models.Index(fields=["employee", "status"], name="payroll_kasbon_emp_status")]
 
     def _resolve_organization(self):
         return self.employee.organization if self.employee_id else None
