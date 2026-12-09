@@ -185,7 +185,7 @@ export default function KasbonPage() {
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 14 }}>{what(r)}</div>
               <div style={small}>Diajukan {periodText(r.asked_on, r.asked_on)}{r.reason ? ` · ${r.reason}` : ""}</div>
-              {r.status !== "cancelled" && (
+              {r.status !== "cancelled" && !WAITING.includes(r.status) && (   /* G29-3: waiting = the status on the right says it */
                 <div style={{ fontSize: 13, color: KASBON_COLOR[r.status] }}>
                   {kasbonNews(r)}{r.status === "paid" && r.paid_on ? ` (${periodText(r.paid_on, r.paid_on)}, ${r.via})` : ""}</div>
               )}
