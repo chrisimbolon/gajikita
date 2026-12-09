@@ -6,6 +6,7 @@
 // =============================================================================
 import { readErrors } from "@/lib/api/hr";
 import { RunSummary, dayLabel, payrollApi, periodLabel } from "@/lib/api/payroll";
+import { hrKasbonApi } from "@/lib/api/kasbon";                                                // G29-3
 import { rupiah, todayISO } from "@/lib/format";
 import { AlertTriangle, HandCoins, Loader2, Lock, Plus, Settings } from "lucide-react";
 import Link from "next/link";
@@ -20,6 +21,8 @@ export default function PayrollPage() {
   useEffect(() => {
     payrollApi.runs().then(setRuns).catch((err) => setError(readErrors(err).summary));
   }, []);
+  const [kasbonWaiting, setKasbonWaiting] = useState(0);                                       // G29-3
+  useEffect(() => { hrKasbonApi.brief().then((b) => setKasbonWaiting(b.to_handle)).catch(() => undefined); }, []);
 
   const create = async () => {
     setBusy(true);
@@ -47,6 +50,8 @@ export default function PayrollPage() {
           <Link href="/dashboard/payroll/pinjaman" className="btn-ghost"                      // G13 part 2
                 style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}>
             <HandCoins size={15} /> Pinjaman & kasbon
+            {kasbonWaiting > 0 && <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999,
+                                                padding: "0 8px", fontSize: 12, fontWeight: 800 }}>{kasbonWaiting} pengajuan</span>}
           </Link>
           <Link href="/dashboard/payroll/pengaturan" className="btn-ghost"
                 style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}>
