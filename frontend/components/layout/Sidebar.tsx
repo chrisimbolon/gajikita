@@ -7,6 +7,8 @@ import { CalendarCheck, CalendarOff, ClipboardCheck, ClipboardList, Clock, FileS
          Timer, Truck, UserCog, Users, Wallet, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";                                                  // G29-3
+import { hrKasbonApi } from "@/lib/api/kasbon";                                                // G29-3
 
 const NAV = [
   { href: "/dashboard", icon: LayoutDashboard, label: "Ringkasan" },
@@ -30,6 +32,12 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { user, organization, orgRole, logout } = useAuth();
   const nav = orgRole === "owner" || orgRole === "admin" ? [...NAV, ...MANAGER_NAV] : NAV;
+  // G29-3: kasbon asked on the phone, waiting for HR (to decide or to hand over), on "Payroll"; checked on each page
+  const [kasbonWaiting, setKasbonWaiting] = useState(0);
+  useEffect(() => {
+    if (!organization) return;
+    hrKasbonApi.brief().then((b) => setKasbonWaiting(b.to_handle)).catch(() => setKasbonWaiting(0));
+  }, [organization, pathname]);
 
   return (
     <aside style={{ width: 236, minHeight: "100vh", background: "var(--midnight)", color: "#FFFFFF", display: "flex",
@@ -55,6 +63,10 @@ export default function Sidebar() {
               background: active ? "rgba(255,255,255,0.12)" : "transparent",
             }}>
               <Icon size={17} /> {item.label}
+              {item.href === "/dashboard/payroll" && kasbonWaiting > 0 && (
+                <span title="Pengajuan kasbon menunggu HR" style={{ marginLeft: "auto", background: "var(--marigold)", color: "var(--midnight)",
+                                                                   borderRadius: 999, padding: "0 8px", fontSize: 12, fontWeight: 800 }}>{kasbonWaiting}</span>
+              )}
             </Link>
           );
         })}
