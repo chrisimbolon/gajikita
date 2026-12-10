@@ -5,11 +5,12 @@
 // =============================================================================
 import { useAuth } from "@/context/AuthContext";
 import { SETTINGS_GROUPS, SettingsCard } from "@/lib/settingsNav";
-import { CalendarOff, ChevronRight, Clock, Landmark, MapPin, ShieldCheck, UserCog, Wallet } from "lucide-react";
+import { BookOpen, CalendarOff, ChevronRight, Clock, Landmark, MapPin, ShieldCheck, UserCog, Wallet } from "lucide-react";
 import Link from "next/link";
 
 const ICONS: Record<SettingsCard["icon"], typeof Wallet> = {
   users: UserCog, map: MapPin, clock: Clock, wallet: Wallet, shield: ShieldCheck, landmark: Landmark, calendar: CalendarOff,
+  book: BookOpen,                                                                               // G30-2
 };
 
 export default function PengaturanPage() {
