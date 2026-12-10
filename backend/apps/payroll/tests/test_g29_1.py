@@ -32,7 +32,8 @@ class KasbonRuleTests(SimpleTestCase):
         r = K.parse({"enabled": True, "approver": "atasan_hr", "limit": {"kind": "pct", "value": "50"},
                      "cutoff_day": "20", "installment": True, "max_months": 6})
         self.assertEqual(r.as_json(), {"enabled": True, "approver": "atasan_hr", "limit": {"kind": "pct", "value": "50"},
-                                       "cutoff_day": 20, "installment": True, "max_months": 6})
+                                       "cutoff_day": 20, "installment": True, "max_months": 6,
+                                       "above_limit": "special"})                                   # G29-4
         for bad in ({"enabled": "ya"}, {"approver": "bos"}, {"limit": {"kind": "pct", "value": "150"}},
                     {"limit": {"kind": "rp", "value": "500"}}, {"limit": {"kind": "rp", "value": "12,5"}},
                     {"cutoff_day": 32}, {"max_months": 1}, [1]):
@@ -67,7 +68,7 @@ class KasbonRuleTests(SimpleTestCase):
         self.assertEqual(K.installment_for(Decimal("500000"), 1), Decimal("500000"))
 
     def test_what_may_be_asked(self):
-        on = K.parse({"enabled": True, "limit": {"kind": "rp", "value": "1000000"}})
+        on = K.parse({"enabled": True, "limit": {"kind": "rp", "value": "1000000"}, "above_limit": "block"})   # G29-4
         ask = lambda rules, amount, kind=K.KASBON, months=1, reason="", used=Decimal("0"): K.ask_problem(
             rules, kind, amount, months, reason, used, K.limit_for(rules, Decimal("3000000")))
         self.assertEqual(ask(K.Rules(), Decimal("500000")), K.DISABLED)
@@ -218,7 +219,7 @@ class KasbonApiTests(base.ItemGridTests):
         self.hr_post(x["id"], "decide", 400, decision="approved")
 
     def test_the_monthly_limit(self):
-        self.rules(limit={"kind": "pct", "value": "50"})                       # 50% of 3.000.000
+        self.rules(limit={"kind": "pct", "value": "50"}, above_limit="block")  # 50% of 3.000.000 (G29-4: block)
         self.as_(self.budi)
         self.assertEqual((self.client.get(PHONE).data["limit"], self.client.get(PHONE).data["left"]),
                          ("1500000", "1500000"))
