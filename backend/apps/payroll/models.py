@@ -338,6 +338,11 @@ class KasbonRequest(TenantScopedModel):
     amount        = models.DecimalField(max_digits=14, decimal_places=2, verbose_name="Jumlah")
     months        = models.PositiveSmallIntegerField(default=1, verbose_name="Lama cicilan (bulan)")
     reason        = models.CharField(max_length=200, blank=True, default="", verbose_name="Keperluan")
+    # G29-4: finance approves the exact amount (at most what was asked; empty = as asked), and a request over the
+    # monthly limit when it was sent is kept as such ("perlu persetujuan khusus")
+    approved_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
+                                          verbose_name="Jumlah disetujui")
+    above_limit   = models.BooleanField(default=False, verbose_name="Melebihi batas saat diajukan")
     status        = models.CharField(max_length=10, choices=Status.choices, default=Status.HR)
     atasan_by     = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                       related_name="+")
@@ -363,6 +368,11 @@ class KasbonRequest(TenantScopedModel):
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["organization", "status"], name="payroll_kasbon_org_status"),
                    models.Index(fields=["employee", "status"], name="payroll_kasbon_emp_status")]
+
+    @property
+    def final_amount(self):
+        """G29-4: what is (or will be) handed over and deducted: the approved amount, else what was asked."""
+        return self.approved_amount if self.approved_amount is not None else self.amount
 
     def _resolve_organization(self):
         return self.employee.organization if self.employee_id else None
