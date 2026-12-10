@@ -12,6 +12,7 @@ import { Loan, LoanOpenRun, LoanRun, loanApi as payrollApi } from "@/lib/api/pay
 import { rupiah } from "@/lib/format";
 import KasbonRequests from "@/components/KasbonRequests";                                   // G29-3
 import { ArrowLeft, Ban, Loader2, Pencil, Plus, X } from "lucide-react";
+import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -110,7 +111,7 @@ export default function PinjamanPage() {
       </Link>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div>
-          <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Pinjaman & kasbon</h1>
+          <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Pinjaman & kasbon<HelpLink to="kasbon" /></h1>
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14, maxWidth: 760 }}>
             Catat sekali: setiap payroll mulai bulan itu memotong cicilannya sendiri, dan slip menampilkan sisa pinjaman.
             Kasbon = dipotong sekaligus bulan itu. Payroll yang sudah dikunci tidak pernah berubah.

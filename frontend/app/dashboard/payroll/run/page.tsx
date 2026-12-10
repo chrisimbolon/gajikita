@@ -12,6 +12,7 @@ import { LineDetail, RunDetail, dayLabel, payrollApi, periodLabel } from "@/lib/
 import { ringkasanHref } from "@/lib/api/ringkasan";                              // G21-1
 import { rupiah } from "@/lib/format";
 import { AlertTriangle, ArrowLeft, Download, FileSpreadsheet, Info, Landmark, Loader2, Lock, Printer, RefreshCw, Table, Trash2, Unlock, X } from "lucide-react";
+import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -356,6 +357,7 @@ export default function PayRunPage() {
             {locked
               ? <span className="pill" style={{ background: "var(--workshop-lt)", color: "var(--workshop)", fontSize: 13, verticalAlign: "middle" }}><Lock size={12} /> Dikunci</span>
               : <span className="pill" style={{ background: "var(--hazard-light)", color: "var(--hazard-dark)", fontSize: 13, verticalAlign: "middle" }}>Draft</span>}
+            <HelpLink to="finance" />
           </h1>
           <div style={{ color: "var(--steel)", fontSize: 14 }}>
             Periode {periodLabel(run.period_start, run.period_end)} · gajian {run.pay_date ? dayLabel(run.pay_date) : "-"}

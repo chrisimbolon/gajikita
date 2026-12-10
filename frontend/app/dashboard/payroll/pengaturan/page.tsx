@@ -9,6 +9,7 @@ import { DKCB_NIGHT_RULES, LatePartRule, LateRuleVersion, MASA_LABELS, MasaConfi
          PayrollSettings, PieceRateRow, Pph21Readiness, payrollApi } from "@/lib/api/payroll";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import KasbonSettings from "@/components/KasbonSettings";                                    // G29-3
+import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -230,7 +231,7 @@ export default function PayrollSettingsPage() {
         <ArrowLeft size={14} /> Payroll
       </Link>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
-        <h1 className="display" style={{ fontSize: 28, textTransform: "none" }}>Pengaturan payroll</h1>
+        <h1 className="display" style={{ fontSize: 28, textTransform: "none" }}>Pengaturan payroll<HelpLink to="pengaturan-payroll" /></h1>
         <span style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
           <Link href="/dashboard/payroll/saldo-pph21" style={{ fontSize: 13.5, fontWeight: 600 }}>Saldo awal PPh 21 →</Link>
           <Link href="/dashboard/payroll/aturan-uu" style={{ fontSize: 13.5, fontWeight: 600 }}>Aturan perusahaan vs UU →</Link>

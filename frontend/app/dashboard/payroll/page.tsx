@@ -9,6 +9,7 @@ import { RunSummary, dayLabel, payrollApi, periodLabel } from "@/lib/api/payroll
 import { hrKasbonApi } from "@/lib/api/kasbon";                                                // G29-3
 import { rupiah, todayISO } from "@/lib/format";
 import { AlertTriangle, HandCoins, Loader2, Lock, Plus, Settings } from "lucide-react";
+import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -40,7 +41,7 @@ export default function PayrollPage() {
     <div style={{ maxWidth: 1100 }}>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
         <div>
-          <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Payroll</h1>
+          <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Payroll<HelpLink to="payroll" /></h1>
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14, maxWidth: 620 }}>
             Gaji dihitung dari absensi, lembur yang disetujui, cuti dan izin. Tambahkan insentif, kasbon atau potongan
             lain, periksa peringatan, lalu kunci.
