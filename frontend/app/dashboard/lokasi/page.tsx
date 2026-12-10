@@ -10,7 +10,8 @@ import MachinesCard from "@/components/MachinesCard";
 import PhoneClockCard from "@/components/PhoneClockCard";              // G25-0
 import { SITE_KIND_LABEL, Site, SiteKind, hrApi, readErrors } from "@/lib/api/hr";
 import { dateTimeWIB } from "@/lib/format";
-import { Crosshair, Loader2, MapPin, Plus, Save } from "lucide-react";
+import { ArrowLeft, Crosshair, Loader2, MapPin, Plus, Save } from "lucide-react";
+import Link from "next/link";                                                                   // G30-1
 import { useCallback, useEffect, useState } from "react";
 
 const RADIUS_PRESETS = [100, 150, 300, 500];
@@ -73,6 +74,9 @@ export default function LokasiPage() {
 
   return (
     <div>
+      <Link href="/dashboard/pengaturan" style={{ fontSize: 13.5, display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+        <ArrowLeft size={14} /> Pengaturan
+      </Link>{/* G30-1 */}
       <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Lokasi Kerja</h1>
       <p style={{ color: "var(--steel)", marginTop: 0, marginBottom: 18, fontSize: 14 }}>
         Tempat karyawan absen. Absen di luar radius tetap tercatat, tapi ditandai untuk ditinjau HR.

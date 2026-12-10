@@ -6,7 +6,8 @@
 // =============================================================================
 import { Shift, hrApi, readErrors } from "@/lib/api/hr";
 import { DAY_NAMES, hhmm } from "@/lib/format";
-import { Loader2, Moon, Plus, Save } from "lucide-react";
+import { ArrowLeft, Loader2, Moon, Plus, Save } from "lucide-react";
+import Link from "next/link";                                                                   // G30-1
 import { useCallback, useEffect, useState } from "react";
 
 interface Form { name: string; start_time: string; end_time: string; grace_minutes: number; working_days: string; is_active: boolean;
@@ -66,6 +67,9 @@ export default function ShiftPage() {
 
   return (
     <div>
+      <Link href="/dashboard/pengaturan" style={{ fontSize: 13.5, display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+        <ArrowLeft size={14} /> Pengaturan
+      </Link>{/* G30-1 */}
       <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Shift</h1>
       <p style={{ color: "var(--steel)", marginTop: 0, marginBottom: 18, fontSize: 14 }}>
         Jam kerja yang direncanakan. Terlambat dihitung dari jam mulai ditambah toleransi.
