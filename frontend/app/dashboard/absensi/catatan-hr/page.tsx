@@ -10,6 +10,7 @@ import { signedRupiah } from "@/lib/api/dayResolve";
 import { readErrors } from "@/lib/api/hr";
 import { HrNoteRow, HrNotesResult, hrNotesApi } from "@/lib/api/hrNotes";
 import { ArrowRight, CheckCircle2, ChevronDown, ChevronRight, Download, Loader2, Upload } from "lucide-react";
+import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useRef, useState } from "react";
 
@@ -88,7 +89,7 @@ export default function CatatanHrPage() {
   return (
     <div>
       <div style={{ marginBottom: 14 }}>
-        <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Catatan HR</h1>
+        <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Catatan HR<HelpLink to="catatan-hr" /></h1>
         <p style={{ color: "var(--steel)", margin: 0, fontSize: 14, maxWidth: 780 }}>
           Hari-hari yang punya alasan (tugas luar, cuti, izin, sakit, lupa finger, terlambat karena tugas) sekaligus dari
           satu file, bukan satu per satu. Hari yang biasa tidak perlu ditulis.{" "}

@@ -25,6 +25,7 @@ import { dmy, rupiah } from "@/lib/format";                                     
 import { hoursText, paidMinutes, parseHours, roundingText } from "@/lib/overtimeInput";
 import { AlertTriangle, ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
          ClipboardList, Loader2, Undo2, Wallet, X } from "lucide-react";
+import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
@@ -392,7 +393,7 @@ export default function SiapGajianPage() {
     <div>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
         <div>
-          <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Siap gajian?</h1>
+          <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Siap gajian?<HelpLink to="siap-gajian" /></h1>
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14, maxWidth: 760 }}>
             Ikuti langkahnya dari atas. Yang tidak diubah mengikuti aturan perusahaan, jadi payroll tetap bisa dihitung.{" "}
             <Link href="/dashboard/absensi/tinjau/harian" style={{ color: "var(--rust)" }}>Antrean harian</Link>

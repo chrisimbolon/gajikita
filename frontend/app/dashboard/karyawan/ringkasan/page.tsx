@@ -22,6 +22,7 @@ import { ChipTone, DayKind, RkDay, RkSuggestion, Ringkasan, SaranDone, SaranPrev
          saranApi } from "@/lib/api/ringkasan";
 import { dmy, rupiah } from "@/lib/format";
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Pencil, RefreshCw, Sparkles, Undo2 } from "lucide-react";
+import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
@@ -629,7 +630,7 @@ export default function RingkasanPage() {
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-end", justifyContent: "space-between" }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 12.5, color: MUTED, fontWeight: 700, letterSpacing: "0.06em" }}>RINGKASAN KARYAWAN</div>
-          <h1 className="display" style={{ fontSize: 28, margin: "2px 0 4px", textTransform: "none" }}>{e?.full_name ?? "…"}</h1>
+          <h1 className="display" style={{ fontSize: 28, margin: "2px 0 4px", textTransform: "none" }}>{e?.full_name ?? "…"}<HelpLink to="satu-hari" /></h1>
           {e && (
             <div style={{ fontSize: 13.5, color: MUTED, display: "flex", flexWrap: "wrap", gap: "4px 12px" }}>
               <span className="mono">{e.employee_no}</span>
