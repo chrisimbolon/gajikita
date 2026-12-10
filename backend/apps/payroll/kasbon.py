@@ -87,7 +87,7 @@ def kasbon_used(emp, month, start_day, cutoff_day, exclude=None):
         qs = KasbonRequest.objects.filter(employee=emp, kind=K.KASBON, status__in=K.OPEN)
         if exclude is not None:
             qs = qs.exclude(pk=exclude)
-        total += qs.aggregate(s=Sum("amount"))["s"] or ZERO
+        total += sum((r.final_amount for r in qs.only("amount", "approved_amount")), ZERO)   # G29-4: as approved
     return total
 
 
@@ -100,7 +100,9 @@ def _row(x, today, **extra):
     return {
         "id": str(x.pk), "kind": x.kind, "kind_text": K.KIND_TEXT.get(x.kind, x.kind),
         "amount": _money(x.amount), "months": x.months,
-        "installment": _money(K.installment_for(x.amount, x.months)) if x.kind == K.CICILAN else None,
+        "approved_amount": _money(x.approved_amount) if x.approved_amount is not None else None,      # G29-4
+        "final_amount": _money(x.final_amount), "above_limit": x.above_limit,
+        "installment": _money(K.installment_for(x.final_amount, x.months)) if x.kind == K.CICILAN else None,
         "reason": x.reason, "status": x.status, "status_text": K.STATUS_TEXT.get(x.status, x.status),
         "asked_on": timezone.localtime(x.created_at).date().isoformat(),
         "atasan_by": _name(x.atasan_by), "atasan_note": x.atasan_note,
@@ -139,7 +141,8 @@ def worker_home(me, brief=False):
     return {
         "success": True, "employee": _emp(me), "enabled": rules.enabled,
         "rules": {"approver": rules.approver, "installment": rules.installment, "max_months": rules.max_months,
-                  "cutoff_day": rules.cutoff_day, "atasan": me.mandor.full_name if _has_atasan(me, today) else None},
+                  "cutoff_day": rules.cutoff_day, "atasan": me.mandor.full_name if _has_atasan(me, today) else None,
+                  "above_limit": rules.above_limit},                                                    # G29-4
         "month": L.month_text(month),
         "limit": _money(limit) if limit is not None else None,
         "left": _money(max(ZERO, limit - used)) if limit is not None else None,
@@ -177,23 +180,29 @@ class WorkerKasbonView(APIView):
             rules = K.parse_or_off(cfg.kasbon_requests)
             month = K.pay_month(today, cfg.period_start_day, rules.cutoff_day)
             used = kasbon_used(me, month, cfg.period_start_day, rules.cutoff_day)
-            problem = K.ask_problem(rules, kind, amount, months, reason, used, _limit(me, rules))
+            limit = _limit(me, rules)
+            problem = K.ask_problem(rules, kind, amount, months, reason, used, limit)
+            above = K.over_limit(kind, amount, used, limit)                                         # G29-4
             if problem:
                 return _bad(problem, status.HTTP_403_FORBIDDEN if problem == K.DISABLED else status.HTTP_400_BAD_REQUEST)
             if KasbonRequest.objects.filter(employee=me, status__in=K.WAITING).exists():
                 return _bad("Masih ada pengajuan yang menunggu. Tunggu keputusannya, atau batalkan dulu.")
             first = K.first_status(rules, _has_atasan(me, today))
             x = KasbonRequest.objects.create(organization=org, employee=me, kind=kind, amount=amount,
-                                             months=months if kind == K.CICILAN else 1, reason=reason, status=first)
+                                             months=months if kind == K.CICILAN else 1, reason=reason, status=first,
+                                             above_limit=above)
             what = K.rp(amount) + (f", cicilan {months} bulan" if kind == K.CICILAN else "")
             record_audit(organization=org, actor=request.user, action="payroll.kasbon_ask", target=x,
                          summary=f"{me.full_name}: mengajukan {K.KIND_TEXT[kind].lower()} {what}"
-                                 + (f" ({reason})" if reason else ""),
+                                 + (f" ({reason})" if reason else "")
+                                 + (f", melebihi batas {K.rp(limit)}: perlu persetujuan khusus" if above else ""),
                          after={"kind": kind, "amount": str(amount), "months": x.months, "reason": reason,
-                                "status": first})
+                                "status": first, "above_limit": above})
         out = worker_home(me)
         out["message"] = ("Pengajuan terkirim. Tunggu persetujuan atasan Anda." if first == K.ATASAN
                           else "Pengajuan terkirim. Tunggu keputusan HR.")
+        if above:
+            out["message"] += " Melebihi batas kasbon: perlu persetujuan khusus."
         return Response(out, status=status.HTTP_201_CREATED)
 
 
@@ -293,7 +302,7 @@ def hr_list(org, show="open"):
             used = kasbon_used(x.employee, month, cfg.period_start_day, rules.cutoff_day, exclude=x.pk)
             extra.update(estimate=_estimate(org, x.employee, month),
                          limit=_money(limit) if limit is not None else None, used=_money(used),
-                         over_limit=bool(x.kind == K.KASBON and limit is not None and used + x.amount > limit))
+                         over_limit=K.over_limit(x.kind, x.final_amount, used, limit))                 # G29-4
         rows.append(_row(x, today, **extra))
     counts = {s: 0 for s in K.OPEN}
     for s in KasbonRequest.objects.filter(organization=org, status__in=K.OPEN).values_list("status", flat=True):
@@ -330,18 +339,19 @@ def _pay(org, user, x, paid_on, via):
         if not _locked(org, month):
             break
         month = K.add_months(month, 1)
-    installment = K.installment_for(x.amount, x.months) if x.kind == K.CICILAN else x.amount
+    final = x.final_amount                         # G29-4: the approved amount; what he asked stays as "pengajuan"
+    installment = K.installment_for(final, x.months) if x.kind == K.CICILAN else final
     note = f"HP, cair {paid_on.day} {L.month_text(paid_on).split()[0][:3]}"          # "Kasbon (HP, cair 12 Nov)"
-    loan = EmployeeLoan.objects.create(organization=org, employee=x.employee, amount=x.amount, installment=installment,
+    loan = EmployeeLoan.objects.create(organization=org, employee=x.employee, amount=final, installment=installment,
                                        start_month=month, note=note, created_by=user, original_amount=x.amount)
     x.status, x.loan = K.PAID, loan
     x.paid_on, x.paid_via, x.paid_by, x.paid_at = paid_on, via, user, timezone.now()
     x.save(update_fields=["status", "loan", "paid_on", "paid_via", "paid_by", "paid_at", "updated_at"])
     resync(org, x.employee)
     plan = (f"dipotong penuh di gaji {L.month_text(month)}" if x.kind == K.KASBON
-            else L.plan_text(x.amount, installment, month))
+            else L.plan_text(final, installment, month))
     record_audit(organization=org, actor=user, action="payroll.kasbon_pay", target=x,
-                 summary=f"{x.employee.full_name}: {K.KIND_TEXT[x.kind].lower()} {K.rp(x.amount)} dicairkan "
+                 summary=f"{x.employee.full_name}: {K.KIND_TEXT[x.kind].lower()} {K.rp(final)} dicairkan "
                          f"{paid_on:%d-%m-%Y} ({K.VIA_TEXT[via]}), {plan}",
                  after={"loan": str(loan.id), "paid_on": paid_on.isoformat(), "via": via,
                         "month": month.isoformat(), "moved_from": first.isoformat() if month != first else None})
@@ -365,6 +375,10 @@ class HrKasbonDecideView(APIView):
             problem = K.hr_problem(x.status, decision, note)
             paid_on, via = (_date(pay.get("paid_on")), str(pay.get("via") or "")) if pay else (None, "")
             asked_on = timezone.localtime(x.created_at).date()
+            # G29-4: the exact amount finance approves (empty = as asked)
+            approved = x.amount if d.get("amount") in (None, "") else K.amount_of(d.get("amount"))
+            if not problem and decision == K.APPROVED:
+                problem = K.amount_problem(x.amount, approved)
             if not problem and decision == K.APPROVED and pay:
                 problem = K.pay_problem(K.APPROVED, paid_on, via, today, asked_on)
             if problem:
@@ -373,13 +387,22 @@ class HrKasbonDecideView(APIView):
             skipped_atasan = before == K.ATASAN and decision == K.APPROVED
             x.status = K.APPROVED if decision == K.APPROVED else K.REJECTED
             x.decided_by, x.decided_at, x.decision_note = request.user, timezone.now(), note
-            x.save(update_fields=["status", "decided_by", "decided_at", "decision_note", "updated_at"])
+            if decision == K.APPROVED:
+                x.approved_amount = approved
+            x.save(update_fields=["status", "decided_by", "decided_at", "decision_note", "approved_amount", "updated_at"])
             word = "menyetujui" if decision == K.APPROVED else "menolak"
+            changed = decision == K.APPROVED and approved != x.amount
             record_audit(organization=org, actor=request.user, action="payroll.kasbon_decide", target=x,
-                         summary=f"HR {word} {K.KIND_TEXT[x.kind].lower()} {x.employee.full_name} {K.rp(x.amount)}"
+                         summary=f"HR {word} {K.KIND_TEXT[x.kind].lower()} {x.employee.full_name} "
+                                 + (f"{K.rp(approved)} (diajukan {K.rp(x.amount)})" if changed else K.rp(x.amount))
+                                 + (" — persetujuan khusus, melebihi batas" if x.above_limit and decision == K.APPROVED else "")
                                  + (" (tanpa menunggu atasan)" if skipped_atasan else "") + (f": {note}" if note else ""),
-                         before={"status": before}, after={"status": x.status, "note": note})
-            message = "Pengajuan ditolak." if decision == K.REJECTED else "Disetujui. Klik Cairkan saat uangnya diserahkan."
+                         before={"status": before},
+                         after={"status": x.status, "note": note,
+                                "approved_amount": str(approved) if decision == K.APPROVED else None})
+            message = ("Pengajuan ditolak." if decision == K.REJECTED else
+                       (f"Disetujui {K.rp(approved)} (diajukan {K.rp(x.amount)})." if changed else "Disetujui.")
+                       + " Klik Cairkan saat uangnya diserahkan.")
             if decision == K.APPROVED and pay:
                 month, moved, plan = _pay(org, request.user, x, paid_on, via)
                 message = f"Disetujui dan dicairkan: {plan}." + (" (Payroll bulan sebelumnya sudah dikunci.)" if moved else "")
