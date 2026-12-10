@@ -78,15 +78,17 @@ const ROUNDING: Record<string, string> = {
   half_down: "blok 15/45 menit (1–15 menit = 0, 16–45 = ½ jam, 46–60 = 1 jam)",
 };
 export function overtimeLines(s: PayrollSettings): string[] {
-  const out = [
+  // G30-2b: the minimum is read first, then how the minutes above it are rounded (one rule, in the order HR thinks).
+  const min = Number(s.overtime_min_minutes) || 0;
+  const rounding = ROUNDING[s.overtime_rounding] ?? "dibulatkan sesuai pengaturan";
+  return [
     s.overtime_mode === "flat" ? `Lembur dibayar tarif tetap ${rp(s.flat_overtime_hour)} per jam.`
                                : "Lembur dibayar sesuai PP 35/2021 (1/173 × upah sebulan, 1,5× jam pertama, 2× berikutnya).",
-    `Menit lembur ${ROUNDING[s.overtime_rounding] ?? "dibulatkan sesuai pengaturan"}.`,
+    min > 0 ? `Lembur kurang dari ${min} menit tidak dihitung. Bila ${min} menit atau lebih, menitnya ${rounding}.`
+            : `Menit lembur ${rounding}.`,
     s.overtime_source === "spl" ? "Lembur dibayar bila ada SPL; jamnya dari finger."
                                 : "Lembur dibayar setelah diputuskan HR (Perlu Tinjau → Lembur, atau dari file rekap).",
   ];
-  if (Number(s.overtime_min_minutes) > 0) out.push(`Lembur di bawah ${s.overtime_min_minutes} menit tidak dihitung.`);
-  return out;
 }
 
 export function nightLines(s: PayrollSettings): string[] {

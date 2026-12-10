@@ -58,8 +58,8 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
         <Steps>
           <li><b>Ada kejadian?</b> (mati listrik, mesin rusak) dan <b>Tidak perlu absen / sudah keluar?</b>: tandai orang atau hari yang tidak wajib absen.</li>
           <li><b>Lembur</b>: putuskan dibayar atau tidak, dan berapa jam (atau ambil dari file rekap).</li>
-          <li><b>Lupa tap</b> dan <b>Terlambat &amp; pulang cepat</b>: buka orangnya, centang harinya, lalu pilih
-            <b> Potong sesuai aturan</b> (memang dipotong), <b>Maafkan</b> (ada alasan), atau <b>Tugas luar</b> (dihitung hadir penuh).
+          <li><b>Lupa tap</b> dan <b>Terlambat &amp; pulang cepat</b>: buka orangnya, centang harinya, lalu pilih{" "}
+            <b>Potong sesuai aturan</b> (memang dipotong), <b>Maafkan</b> (ada alasan), atau <b>Tugas luar</b> (dihitung hadir penuh).
             Bila banyak hari, pakai <b>Catatan HR</b>.</li>
           <li><b>Tidak cocok</b>: dua hal yang tidak mungkin sama-sama benar (mis. masuk padahal cuti). Perbaiki, atau pilih <b>Sudah benar</b>.</li>
           <li><b>Saran SeeGaji</b>: misalnya tap 02:00 yang sebenarnya jam pulang malam sebelumnya. HR yang memutuskan.</li>
@@ -156,7 +156,7 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
         <Steps>
           <li><L href="/dashboard/karyawan">Karyawan</L> → <b>Tambah Karyawan</b> (atau <b>Import Excel</b> untuk banyak orang).</li>
           <li>Isi tanggal masuk, hubungan kerja (PKWTT / PKWT / magang), jenis upah dan gaji pokok, BPJS, shift utama, atasan (SPV).</li>
-          <li><b>Login HP</b>: aktifkan di data karyawannya. <b>PIN pertama diserahkan langsung ke karyawannya, jangan lewat WhatsApp.</b>
+          <li><b>Login HP</b>: aktifkan di data karyawannya. <b>PIN pertama diserahkan langsung ke karyawannya, jangan lewat WhatsApp.</b>{" "}
             Saat pertama masuk, karyawan wajib mengganti PIN.</li>
           <li>Keluar: isi <b>Tanggal keluar</b>. Hari-hari sesudahnya dalam periode gaji tidak dibayar.</li>
         </Steps>
