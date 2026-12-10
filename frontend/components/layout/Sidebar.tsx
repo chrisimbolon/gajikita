@@ -6,7 +6,7 @@ import Wordmark from "@/components/Wordmark";
 import { useAuth } from "@/context/AuthContext";
 import { hrKasbonApi } from "@/lib/api/kasbon";                                                // G29-3
 import { SETTINGS_HUB, isSettingsPath } from "@/lib/settingsNav";                              // G30-1
-import { CalendarCheck, CalendarOff, ClipboardCheck, ClipboardList, FileSpreadsheet, KeyRound, LayoutDashboard, LogOut,
+import { BookOpen, CalendarCheck, CalendarOff, ClipboardCheck, ClipboardList, FileSpreadsheet, KeyRound, LayoutDashboard, LogOut,
          Settings, Timer, Truck, Users, Wallet, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -101,6 +101,12 @@ export default function Sidebar() {
         <Link href="/dashboard/akun" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600,
                                               color: "#C9DAE4", textDecoration: "none", padding: "0 4px", marginBottom: 12 }}>
           <KeyRound size={13} /> Akun saya · ubah password
+        </Link>
+        {/* G30-2: the manual, always one click away (also a card in Pengaturan) */}
+        <Link href="/dashboard/panduan" aria-current={pathname === "/dashboard/panduan" ? "page" : undefined}
+              style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, textDecoration: "none",
+                       color: pathname === "/dashboard/panduan" ? "#FFFFFF" : "#C9DAE4", padding: "0 4px", marginBottom: 12 }}>
+          <BookOpen size={13} /> Panduan
         </Link>
         <button onClick={logout} style={{ width: "100%", display: "flex", justifyContent: "center", alignItems: "center", gap: 7,
                                           fontSize: 13, fontWeight: 700, color: "#FFFFFF", background: "rgba(255,255,255,0.10)",
