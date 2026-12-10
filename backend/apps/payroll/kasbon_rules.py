@@ -17,6 +17,12 @@ answered yet is a company setting with a safe default, so his answers later are 
         "max_months":  12,             # the longest cicilan he may ask for
     }
 
+G29-4 (10 Des 2026, Anthony: "kasbon kecil itu 500k ... kasbon besar untuk permintaan dan approval khusus";
+"finance yg approve angka pastinya"):
+    "above_limit": "special"   # over the limit he may still ask; HR / finance see "perlu persetujuan khusus"
+                               #   ("block" = he cannot send it, the G29-1 behaviour)
+    and HR / finance approve the exact amount (at most what was asked): only that is handed over and deducted.
+
 A request moves:  atasan -> hr -> approved -> paid      (or rejected / cancelled on the way)
     atasan     waits for his atasan (approver "atasan_hr" and he has one)
     hr         waits for HR
@@ -39,6 +45,7 @@ STATUS_TEXT = {ATASAN: "Menunggu atasan", HR: "Menunggu HR", APPROVED: "Disetuju
 OPEN = (ATASAN, HR, APPROVED)                    # not decided for good yet
 WAITING = (ATASAN, HR)                           # he may still take it back
 APPROVER_HR, APPROVER_ATASAN_HR = "hr", "atasan_hr"
+ABOVE_SPECIAL, ABOVE_BLOCK = "special", "block"     # G29-4: over the limit = may ask, special approval / cannot ask
 TUNAI, TRANSFER = "tunai", "transfer"
 VIA_TEXT = {TUNAI: "tunai", TRANSFER: "transfer"}
 
@@ -63,11 +70,13 @@ class Rules:
     cutoff_day: int = None
     installment: bool = False
     max_months: int = DEFAULT_MAX_MONTHS
+    above_limit: str = ABOVE_SPECIAL               # G29-4 (Anthony: "kasbon besar untuk approval khusus")
 
     def as_json(self):
         return {"enabled": self.enabled, "approver": self.approver,
                 "limit": ({"kind": self.limit_kind, "value": str(self.limit_value)} if self.limit_kind else None),
-                "cutoff_day": self.cutoff_day, "installment": self.installment, "max_months": self.max_months}
+                "cutoff_day": self.cutoff_day, "installment": self.installment, "max_months": self.max_months,
+                "above_limit": self.above_limit}
 
 
 def _bool(v, what):
@@ -128,7 +137,10 @@ def parse(raw):
         raise KasbonRuleError("Lama cicilan paling lama: isi 2 sampai 36 bulan.")
     if not 2 <= max_months <= 36:
         raise KasbonRuleError("Lama cicilan paling lama: isi 2 sampai 36 bulan.")
-    return Rules(enabled, approver, kind, value, cutoff, installment, max_months)
+    above = raw.get("above_limit") or ABOVE_SPECIAL                                    # G29-4
+    if above not in (ABOVE_SPECIAL, ABOVE_BLOCK):
+        raise KasbonRuleError("Di atas batas: pilih boleh diajukan (persetujuan khusus) atau tidak bisa diajukan.")
+    return Rules(enabled, approver, kind, value, cutoff, installment, max_months, above)
 
 
 def parse_or_off(raw):
@@ -258,10 +270,24 @@ def ask_problem(rules, kind, amount, months, reason, used, limit):
             return f"Pilih lama cicilan 2 sampai {rules.max_months} bulan."
         if len((reason or "").strip()) < 3:
             return "Tulis untuk keperluan apa pinjamannya."
-    if kind == KASBON and limit is not None and used + amount > limit:
+    if over_limit(kind, amount, used, limit) and rules.above_limit == ABOVE_BLOCK:       # G29-4: special = may ask
         left = max(Decimal("0"), limit - used)
         return (f"Melebihi batas kasbon sebulan ({rp(limit)}). "
                 + (f"Yang masih bisa diajukan: {rp(left)}." if left >= MIN_AMOUNT else "Batas bulan ini sudah terpakai."))
+    return None
+
+
+def over_limit(kind, amount, used, limit):
+    """G29-4: a kasbon that takes the month over the limit (cicilan never counts)."""
+    return bool(kind == KASBON and limit is not None and amount is not None and used + amount > limit)
+
+
+def amount_problem(asked, approved):
+    """G29-4: finance approves the exact amount: at least Rp 10.000, never more than was asked."""
+    if approved is None or approved < MIN_AMOUNT:
+        return "Isi jumlah yang disetujui (angka bulat), paling sedikit Rp 10.000."
+    if approved > asked:
+        return f"Jumlah yang disetujui tidak boleh lebih dari yang diajukan ({rp(asked)})."
     return None
 
 
