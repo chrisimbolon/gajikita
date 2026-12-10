@@ -237,11 +237,16 @@ export default function AbsenPage() {
       <div style={{ background: "var(--midnight)", color: "#FFFFFF", borderRadius: 20, padding: "18px 20px 20px", marginBottom: 14 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <Wordmark size={20} onDark />
+          <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {/* G30-2: the worker's guide */}
+          <Link href="/absen/panduan" style={{ background: "rgba(255,255,255,0.12)", color: "#FFFFFF", borderRadius: 10,
+                                               padding: "7px 12px", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>Panduan</Link>
           <button onClick={logout} aria-label="Keluar"
                   style={{ background: "rgba(255,255,255,0.12)", border: "none", color: "#FFFFFF", borderRadius: 10,
                            padding: "7px 12px", fontSize: 13, fontWeight: 600 }}>
             <LogOut size={14} style={{ verticalAlign: "-2px" }} /> Keluar
           </button>
+          </span>
         </div>
         <div style={{ fontSize: 13, color: "var(--on-dark-muted)", marginTop: 16 }}>{longDateWIB()}</div>
         <div style={{ fontSize: 23, fontWeight: 800, letterSpacing: "-0.01em", marginTop: 2 }}>{today.employee.full_name}</div>

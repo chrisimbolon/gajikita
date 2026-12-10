@@ -270,6 +270,13 @@ textarea {
   background: #F6F9FB;
 }
 
+/* G30-2: printing (e.g. Panduan → Cetak / simpan PDF): the page only, no sidebar or contents list */
+@media print {
+  aside, .no-print { display: none !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  body { background: #FFFFFF !important; }
+}
+
 /* G28-3c: a wide table that keeps its column names (top) and Total (bottom) in view while scrolling either way.
    The box scrolls itself (sticky cells stick to it), up to one screen high. */
 .table-scroll {
