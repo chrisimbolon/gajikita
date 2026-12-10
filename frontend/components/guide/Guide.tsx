@@ -80,7 +80,7 @@ export function QA({ q, children }: { q: string; children: ReactNode }) {
 
 export function ChapterView<C>({ c, ctx, n }: { c: Chapter<C>; ctx: C; n: number }) {
   return (
-    <section id={c.id} style={{ scrollMarginTop: 20, marginBottom: 34, breakInside: "auto" }}>
+    <section id={c.id} className="guide" style={{ scrollMarginTop: 20, marginBottom: 34, breakInside: "auto" }}>
       <h2 style={{ fontSize: 21, fontWeight: 800, color: "var(--midnight)", margin: "0 0 4px" }}>{n}. {c.title}</h2>
       <div style={{ color: "var(--steel)", fontSize: 14, marginBottom: 10 }}>{c.lead}</div>
       <div style={{ fontSize: 14.5, lineHeight: 1.6 }}>{c.body(ctx)}</div>

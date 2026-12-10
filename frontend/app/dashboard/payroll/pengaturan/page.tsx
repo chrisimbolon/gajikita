@@ -109,8 +109,8 @@ function LateRulesEditor({ value, onChange }: { value: LateRuleVersion[]; onChan
         </div>
       )}
       <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 6 }}>
-        Contoh DKCB: terlambat 60 menit atau lebih = 1 hari; pulang cepat 61 menit atau lebih (lebih dari 1 jam) = ½ hari.
-        Payroll yang sudah dikunci tidak pernah berubah; payroll lain ikut setelah Hitung ulang.
+        Contoh: mulai tanggal 26, terlambat 61 menit atau lebih (lebih dari 1 jam) = ½ hari. Hari-hari sebelum tanggal mulai tetap
+        memakai aturan lama. Payroll yang sudah dikunci tidak ikut berubah; payroll draft ikut setelah Hitung ulang.
       </div>
     </div>
   );

@@ -114,7 +114,7 @@ export default function PinjamanPage() {
           <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Pinjaman & kasbon<HelpLink to="kasbon" /></h1>
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14, maxWidth: 760 }}>
             Catat sekali: setiap payroll mulai bulan itu memotong cicilannya sendiri, dan slip menampilkan sisa pinjaman.
-            Kasbon = dipotong sekaligus bulan itu. Payroll yang sudah dikunci tidak pernah berubah.
+            Kasbon = dipotong sekaligus bulan itu. Payroll yang sudah dikunci tidak ikut berubah (kecuali kuncinya dibuka lagi).
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

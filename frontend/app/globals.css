@@ -271,6 +271,11 @@ textarea {
 }
 
 /* G30-2: printing (e.g. Panduan → Cetak / simpan PDF): the page only, no sidebar or contents list */
+/* G30-3b: the Panduan's steps are numbered and its lists bulleted (the base CSS takes list markers off everywhere). */
+.guide ol { list-style: decimal; }
+.guide ul { list-style: disc; }
+.guide li::marker { color: var(--steel); }
+
 @media print {
   aside, .no-print { display: none !important; }
   main { max-width: none !important; padding: 0 !important; }
