@@ -52,6 +52,13 @@ export default function KasbonSettings({ value, onChange }: {
               )}
             </div>
             <div style={small}>Per orang, untuk kasbon yang dipotong di gaji bulan yang sama. Cicilan tidak dihitung.</div>
+            {v.limit && (                                                                                 /* G29-4 */
+              <select className="input" value={v.above_limit} style={{ width: "100%", marginTop: 6 }}
+                      onChange={(e) => set({ above_limit: e.target.value as KasbonRulesJson["above_limit"] })}>
+                <option value="special">Di atas batas: boleh diajukan, perlu persetujuan khusus</option>
+                <option value="block">Di atas batas: tidak bisa diajukan</option>
+              </select>
+            )}
           </label>
           <label>
             <div className="label">Dicairkan setelah tanggal … masuk gaji bulan berikutnya</div>

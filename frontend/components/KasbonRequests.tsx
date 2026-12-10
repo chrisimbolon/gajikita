@@ -8,7 +8,7 @@
 //   Tolak              = no, with a reason the worker reads on his phone.
 // HR also sees the person's draft pay for that month and the kasbon already in it, and a warning over the limit.
 // =============================================================================
-import { HrKasbonList, HrKasbonRow, KASBON_COLOR, PayVia, hrKasbonApi } from "@/lib/api/kasbon";
+import { HrKasbonList, HrKasbonRow, KASBON_COLOR, PayVia, hrKasbonApi, kasbonAmount } from "@/lib/api/kasbon";
 import { readErrors } from "@/lib/api/hr";
 import { periodText } from "@/lib/api/leave";
 import { rupiah } from "@/lib/format";
@@ -16,12 +16,14 @@ import { Check, HandCoins, Loader2, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-type Open = { id: string; mode: "pay" | "approve_pay" | "reject" } | null;
+type Open = { id: string; mode: "pay" | "approve_pay" | "approve" | "reject" } | null;      // G29-4: "approve"
+const digits = (t: string) => t.replace(/\D/g, "").replace(/^0+/, "").slice(0, 9);
+const dotted = (t: string) => (t ? new Intl.NumberFormat("id-ID").format(Number(t)) : "");
 const small: React.CSSProperties = { fontSize: 13, color: "var(--steel)" };
 const btn: React.CSSProperties = { padding: "5px 12px", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 5 };
 
 const what = (r: HrKasbonRow) =>
-  `${r.kind === "cicilan" ? "Pinjaman cicilan" : "Kasbon"} ${rupiah(r.amount)}` +
+  `${r.kind === "cicilan" ? "Pinjaman cicilan" : "Kasbon"} ${kasbonAmount(r)}` +          // G29-4: as approved
   (r.kind === "cicilan" && r.installment ? ` · ${r.months}× ±${rupiah(r.installment)}` : "");
 
 function Row({ r, today, busy, open, setOpen, act }: {
@@ -32,16 +34,28 @@ function Row({ r, today, busy, open, setOpen, act }: {
   const [paidOn, setPaidOn] = useState(today);
   const [via, setVia] = useState<PayVia>("tunai");
   const [note, setNote] = useState("");
-  useEffect(() => { setPaidOn(today); setNote(""); }, [mine, today]);
-  const payForm = (go: () => Promise<HrKasbonList>, label: string) => (
+  const asked = String(Math.round(Number(r.amount)));
+  const [amount, setAmount] = useState(asked);                     // G29-4: the exact amount finance approves
+  useEffect(() => { setPaidOn(today); setNote(""); setAmount(asked); }, [mine, today, asked]);
+  const amountBad = !(Number(amount) >= 10000) || Number(amount) > Number(asked);
+  const amountField = (
+    <label><div className="label">Jumlah disetujui</div>
+      <input className="input" inputMode="numeric" value={dotted(amount)} style={{ width: 150 }}
+             onChange={(e) => setAmount(digits(e.target.value))} />
+      {Number(amount) > Number(asked) && <div style={{ fontSize: 12, color: "var(--danger)" }}>Tidak boleh lebih dari yang diajukan.</div>}
+    </label>
+  );
+  const amountArg = () => (amount === asked ? undefined : amount);
+  const payForm = (go: () => Promise<HrKasbonList>, label: string, withAmount = false) => (
     <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginTop: 8 }}>
+      {withAmount && amountField}
       <label><div className="label">Tanggal uang diserahkan</div>
         <input className="input" type="date" value={paidOn} min={r.asked_on} max={today} onChange={(e) => setPaidOn(e.target.value)} /></label>
       <label><div className="label">Lewat</div>
         <select className="input" value={via} onChange={(e) => setVia(e.target.value as PayVia)}>
           <option value="tunai">Tunai</option><option value="transfer">Transfer</option>
         </select></label>
-      <button className="btn-rust" disabled={busy || !paidOn} onClick={() => act(go)} style={btn}><Check size={14} /> {label}</button>
+      <button className="btn-rust" disabled={busy || !paidOn || (withAmount && amountBad)} onClick={() => act(go)} style={btn}><Check size={14} /> {label}</button>
       <button className="btn-ghost" disabled={busy} onClick={() => setOpen(null)} style={btn}>Batal</button>
     </div>
   );
@@ -63,9 +77,12 @@ function Row({ r, today, busy, open, setOpen, act }: {
               {Number(r.estimate.kasbon) > 0 ? ` (sudah dipotong kasbon/pinjaman ${rupiah(r.estimate.kasbon)})` : ""}
             </div>
           )}
+          {r.above_limit && !r.over_limit && r.status !== "paid" && r.status !== "rejected" && (
+            <div style={{ fontSize: 13, color: "var(--danger)", fontWeight: 600 }}>Diajukan di atas batas: perlu persetujuan khusus.</div>
+          )}
           {r.over_limit && (
             <div style={{ fontSize: 13, color: "var(--danger)", fontWeight: 600 }}>
-              Melebihi batas kasbon: sudah {rupiah(r.used ?? "0")} dari batas {rupiah(r.limit ?? "0")} bulan ini.
+              Melebihi batas — persetujuan khusus: sudah {rupiah(r.used ?? "0")} dari batas {rupiah(r.limit ?? "0")} bulan ini.
             </div>
           )}
           {r.status === "paid" && (
@@ -82,7 +99,7 @@ function Row({ r, today, busy, open, setOpen, act }: {
               {r.can_approve && <button className="btn-rust" disabled={busy} style={btn} onClick={() => setOpen({ id: r.id, mode: "approve_pay" })}>
                 <Check size={14} /> Setujui &amp; cairkan</button>}
               {r.can_approve && <button className="btn-ghost" disabled={busy} style={btn}
-                onClick={() => act(() => hrKasbonApi.decide(r.id, "approved"))}>Setujui saja</button>}
+                onClick={() => setOpen({ id: r.id, mode: "approve" })}>Setujui saja</button>}
               {r.can_pay && <button className="btn-rust" disabled={busy} style={btn} onClick={() => setOpen({ id: r.id, mode: "pay" })}>
                 <HandCoins size={14} /> Cairkan</button>}
               {r.can_reject && <button className="btn-ghost" disabled={busy} style={btn} onClick={() => setOpen({ id: r.id, mode: "reject" })}>
@@ -91,7 +108,17 @@ function Row({ r, today, busy, open, setOpen, act }: {
           )}
         </div>
       </div>
-      {mine === "approve_pay" && payForm(() => hrKasbonApi.decide(r.id, "approved", "", { paid_on: paidOn, via }), "Setujui & cairkan")}
+      {mine === "approve_pay" && payForm(() => hrKasbonApi.decide(r.id, "approved", "", { paid_on: paidOn, via }, amountArg()),
+                                         "Setujui & cairkan", true)}
+      {mine === "approve" && (
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginTop: 8 }}>
+          {amountField}
+          <button className="btn-rust" disabled={busy || amountBad} style={btn}
+                  onClick={() => act(() => hrKasbonApi.decide(r.id, "approved", "", undefined, amountArg()))}><Check size={14} /> Setujui</button>
+          <button className="btn-ghost" disabled={busy} onClick={() => setOpen(null)} style={btn}>Batal</button>
+          <span style={small}>Cairkan nanti, saat uangnya diserahkan.</span>
+        </div>
+      )}
       {mine === "pay" && payForm(() => hrKasbonApi.pay(r.id, paidOn, via), "Cairkan")}
       {mine === "reject" && (
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
