@@ -3,18 +3,42 @@
 // G30-2 (10 Des 2026): Panduan for the office (HR, finance, admin). The same text for every company; the
 // "Di perusahaan Anda" boxes read the company's own settings (lib/guide/rules.ts). When a feature changes, its
 // chapter changes in the same patch.
+// G30-3: atasan, finance, pengguna and the settings reference; more FAQ; sub-headings as link targets; the lock
+// text now says a locked payroll can be reopened (with a reason, recorded).
+// Build check (scripts/check-guide-links.js): every sec("…") must be a <Section title="…"> of Pengaturan payroll,
+// and every "Panduan" link elsewhere must point at an id in this file.
 // =============================================================================
-import { Chapter, Company, Note, Picture, QA, Steps } from "@/components/guide/Guide";
+import { Chapter, Company, Note, Picture, QA, Steps, Sub } from "@/components/guide/Guide";
 import type { KasbonRulesJson } from "@/lib/api/kasbon";
 import type { PayrollSettings } from "@/lib/api/payroll";
 import { kasbonLines, lateLines, mealLines, nightLines, overtimeLines, periodLines } from "@/lib/guide/rules";
+import { SETTINGS_GROUPS } from "@/lib/settingsNav";
 import Link from "next/link";
 
-export interface OfficeCtx { s: PayrollSettings | null; kasbon: KasbonRulesJson | null; today: string }
+export interface OfficeCtx { s: PayrollSettings | null; kasbon: KasbonRulesJson | null; today: string; loading: boolean }
 
 const PAYROLL = "Pengaturan → Pengaturan payroll";
+/** "Pengaturan → Pengaturan payroll → <section>": the names must match the page's section titles (build check). */
+const sec = (...sections: string[]) => `${PAYROLL} → ${sections.join(", ")}`;
 const L = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} style={{ fontWeight: 600 }}>{children}</Link>;
-const lines = (ctx: OfficeCtx, f: (s: PayrollSettings) => string[]) => (ctx.s ? f(ctx.s) : null);
+/** undefined while loading, null when the settings could not be read. */
+const lines = (ctx: OfficeCtx, f: (s: PayrollSettings) => string[]) => (ctx.s ? f(ctx.s) : ctx.loading ? undefined : null);
+const kasbonBox = (ctx: OfficeCtx) => (ctx.kasbon ? kasbonLines(ctx.kasbon) : ctx.loading ? undefined : null);
+
+/** Pengaturan payroll, section by section. Build check: same titles, same set as the page's <Section title="…">. */
+const PAYROLL_SECTIONS: [string, string][] = [
+  ["Periode", "Tanggal mulai periode, tanggal gajian, pembagi gaji harian (untuk potongan tidak hadir)."],
+  ["Lembur", "PP 35/2021 atau tarif tetap, siapa yang menyetujui, pembulatan menit, lembur minimal, batas saat setujui massal."],
+  ["Uang makan & keterlambatan", "Uang makan dan sarapan, denda terlambat per menit dan toleransinya."],
+  ["Terlambat lama & pulang cepat", "Potong ½ atau 1 hari, masing-masing dengan tanggal mulai berlaku."],
+  ["Lembur sampai lewat tengah malam", "Besoknya masuk jam berapa (atau libur), menurut jam pulangnya."],
+  ["Tarif per satuan (kubikasi)", "Tarif per m³ / satuan, siapa yang mencatat di HP, siapa yang berhak menerima."],
+  ["Pengajuan kasbon dari HP", "Buka / tutup, siapa yang memutuskan, batas sebulan, tanggal potong."],
+  ["BPJS Ketenagakerjaan & UMK", "Dasar iuran, JKK, UMK, batas upah JP."],
+  ["Hak akhir", "Uang pisah dan usaha mikro / kecil, untuk Hitung hak akhir."],
+  ["PPh 21", "PPh 21 di slip atau tidak, dan masa pajaknya."],
+  ["Slip gaji", "Alamat, tempat dan penanda tangan di slip."],
+];
 
 export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
   {
@@ -28,9 +52,11 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>Gaji</b>: Payroll (termasuk Pinjaman &amp; kasbon), Laporan, Produksi.</li>
           <li><b>Orang</b>: data karyawan, gaji pokok, BPJS, shift, atasan, login HP.</li>
         </ul>
-        <p><b>Pengaturan</b> (paling bawah) berisi yang diatur sekali: pengguna kantor, lokasi absen, shift, aturan gaji, cuti.
-          Perubahan pengaturan berlaku untuk payroll yang masih <i>draft</i>. Payroll yang sudah dikunci tidak pernah berubah.</p>
-        <Note>Angka kuning di menu (mis. di <b>Payroll</b>) = ada yang menunggu Anda, misalnya pengajuan kasbon dari HP.</Note>
+        <p><b>Pengaturan</b> (paling bawah) berisi yang diatur sekali: pengguna kantor, lokasi absen, shift, aturan gaji, cuti
+          (daftarnya di bab <a href="#pengaturan">Daftar pengaturan</a>). Perubahan pengaturan berlaku untuk payroll yang masih <i>draft</i>
+          setelah <b>Hitung ulang</b>. Payroll yang sudah dikunci tidak ikut berubah.</p>
+        <Note>Angka kuning di menu (mis. di <b>Payroll</b>) = ada yang menunggu Anda, misalnya pengajuan kasbon dari HP.
+          Tombol <b>Panduan</b> di judul halaman membuka bab panduan untuk halaman itu.</Note>
       </>
     ),
   },
@@ -39,21 +65,21 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
     lead: "Urutan kerja dari data absen sampai slip gaji. Ikuti dari atas; yang tidak diubah mengikuti aturan perusahaan.",
     body: (ctx) => (
       <>
-        <Company lines={lines(ctx, periodLines)} where={PAYROLL} />
-        <h3 style={{ fontSize: 16, margin: "14px 0 4px" }}>1. Data absen masuk</h3>
+        <Company lines={lines(ctx, periodLines)} where={sec("Periode")} />
+        <Sub id="file-mesin">1. Data absen masuk</Sub>
         <Steps>
           <li>Buka <L href="/dashboard/absensi/tinjau">Perlu Tinjau</L> → langkah <b>File mesin</b> → <b>Import file mesin</b>.
             Disarankan dua kali sebulan, supaya pekerjaan akhir bulan tidak menumpuk.</li>
           <li>Karyawan yang absen lewat HP tidak perlu di-import: tap-nya langsung masuk.</li>
         </Steps>
-        <h3 style={{ fontSize: 16, margin: "14px 0 4px" }}>2. Catatan dari buku (bila banyak)</h3>
+        <Sub id="catatan-hr">2. Catatan dari buku (bila banyak)</Sub>
         <Steps>
           <li>Buka <L href="/dashboard/absensi/catatan-hr">Catatan HR</L> → unduh template Excel.</li>
           <li>Satu baris per hari: tanggal, no. karyawan, <b>apa yang terjadi</b> (pilih dari daftar), jam bila perlu, lembur, alasan.</li>
           <li>Unggah → periksa <b>Pratinjau</b> (rupiah sebelum dan sesudah per orang) → <b>Simpan</b>.</li>
         </Steps>
         <Picture of="Catatan HR: pratinjau sebelum disimpan" />
-        <h3 style={{ fontSize: 16, margin: "14px 0 4px" }}>3. Siap gajian? (Perlu Tinjau)</h3>
+        <Sub id="siap-gajian">3. Siap gajian? (Perlu Tinjau)</Sub>
         <p>Halaman ini menuntun langkah demi langkah dengan bilah kemajuan &ldquo;x dari y langkah beres&rdquo;:</p>
         <Steps>
           <li><b>Ada kejadian?</b> (mati listrik, mesin rusak) dan <b>Tidak perlu absen / sudah keluar?</b>: tandai orang atau hari yang tidak wajib absen.</li>
@@ -65,13 +91,14 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>Saran SeeGaji</b>: misalnya tap 02:00 yang sebenarnya jam pulang malam sebelumnya. HR yang memutuskan.</li>
         </Steps>
         <Note>Setiap tombol massal punya <b>Urungkan</b>, dan semua perubahan tercatat (siapa, kapan, apa).</Note>
-        <h3 style={{ fontSize: 16, margin: "14px 0 4px" }}>4. Payroll</h3>
+        <Sub id="payroll">4. Payroll</Sub>
         <Steps>
           <li><L href="/dashboard/payroll">Payroll</L> → pilih bulan → <b>Buat &amp; hitung</b>.</li>
           <li><b>Item manual</b>: insentif, kubikasi yang dari nota, potongan lain. Kolom baru: <b>+ Kolom</b>.</li>
-          <li>Setelah absensi diubah: <b>Hitung ulang</b>.</li>
+          <li>Setelah absensi atau pengaturan diubah: <b>Hitung ulang</b>. Item yang diketik tetap aman.</li>
           <li>Periksa tanda ⚠ (peringatan) dan beberapa slip. Daftar gaji Excel: <L href="/dashboard/laporan">Laporan</L>.</li>
-          <li><b>Kunci</b> bila sudah benar. Setelah dikunci, angka tidak berubah lagi.</li>
+          <li><b>Kunci payroll</b> bila sudah benar: absensi periode itu ikut dikunci dan angkanya tidak berubah lagi.
+            Lanjutannya (transfer, slip, laporan) di bab <a href="#finance">Untuk finance</a>.</li>
         </Steps>
         <Picture of="Payroll: daftar slip dan tombol Hitung ulang" />
       </>
@@ -97,16 +124,40 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
     ),
   },
   {
+    id: "atasan", title: "Atasan (SPV) dan persetujuan di HP",
+    lead: "Sebagian keputusan harian dibuat atasan di HP-nya. HR yang mengatur siapa atasan siapa.",
+    body: () => (
+      <>
+        <Steps>
+          <li><L href="/dashboard/karyawan">Karyawan</L> → centang orang-orangnya → pilih atasannya → <b>Atur atasan</b>.
+            Bisa juga <b>Tanpa atasan (langsung ke HR)</b>.</li>
+          <li>Atasan memakai HP-nya sendiri, dengan login karyawan biasa (nomor HP dan PIN). Jadi atasan juga perlu <b>Login HP</b>.</li>
+        </Steps>
+        <p>Yang diputuskan atasan di HP:</p>
+        <ul style={{ paddingLeft: 20, lineHeight: 1.65 }}>
+          <li><b>Lembur</b>: membuat rencana lembur (tim klik &ldquo;Ikut lembur&rdquo;), menyetujui atau menolak, mencatat lembur dari log,
+            dan <b>Verifikasi lembur</b> (jam yang dibayar; jam yang dikurangi wajib diberi alasan).</li>
+          <li><b>Tugas luar (DL)</b> dari timnya: disetujui = hari itu dihitung hadir penuh, tanpa denda terlambat.</li>
+          <li><b>Lupa finger</b> dan <b>Izin terlambat</b>.</li>
+          <li><b>Cuti &amp; izin</b> timnya.</li>
+          <li><b>Kasbon</b>, bila pengaturan kasbon memakai &ldquo;atasan dulu, lalu HR&rdquo;. Disetujui atasan = diteruskan ke HR.</li>
+        </ul>
+        <Note>Karyawan yang <b>belum punya atasan</b> di SeeGaji belum bisa mengajukan lupa finger dan izin terlambat dari HP.
+          Atur atasannya dulu.</Note>
+      </>
+    ),
+  },
+  {
     id: "kasbon", title: "Kasbon dari HP (HR & finance)",
     lead: "Karyawan mengajukan di HP; HR / finance memutuskan jumlahnya; dipotong setelah uangnya diserahkan.",
     body: (ctx) => (
       <>
-        <Company lines={ctx.kasbon ? kasbonLines(ctx.kasbon) : null} where="Pengaturan → Pengaturan payroll → Pengajuan kasbon dari HP" />
+        <Company lines={kasbonBox(ctx)} where={sec("Pengajuan kasbon dari HP")} />
         <Steps>
           <li>Pengajuan baru: angka kuning di <b>Payroll</b>. Buka <L href="/dashboard/payroll/pinjaman">Payroll → Pinjaman &amp; kasbon</L>.</li>
           <li>Di setiap pengajuan terlihat gaji bersih orang itu di payroll draft bulan itu, dan tanda merah bila melebihi batas.</li>
           <li><b>Setujui &amp; cairkan</b>: isi <b>Jumlah disetujui</b> (boleh lebih kecil dari yang diajukan, tidak boleh lebih besar),
-            tanggal uang diserahkan, tunai / transfer. Kasbon langsung masuk payroll.</li>
+            tanggal uang diserahkan, tunai / transfer. Kasbon langsung masuk payroll draft bulan potongnya.</li>
           <li><b>Setujui saja</b>: uangnya diserahkan nanti; klik <b>Cairkan</b> saat itu. Sebelum dicairkan, tidak ada yang dipotong.</li>
           <li><b>Tolak</b>: tulis alasannya; karyawan membacanya di HP.</li>
         </Steps>
@@ -116,22 +167,63 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
     ),
   },
   {
+    id: "finance", title: "Untuk finance: periksa, kunci, bayar",
+    lead: "Dari payroll draft sampai gaji ditransfer dan slip dibagikan.",
+    body: () => (
+      <>
+        <Steps>
+          <li>Buka <L href="/dashboard/payroll">Payroll</L> → bulannya. Kartu di atas: <b>Total bruto</b>, <b>Total potongan</b>,{" "}
+            <b>Total ditransfer</b>, dan <b>Ditanggung perusahaan</b> (BPJS, PPh 21).</li>
+          <li>Periksa per orang: <b>Daftar gaji (Excel)</b> atau <b>Lihat daftar gaji</b>, tanda ⚠, dan catatan di slip.
+            Ada yang janggal? Rincian per hari ada di <b>Karyawan → Ringkasan</b> orangnya.</li>
+          <li>Kasbon yang menunggu: jumlahnya diputuskan di <a href="#kasbon">Pinjaman &amp; kasbon</a>.</li>
+          <li>Sudah benar: <b>Kunci payroll</b>.</li>
+          <li><b>File transfer bank</b> (muncul setelah dikunci): file CSV berisi bank, no. rekening dan jumlah per orang.
+            Karyawan yang belum bisa ditransfer (mis. rekening belum diisi) disebutkan dulu dan tidak masuk file.</li>
+          <li><b>Slip gaji</b>: cetak semua slip sekaligus, atau satu slip dari rincian orangnya (<b>Cetak slip ini</b>).</li>
+          <li><L href="/dashboard/laporan">Laporan</L> → <b>BPJS &amp; PPh 21</b>: iuran BPJS Ketenagakerjaan dan PPh 21 per karyawan
+            yang disetor untuk payroll itu (bisa diunduh Excel).</li>
+        </Steps>
+        <Note>File transfer berisi nomor rekening: simpan di komputer kantor, jangan dikirim lewat WhatsApp.</Note>
+        <Sub id="buka-kunci">Ternyata ada yang salah setelah dikunci?</Sub>
+        <Steps>
+          <li><b>Buka kunci</b> → tulis alasannya (wajib; tercatat dengan nama Anda).</li>
+          <li>Perbaiki → <b>Hitung ulang</b> → periksa orang yang berubah → <b>Kunci payroll</b> lagi.</li>
+          <li>Bila file transfer atau slip sudah dipakai, buat ulang dan bandingkan jumlahnya untuk orang yang berubah.</li>
+        </Steps>
+      </>
+    ),
+  },
+  {
     id: "kenapa", title: "Kenapa angkanya begini?",
     lead: "Pertanyaan yang paling sering, dijawab dengan aturan perusahaan Anda sendiri.",
     body: (ctx) => (
       <>
-        <QA q="Kenapa dipotong per menit, atau ½ hari karena terlambat?">
-          <Company lines={lines(ctx, (s) => lateLines(s, ctx.today))} where={`${PAYROLL} → Uang makan & keterlambatan, Terlambat lama & pulang cepat`} />
+        <QA q="Kenapa dipotong per menit, atau ½ / 1 hari?">
+          <Company lines={lines(ctx, (s) => lateLines(s, ctx.today))} where={sec("Uang makan & keterlambatan", "Terlambat lama & pulang cepat")} />
           Tidak mau dipotong untuk hari tertentu? Di Perlu Tinjau pilih <b>Maafkan</b> atau <b>Tugas luar</b>, atau di kotak hari pilih alasannya.
+          Potongan ½ hari juga bisa karena izin atau sakit ½ hari yang dicatat HR.
         </QA>
         <QA q="Kenapa uang makan dapat / tidak dapat?">
-          <Company lines={lines(ctx, mealLines)} where={`${PAYROLL} → Uang makan & keterlambatan`} />
+          <Company lines={lines(ctx, mealLines)} where={sec("Uang makan & keterlambatan")} />
         </QA>
         <QA q="Bagaimana lembur dihitung?">
-          <Company lines={lines(ctx, overtimeLines)} where={`${PAYROLL} → Lembur`} />
+          <Company lines={lines(ctx, overtimeLines)} where={sec("Lembur")} />
         </QA>
         <QA q="Lembur sampai lewat tengah malam: besoknya masuk jam berapa?">
-          <Company lines={lines(ctx, nightLines)} where={`${PAYROLL} → Lembur sampai lewat tengah malam`} />
+          <Company lines={lines(ctx, nightLines)} where={sec("Lembur sampai lewat tengah malam")} />
+        </QA>
+        <QA q="Kasbon sudah disetujui, tapi belum terpotong?">
+          Kasbon baru dipotong setelah <b>Dicairkan</b> (uangnya diserahkan). Lihat statusnya di <b>Pinjaman &amp; kasbon</b>.
+          Sudah dicairkan? Kasbon masuk payroll bulan potongnya (lihat kotak kuning di bab <a href="#kasbon">Kasbon</a>);
+          bisa jadi itu payroll bulan berikutnya.
+        </QA>
+        <QA q="Karyawan tidak bisa mengajukan lupa finger atau izin terlambat di HP?">
+          Ia belum punya atasan di SeeGaji. <b>Karyawan</b> → centang orangnya → <b>Atur atasan</b> (bab <a href="#atasan">Atasan</a>).
+        </QA>
+        <QA q="Karyawan lupa PIN?">
+          <b>Karyawan</b> → orangnya → <b>Login HP karyawan</b> → <b>Atur ulang PIN</b>. Serahkan PIN baru langsung ke orangnya, jangan lewat WhatsApp.
+          Saat masuk, ia wajib membuat PIN sendiri.
         </QA>
         <QA q="Kenapa orang ini tidak pernah dipotong walau tidak tap?">
           Kemungkinan ia punya periode <b>tidak wajib absen</b> (mis. security, kebijakan perusahaan): setiap hari kerja dihitung hadir,
@@ -156,10 +248,59 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
         <Steps>
           <li><L href="/dashboard/karyawan">Karyawan</L> → <b>Tambah Karyawan</b> (atau <b>Import Excel</b> untuk banyak orang).</li>
           <li>Isi tanggal masuk, hubungan kerja (PKWTT / PKWT / magang), jenis upah dan gaji pokok, BPJS, shift utama, atasan (SPV).</li>
-          <li><b>Login HP</b>: aktifkan di data karyawannya. <b>PIN pertama diserahkan langsung ke karyawannya, jangan lewat WhatsApp.</b>{" "}
+          <li><b>Login HP</b>: aktifkan di data karyawannya (banyak orang sekaligus: centang → <b>Aktifkan HP</b>).{" "}
+            <b>PIN pertama diserahkan langsung ke karyawannya, jangan lewat WhatsApp.</b>{" "}
             Saat pertama masuk, karyawan wajib mengganti PIN.</li>
           <li>Keluar: isi <b>Tanggal keluar</b>. Hari-hari sesudahnya dalam periode gaji tidak dibayar.</li>
         </Steps>
+      </>
+    ),
+  },
+  {
+    id: "pengguna", title: "Pengguna kantor dan keamanan",
+    lead: "Setiap orang kantor punya login sendiri, jadi setiap perubahan tercatat atas namanya.",
+    body: () => (
+      <>
+        <Steps>
+          <li><L href="/dashboard/pengguna">Pengaturan → Pengguna</L> (hanya Pemilik dan Admin) → isi nama, email, peran →{" "}
+            <b>Tambah &amp; buat password sementara</b>.</li>
+          <li>Peran: <b>Pemilik</b>, <b>Admin</b> dan <b>HR</b> bisa memakai semua halaman kantor; Pemilik dan Admin juga mengatur pengguna.</li>
+          <li><b>Password sementara diserahkan langsung, jangan lewat WhatsApp.</b> Saat pertama masuk, wajib diganti.</li>
+          <li>Lupa password: Pemilik / Admin memakai <b>reset password</b> di Pengguna. Ganti sendiri: <b>Akun saya · ubah password</b> (kiri bawah).</li>
+          <li>Orang kantor yang keluar: <b>nonaktifkan</b> di Pengguna, hari itu juga.</li>
+        </Steps>
+        <Note>Jangan memakai satu login bersama. Riwayat perubahan (siapa, kapan, apa) hanya berguna bila setiap orang masuk dengan loginnya sendiri.</Note>
+      </>
+    ),
+  },
+  {
+    id: "pengaturan", title: "Daftar pengaturan",
+    lead: "Semua yang diatur sekali, dan di mana mengubahnya.",
+    body: () => (
+      <>
+        {SETTINGS_GROUPS.filter((g) => !g.cards.some((c) => c.href === "/dashboard/panduan")).map((g) => (
+          <div key={g.title} style={{ breakInside: "avoid" }}>
+            <h3 style={{ fontSize: 16, margin: "14px 0 4px" }}>{g.title}</h3>
+            <ul style={{ paddingLeft: 20, lineHeight: 1.65, margin: "4px 0 10px" }}>
+              {g.cards.map((c) => (
+                <li key={c.href}><L href={c.href}>{c.title}</L>{c.managersOnly ? " (Pemilik / Admin)" : ""}: {c.hint}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <Sub id="pengaturan-payroll">Isi Pengaturan payroll</Sub>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5, margin: "6px 0 12px" }}>
+          <tbody>
+            {PAYROLL_SECTIONS.map(([title, what]) => (
+              <tr key={title} style={{ borderTop: "1px solid var(--line)", breakInside: "avoid" }}>
+                <td style={{ padding: "6px 10px 6px 0", fontWeight: 700, verticalAlign: "top", width: "34%" }}>{title}</td>
+                <td style={{ padding: "6px 0", verticalAlign: "top" }}>{what}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <Note>Perubahan berlaku untuk payroll draft setelah <b>Hitung ulang</b>; payroll yang dikunci tidak berubah.
+          Aturan terlambat lama memakai <b>tanggal mulai</b>: hari-hari sebelum tanggal itu tetap memakai aturan lama.</Note>
       </>
     ),
   },
