@@ -13,6 +13,7 @@ export interface KasbonRow {
   id: string;
   kind: KasbonKind; kind_text: string;
   amount: string; months: number; installment: string | null;
+  approved_amount: string | null; final_amount: string; above_limit: boolean;   // G29-4: finance's amount; over the limit
   reason: string; status: KasbonStatus; status_text: string; asked_on: string;
   atasan_by: string; atasan_note: string; decided_by: string; decision_note: string;
   paid_on: string | null; via: string; deduct_month: string | null;
@@ -25,7 +26,7 @@ export interface KasbonHome {
   employee: { id: string; full_name: string; employee_no: string };
   enabled: boolean;
   rules: { approver: "hr" | "atasan_hr"; installment: boolean; max_months: number; cutoff_day: number | null;
-           atasan: string | null };
+           atasan: string | null; above_limit?: "special" | "block" };          // G29-4
   month: string;                 // the pay month a kasbon handed over today is deducted from
   limit: string | null;          // the most kasbon in that month (null = no limit)
   left: string | null;           // what he may still ask for
@@ -50,9 +51,10 @@ export interface KasbonRulesJson {
   cutoff_day: number | null;
   installment: boolean;
   max_months: number;
+  above_limit: "special" | "block";      // G29-4: over the limit = may ask (special approval) / cannot ask
 }
 export const KASBON_DEFAULTS: KasbonRulesJson = {
-  enabled: false, approver: "hr", limit: null, cutoff_day: null, installment: false, max_months: 12,
+  enabled: false, approver: "hr", limit: null, cutoff_day: null, installment: false, max_months: 12, above_limit: "special",
 };
 export const kasbonRules = (v: Partial<KasbonRulesJson> | null | undefined): KasbonRulesJson => ({ ...KASBON_DEFAULTS, ...(v ?? {}) });
 
@@ -80,9 +82,11 @@ export const hrKasbonApi = {
     const { data } = await api.get("/api/hr/payroll/kasbon/", { params: { brief: 1 } });
     return { enabled: !!data.enabled, to_handle: data.to_handle ?? 0 };
   },
+  /** G29-4: `amount` = the exact amount approved (empty = as asked, never more). */
   async decide(id: string, decision: "approved" | "rejected", note = "",
-               pay?: { paid_on: string; via: PayVia }): Promise<HrKasbonList> {
-    const { data } = await api.post(`/api/hr/payroll/kasbon/${id}/decide/`, { decision, note, ...(pay ? { pay } : {}) });
+               pay?: { paid_on: string; via: PayVia }, amount?: string): Promise<HrKasbonList> {
+    const { data } = await api.post(`/api/hr/payroll/kasbon/${id}/decide/`,
+                                    { decision, note, ...(pay ? { pay } : {}), ...(amount ? { amount } : {}) });
     return data;
   },
   async pay(id: string, paid_on: string, via: PayVia): Promise<HrKasbonList> {
@@ -120,12 +124,22 @@ export const kasbonApi = {
   },
 };
 
+/** G29-4: "Rp 500.000" or, when finance approved less, "Rp 500.000 (diajukan Rp 1.000.000)". */
+export function kasbonAmount(r: KasbonRow): string {
+  const fmt = (v: string) => "Rp " + new Intl.NumberFormat("id-ID").format(Number(v));
+  const final = r.final_amount ?? r.amount;
+  return r.approved_amount !== null && r.approved_amount !== undefined && Number(r.approved_amount) !== Number(r.amount)
+    ? `${fmt(final)} (diajukan ${fmt(r.amount)})` : fmt(r.amount);
+}
+
 /** One line for the Absen home card and the list: what happened, in his words. */
 export function kasbonNews(r: KasbonRow): string {
   const note = r.decision_note || r.atasan_note;
+  const less = r.approved_amount !== null && r.approved_amount !== undefined && Number(r.approved_amount) !== Number(r.amount);
+  const fmt = (v: string) => "Rp " + new Intl.NumberFormat("id-ID").format(Number(v));
   switch (r.status) {
-    case "paid": return r.deduct_month ? `Dicairkan, dipotong dari gaji ${r.deduct_month}` : "Dicairkan";
-    case "approved": return "Disetujui, tunggu dicairkan HR";
+    case "paid": return (less ? `Dicairkan ${fmt(r.final_amount)}` : "Dicairkan") + (r.deduct_month ? `, dipotong dari gaji ${r.deduct_month}` : "");
+    case "approved": return less ? `Disetujui ${fmt(r.final_amount)}, tunggu dicairkan HR` : "Disetujui, tunggu dicairkan HR";
     case "rejected": return note ? `Ditolak: ${note}` : "Ditolak";
     case "atasan": return "Menunggu persetujuan atasan";
     case "hr": return "Menunggu keputusan HR";
