@@ -22,6 +22,12 @@ const linkBtn: React.CSSProperties = { background: "none", border: "none", color
 
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^0+/, "").slice(0, 9);
 const dotted = (d: string) => (d ? new Intl.NumberFormat("id-ID").format(Number(d)) : "");
+// G29-4b: in his list the amount is already in the title, so the line under it only says what happens next
+const listNews = (r: KasbonRow) =>
+  r.status === "approved" ? "Tunggu dicairkan HR"
+  : r.status === "paid" ? `Dicairkan${r.paid_on ? ` ${periodText(r.paid_on, r.paid_on)}` : ""}${r.via ? ` (${r.via})` : ""}`
+                          + (r.deduct_month ? ` · dipotong dari gaji ${r.deduct_month}` : "")
+  : kasbonNews(r);
 const what = (r: KasbonRow) =>
   `${r.kind === "cicilan" ? "Pinjaman" : "Kasbon"} ${kasbonAmount(r)}` +                // G29-4: as approved
   (r.kind === "cicilan" && r.installment ? ` · ${r.months}× ±${rupiah(r.installment)}` : "");
@@ -190,7 +196,7 @@ export default function KasbonPage() {
               <div style={small}>Diajukan {periodText(r.asked_on, r.asked_on)}{r.reason ? ` · ${r.reason}` : ""}</div>
               {r.status !== "cancelled" && !WAITING.includes(r.status) && (   /* G29-3: waiting = the status on the right says it */
                 <div style={{ fontSize: 13, color: KASBON_COLOR[r.status] }}>
-                  {kasbonNews(r)}{r.status === "paid" && r.paid_on ? ` (${periodText(r.paid_on, r.paid_on)}, ${r.via})` : ""}</div>
+                  {listNews(r)}</div>
               )}
             </div>
             <div style={{ textAlign: "right", flexShrink: 0 }}>
