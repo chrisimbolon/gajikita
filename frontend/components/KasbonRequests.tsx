@@ -82,7 +82,9 @@ function Row({ r, today, busy, open, setOpen, act }: {
           )}
           {r.over_limit && (
             <div style={{ fontSize: 13, color: "var(--danger)", fontWeight: 600 }}>
-              Melebihi batas — persetujuan khusus: sudah {rupiah(r.used ?? "0")} dari batas {rupiah(r.limit ?? "0")} bulan ini.
+              {/* G29-4b: this request's amount first, then the limit and what is already taken */}
+              Melebihi batas — persetujuan khusus: {rupiah(r.final_amount)}, batas {rupiah(r.limit ?? "0")} sebulan
+              {" "}(sudah terpakai {rupiah(r.used ?? "0")}).
             </div>
           )}
           {r.status === "paid" && (
