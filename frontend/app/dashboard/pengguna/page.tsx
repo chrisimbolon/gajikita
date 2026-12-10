@@ -7,6 +7,7 @@
 import { readErrors } from "@/lib/api/hr";
 import { Member, MemberAction, MemberList, MemberRole, ROLE_LABELS, usersApi } from "@/lib/api/users";
 import { ArrowLeft, Copy, KeyRound, Loader2, Power, UserPlus } from "lucide-react";
+import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";                                                                   // G30-1
 import { useEffect, useState } from "react";
 
@@ -90,7 +91,7 @@ export default function UsersPage() {
       <Link href="/dashboard/pengaturan" style={{ fontSize: 13.5, display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
         <ArrowLeft size={14} /> Pengaturan
       </Link>{/* G30-1 */}
-      <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Pengguna</h1>
+      <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Pengguna<HelpLink to="pengguna" /></h1>
       <div style={{ color: "var(--steel)", marginBottom: 18 }}>
         Siapa saja yang boleh membuka SeeGaji di kantor. Setiap orang punya login sendiri, jadi riwayat perubahan
         menunjukkan siapa melakukan apa.
