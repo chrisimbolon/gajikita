@@ -2,17 +2,18 @@
 // === frontend/lib/guide/workerChapters.tsx ===
 // G30-2 (10 Des 2026): Panduan on the worker's phone. Short, plain Bahasa. Never mentions pay: the phone does not
 // show it. The kasbon box reads this company's kasbon rules (the worker's own /api/worker/kasbon/).
+// G30-3: "Untuk atasan" (only on an atasan's phone), tugas luar (DL) under Lembur, a loading state for the box.
 // =============================================================================
 import { Chapter, Company, Note, Steps } from "@/components/guide/Guide";
 import type { KasbonHome } from "@/lib/api/kasbon";
 import { rp } from "@/lib/guide/rules";
 import Link from "next/link";
 
-export interface WorkerCtx { kasbon: KasbonHome | null }
+export interface WorkerCtx { kasbon: KasbonHome | null; loading: boolean; isAtasan: boolean }
 const L = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} style={{ fontWeight: 600 }}>{children}</Link>;
 
-function kasbonWorkerLines(k: KasbonHome | null): string[] | null {
-  if (!k) return null;
+function kasbonWorkerLines(k: KasbonHome | null, loading: boolean): string[] | null | undefined {
+  if (!k) return loading ? undefined : null;
   if (!k.enabled) return ["Pengajuan kasbon dari HP belum dibuka perusahaan. Untuk kasbon, hubungi HR."];
   const out = [`Diputuskan oleh ${k.rules.approver === "atasan_hr" && k.rules.atasan ? `atasan Anda (${k.rules.atasan}), lalu HR` : "HR"}.`];
   if (k.limit) out.push(`Batas kasbon sebulan: ${rp(k.limit)}${k.rules.above_limit === "block" ? "." : ". Lebih dari itu boleh diajukan, perlu persetujuan khusus."}`);
@@ -70,11 +71,13 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
   },
   {
     id: "lembur", title: "Lembur",
-    lead: "Rencana lembur dari atasan, dan lembur Anda.",
+    lead: "Rencana lembur dari atasan, lembur Anda, dan tugas luar.",
     body: () => (
       <Steps>
         <li>Buka <L href="/absen/lembur">Lembur</L>. Ada rencana lembur dari atasan? Tekan <b>Ikut lembur</b> (atau <b>Batal ikut</b> selama belum diputuskan).</li>
         <li><b>Lembur saya</b> menunjukkan lembur Anda yang sudah dicatat.</li>
+        <li><b>Tugas luar (DL)</b>: di halaman yang sama → <b>Ajukan tugas luar</b> → tanggal dan tugasnya. Atasan yang menyetujui.
+          Lupa mengajukan? Masih bisa sesudahnya, sampai akhir periode gaji tanggal itu.</li>
       </Steps>
     ),
   },
@@ -83,12 +86,33 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
     lead: "Ajukan dari HP; dipotong dari gaji setelah uangnya Anda terima.",
     body: (ctx) => (
       <>
-        <Company lines={kasbonWorkerLines(ctx.kasbon)} />
+        <Company lines={kasbonWorkerLines(ctx.kasbon, ctx.loading)} />
         <Steps>
           <li>Buka <L href="/absen/kasbon">Kasbon</L> → isi jumlahnya dan keperluannya → <b>Ajukan</b>.</li>
           <li>HR / finance memutuskan jumlahnya; bisa lebih kecil dari yang diajukan. Ditolak? Alasannya tampil di HP.</li>
           <li>Setelah uangnya Anda terima, tertulis <b>Dicairkan</b> dan bulan gaji yang memotongnya.</li>
         </Steps>
+      </>
+    ),
+  },
+  {
+    id: "atasan", title: "Untuk atasan (SPV)",
+    lead: "Yang perlu Anda putuskan untuk tim Anda.",
+    show: (ctx) => ctx.isAtasan,
+    body: () => (
+      <>
+        <p>Angka kuning di halaman <L href="/absen">Absen</L> = ada yang menunggu keputusan Anda.</p>
+        <Steps>
+          <li><L href="/absen/lembur">Lembur</L> → <b>Tim saya</b>: buat <b>Rencana lembur</b>; tim Anda klik <b>Ikut lembur</b> di HP-nya,
+            lalu Anda <b>Setujui</b> atau <b>Tolak</b>. Lembur yang tidak direncanakan: <b>Catat dari log</b>.</li>
+          <li><b>Verifikasi lembur</b> (di halaman yang sama): pilih jam lembur yang dibayar untuk setiap orang. Jam yang dikurangi wajib diberi alasan.</li>
+          <li><b>Tugas luar (DL) dari tim</b>: Setujui atau Tolak. Disetujui = hari itu dihitung hadir penuh.</li>
+          <li><L href="/absen/finger">Lupa finger</L> dan <L href="/absen/terlambat">Izin terlambat</L>: permintaan tim Anda ada di halaman itu.</li>
+          <li><L href="/absen/cuti">Cuti &amp; izin</L>: pengajuan tim Anda juga tampil di sana.</li>
+          <li><L href="/absen/kasbon">Kasbon</L>: bila perusahaan memakai persetujuan atasan, pengajuan tim tampil di <b>Perlu keputusan Anda</b>.
+            Disetujui = diteruskan ke HR; HR yang memutuskan jumlahnya.</li>
+        </Steps>
+        <Note>Putuskan sesuai yang benar-benar terjadi. Setiap keputusan tercatat dengan nama Anda.</Note>
       </>
     ),
   },
