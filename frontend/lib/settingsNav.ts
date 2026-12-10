@@ -8,7 +8,7 @@ export interface SettingsCard {
   href: string;
   title: string;
   hint: string;
-  icon: "users" | "map" | "clock" | "wallet" | "shield" | "landmark" | "calendar";
+  icon: "users" | "map" | "clock" | "wallet" | "shield" | "landmark" | "calendar" | "book";   // G30-2: book
   managersOnly?: boolean;          // owner / admin only (as the page itself checks)
 }
 export interface SettingsGroup { title: string; cards: SettingsCard[] }
@@ -41,6 +41,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     cards: [
       { href: "/dashboard/cuti/pengaturan", title: "Pengaturan cuti", icon: "calendar",
         hint: "Jatah cuti, cuti bersama, aturan sakit dan izin." },
+    ],
+  },
+  {                                                                                            // G30-2
+    title: "Bantuan",
+    cards: [
+      { href: "/dashboard/panduan", title: "Panduan SeeGaji", icon: "book",
+        hint: "Cara kerja bulanan HR, kasbon, dan kenapa angkanya begini, dengan aturan perusahaan Anda." },
     ],
   },
 ];
