@@ -6,7 +6,7 @@
 // An atasan (company setting "atasan dulu, lalu HR") decides his crew's requests here too.
 // =============================================================================
 import { periodText } from "@/lib/api/leave";
-import { KASBON_COLOR, KasbonHome, KasbonKind, KasbonRow, WAITING, installmentFor, kasbonApi, kasbonNews } from "@/lib/api/kasbon";
+import { KASBON_COLOR, KasbonHome, KasbonKind, KasbonRow, WAITING, installmentFor, kasbonAmount, kasbonApi, kasbonNews } from "@/lib/api/kasbon";
 import { errorMessage } from "@/lib/api/worker";
 import { tokenStorage } from "@/lib/auth";
 import { rupiah } from "@/lib/format";
@@ -23,7 +23,7 @@ const linkBtn: React.CSSProperties = { background: "none", border: "none", color
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^0+/, "").slice(0, 9);
 const dotted = (d: string) => (d ? new Intl.NumberFormat("id-ID").format(Number(d)) : "");
 const what = (r: KasbonRow) =>
-  `${r.kind === "cicilan" ? "Pinjaman" : "Kasbon"} ${rupiah(r.amount)}` +
+  `${r.kind === "cicilan" ? "Pinjaman" : "Kasbon"} ${kasbonAmount(r)}` +                // G29-4: as approved
   (r.kind === "cicilan" && r.installment ? ` · ${r.months}× ±${rupiah(r.installment)}` : "");
 
 function CrewCard({ r, busy, onDecide }: { r: KasbonRow; busy: boolean; onDecide: (d: "approved" | "rejected", note: string) => void }) {
@@ -94,7 +94,8 @@ export default function KasbonPage() {
   const n = Number(amount || 0);
   const waiting = home.mine.some((r) => WAITING.includes(r.status));
   const overLimit = !cicilan && home.left !== null && n > Number(home.left);
-  const ready = n >= 10000 && !overLimit && !waiting && (!cicilan || reason.trim().length >= 3);
+  const special = home.rules.above_limit !== "block";              // G29-4: over the limit may still be asked
+  const ready = n >= 10000 && !(overLimit && !special) && !waiting && (!cicilan || reason.trim().length >= 3);
   const monthOptions = Array.from({ length: Math.max(0, home.rules.max_months - 1) }, (_, i) => i + 2);
   // G29-2b: the atasan only decides when the company chose "atasan dulu, lalu HR" (having an atasan is not enough)
   const viaAtasan = home.rules.approver === "atasan_hr" && !!home.rules.atasan;
@@ -152,7 +153,9 @@ export default function KasbonPage() {
             <label style={{ display: "block", marginTop: 10 }}><div style={label}>Jumlah (Rp)</div>
               <input className="input" inputMode="numeric" value={dotted(amount)} placeholder="500.000" style={field}
                      onChange={(e) => setAmount(digits(e.target.value))} /></label>
-            {overLimit && <div style={{ fontSize: 12.5, color: "var(--danger)", marginTop: 4 }}>Melebihi sisa yang bisa diajukan.</div>}
+            {overLimit && (special
+              ? <div style={{ fontSize: 12.5, color: "var(--hazard-dark)", marginTop: 4 }}>Melebihi batas kasbon: perlu persetujuan khusus. Jumlah pastinya diputuskan HR / finance.</div>
+              : <div style={{ fontSize: 12.5, color: "var(--danger)", marginTop: 4 }}>Melebihi sisa yang bisa diajukan.</div>)}
             {cicilan && (
               <label style={{ display: "block", marginTop: 10 }}><div style={label}>Lama cicilan</div>
                 <select className="input" value={months} style={field} onChange={(e) => setMonths(Number(e.target.value))}>
