@@ -3,12 +3,30 @@ import Sidebar from "@/components/layout/Sidebar";
 import { useAuth } from "@/context/AuthContext";
 import { Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+
+// G32-1: the folded sidebar is remembered per browser; without a choice yet it starts folded on a small screen
+const FOLD_KEY = "seegaji.sidebar";
+function startFolded(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const kept = localStorage.getItem(FOLD_KEY);
+    if (kept) return kept === "folded";
+  } catch { /* no storage: the screen decides */ }
+  return window.innerWidth < 900;
+}
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  // read once; the first paint is the loading screen below, so server and browser never disagree about it
+  const [folded, setFolded] = useState(startFolded);
+  const toggle = () => {
+    const next = !folded;
+    setFolded(next);
+    try { localStorage.setItem(FOLD_KEY, next ? "folded" : "open"); } catch { /* fine: only not remembered */ }
+  };
   // G22-1: a temporary password is changed before anything else
   const mustChange = !!user?.must_change_password && pathname !== "/dashboard/akun";
 
@@ -29,8 +47,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div style={{ display: "flex" }}>
-      <Sidebar />
-      <main style={{ flex: 1, padding: "32px 40px", maxWidth: 1100 }}>{children}</main>
+      <Sidebar folded={folded} onToggle={toggle} />
+      {/* folded: the 164 px the menu gives up go to the page. minWidth 0: a wide table scrolls in its own box
+          instead of pushing the whole page sideways */}
+      <main style={{ flex: 1, minWidth: 0, padding: "32px 40px", maxWidth: folded ? 1264 : 1100 }}>{children}</main>
     </div>
   );
 }
