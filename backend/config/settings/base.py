@@ -126,6 +126,15 @@ SIMPLE_JWT = {
     "USER_ID_CLAIM":            "user_id",
 }
 
+# G31-1: e-mail through Resend's HTTPS API (DigitalOcean blocks outgoing SMTP). With no key: printed to the console
+# (local runserver), and Django's test runner swaps in its in-memory backend, so tests never send real mail.
+# On the server, a missing key means "Kirim PIN ke email" answers "belum diatur" instead of pretending.
+RESEND_API_KEY     = config("RESEND_API_KEY", default="")
+DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="SeeGaji <noreply@mail.seegaji.com>")
+EMAIL_BACKEND      = ("apps.core.email_backends.ResendBackend" if RESEND_API_KEY
+                      else "django.core.mail.backends.console.EmailBackend")
+EMAIL_TIMEOUT      = 15
+
 # Local ports differ from Arthasee (8000/3000) and TourTravel (8001/3001).
 CORS_ALLOWED_ORIGINS = config("CORS_ALLOWED_ORIGINS", default="http://localhost:3002").split(",")
 CORS_ALLOW_CREDENTIALS = True
