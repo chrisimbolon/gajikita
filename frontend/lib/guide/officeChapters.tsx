@@ -57,6 +57,9 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           setelah <b>Hitung ulang</b>. Payroll yang sudah dikunci tidak ikut berubah.</p>
         <Note>Angka kuning di menu (mis. di <b>Payroll</b>) = ada yang menunggu Anda, misalnya pengajuan kasbon dari HP.
           Tombol <b>Panduan</b> di judul halaman membuka bab panduan untuk halaman itu.</Note>
+        {/* G32-1 */}
+        <p><b>Perlu ruang lebih lebar?</b> Klik tombol kuning di tepi menu untuk menciutkannya jadi ikon saja; klik lagi untuk
+          membukanya. Arahkan mouse ke ikon untuk melihat namanya. Titik kuning di ikon = ada yang menunggu Anda.</p>
       </>
     ),
   },
