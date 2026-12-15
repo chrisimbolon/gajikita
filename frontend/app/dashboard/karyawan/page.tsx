@@ -13,7 +13,7 @@ import { hhmm, rupiah, todayISO } from "@/lib/format";
 import EmployeeImport from "@/components/EmployeeImportWizard";     // G9d: template or the company's own file
 import { MAIN_MACHINE_NAME, Machine, machineApi } from "@/lib/api/machines";   // G12f.1b
 import ExemptionCard from "@/components/ExemptionCard";                         // G12i
-import { FileSpreadsheet, KeyRound, Loader2, Plus, Save, Search, X } from "lucide-react";
+import { FileSpreadsheet, KeyRound, Loader2, Mail, Plus, Save, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";                                                       // G16-4
 import { ringkasanHref } from "@/lib/api/ringkasan";                                // G21-2
@@ -43,6 +43,7 @@ const blank = (): Form => ({
   bank_name: "", bank_account_no: "",
   bank_account_name: "", bpjs_kesehatan_no: "", bpjs_tk_no: "", phone: "", sites: [], default_site: null,
   default_shift: null, mandor: null, status: "active",
+  email: "",                                                                                        // G31-1
 });
 
 const fromEmployee = (e: Employee): Form => ({
@@ -58,6 +59,7 @@ const fromEmployee = (e: Employee): Form => ({
   bank_account_name: e.bank_account_name, bpjs_kesehatan_no: e.bpjs_kesehatan_no, bpjs_tk_no: e.bpjs_tk_no,
   phone: e.phone, sites: e.sites.map(String), default_site: e.default_site, default_shift: e.default_shift,
   mandor: e.mandor, status: e.status,
+  email: e.email ?? "",                                                                             // G31-1
 });
 
 function loginPill(e: Employee) {
@@ -418,6 +420,8 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
         {text("phone", "No. HP", { inputMode: "tel", placeholder: "0812 3456 7890" })}
         {text("fingerprint_id", machines.length ? `ID di ${MAIN_MACHINE_NAME}` : "ID mesin fingerprint", { placeholder: "mis. 15" })}
       </div>
+      {/* G31-1: only for "Kirim PIN ke email"; never on reports */}
+      {text("email", "Email (untuk kirim PIN, boleh kosong)", { type: "email", inputMode: "email", autoComplete: "off", placeholder: "nama@gmail.com" })}
       {machines.length > 0 && (
         <div style={{ marginBottom: 12 }}>
           <label className="label">ID di mesin lain</label>
@@ -598,19 +602,44 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
   );
 }
 
+// G31-1: how an address and a time read in the Login HP box
+const maskEmail = (a: string) => { const [l, d] = a.split("@"); return l && d ? `${l[0]}•••@${d}` : "•••"; };
+const whenText = (iso: string) => new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
 // ── turn on login / reset PIN ──
 function LoginBox({ employee, onSaved }: { employee: Employee; onSaved: (e: Employee) => void }) {
   const [phone, setPhone] = useState(employee.login_phone ?? employee.phone ?? "");
   const [pin, setPin] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);                                           // G31-1
+  const [mailing, setMailing] = useState(false);
+
+  // G31-1: a new temporary PIN to the saved e-mail; HR never sees it
+  const mail = async () => {
+    const to = maskEmail(employee.email);
+    const ok = window.confirm(employee.has_login
+      ? `Kirim PIN baru ke ${to}? PIN lama ${employee.full_name} tidak bisa dipakai lagi. PIN baru berlaku 72 jam.`
+      : `Aktifkan login HP ${employee.full_name} dengan No. HP ${phone} dan kirim PIN ke ${to}? PIN berlaku 72 jam.`);
+    if (!ok) return;
+    setMailing(true); setError(null); setPin(null); setSent(null);
+    try {
+      const res = await hrApi.emailPin(employee.id, phone);
+      setSent(`PIN baru dikirim ke ${res.email}. Berlaku sampai ${whenText(res.expires_at)}; saat masuk, karyawan wajib membuat PIN sendiri.`);
+      onSaved(res.employee);
+    } catch (err) {
+      setError(readErrors(err).summary);
+    } finally {
+      setMailing(false);
+    }
+  };
 
   const go = async () => {
     const again = employee.has_login
       ? window.confirm(`Atur ulang PIN ${employee.full_name}? PIN lama tidak bisa dipakai lagi.`)
       : true;
     if (!again) return;
-    setBusy(true); setError(null); setPin(null);
+    setBusy(true); setError(null); setPin(null); setSent(null);
     try {
       const res = await hrApi.enableLogin(employee.id, phone);
       setPin(res.pin);
@@ -638,6 +667,30 @@ function LoginBox({ employee, onSaved }: { employee: Employee; onSaved: (e: Empl
         {busy ? <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /> : <KeyRound size={16} />}
         {employee.has_login ? "Atur ulang PIN" : "Aktifkan login"}
       </button>
+      {/* G31-1 */}
+      {employee.email ? (
+        <button className="btn-ghost" onClick={mail} disabled={mailing || busy || employee.status !== "active"}
+                style={{ width: "100%", marginTop: 8, display: "flex", justifyContent: "center", alignItems: "center", gap: 6 }}>
+          {mailing ? <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /> : <Mail size={16} />}
+          Kirim PIN ke email ({maskEmail(employee.email)})
+        </button>
+      ) : (
+        <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 8 }}>
+          Mau kirim PIN lewat email? Isi <b>Email</b> karyawan di atas, simpan, lalu tombolnya muncul di sini.
+        </div>
+      )}
+      {!sent && employee.must_change_pin && employee.pin_expires_at && (
+        <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 6 }}>
+          {new Date(employee.pin_expires_at) > new Date()
+            ? `PIN dari email berlaku sampai ${whenText(employee.pin_expires_at)} (belum diganti karyawan).`
+            : "PIN dari email sudah tidak berlaku dan belum dipakai. Kirim PIN baru bila perlu."}
+        </div>
+      )}
+      {sent && (
+        <div style={{ marginTop: 10, padding: "10px 12px", background: "var(--workshop-lt)", color: "var(--workshop)", borderRadius: 6, fontSize: 13 }}>
+          {sent}
+        </div>
+      )}
       {pin && (
         <div style={{ marginTop: 12, padding: 14, background: "var(--hazard-light)", borderRadius: 6 }}>
           <div style={{ fontSize: 13 }}>Berikan PIN ini ke {employee.full_name}. PIN hanya ditampilkan sekali:</div>

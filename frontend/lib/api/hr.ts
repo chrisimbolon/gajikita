@@ -92,6 +92,8 @@ export interface Employee {
   must_change_pin:   boolean;
   has_login:         boolean;
   login_locked:      boolean;
+  email:             string;           // G31-1: for "Kirim PIN ke email"; "" = none
+  pin_expires_at:    string | null;    // G31-1: an e-mailed PIN works until then (read-only)
   machine_ids:       { machine: string; machine_name: string; fingerprint_id: string }[];   // G12f.1a, read-only
   attendance_exempt?: { id: string; start: string; end: string | null; reason: string } | null;  // G12i, read-only
 }
@@ -103,7 +105,9 @@ export const MEAL_RULE_OPTIONS: [string, string][] = [
 ];
 
 export type EmployeeInput = Omit<Employee, "id" | "login_phone" | "must_change_pin" | "has_login" | "login_locked"
-                                  | "machine_ids" | "attendance_exempt">;   // saved through machineApi / exemptionApi
+                                  | "machine_ids" | "attendance_exempt"     // saved through machineApi / exemptionApi
+                                  | "pin_expires_at">;                      // G31-1: set by the server only
+export interface PinEmailResult { email: string; expires_at: string; hours: number; message: string; employee: Employee }  // G31-1
 
 // G25-0 (29 Nov 2026): many people at once (Karyawan → pilih → Atur atasan / Aktifkan HP), and "Absen lewat HP"
 export interface AttendanceSettingsView { phone_clock: boolean; employees: number; phone_logins: number }
@@ -130,6 +134,11 @@ export const hrApi = {
   },
   async enableLogin(id: string, phone: string): Promise<{ pin: string; login_phone: string; employee: Employee }> {
     const { data } = await api.post(`/api/hr/employees/${id}/login/`, { phone });
+    return data;
+  },
+  /** G31-1: a new temporary PIN to the karyawan's saved e-mail. The PIN is never returned. */
+  async emailPin(id: string, phone: string): Promise<PinEmailResult> {
+    const { data } = await api.post(`/api/hr/employees/${id}/login/email/`, { phone });
     return data;
   },
   async setAtasan(ids: string[], atasan: string | null): Promise<BulkAtasanResult> {               // G25-0

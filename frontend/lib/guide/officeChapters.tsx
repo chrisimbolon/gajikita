@@ -223,6 +223,7 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
         </QA>
         <QA q="Karyawan lupa PIN?">
           <b>Karyawan</b> → orangnya → <b>Login HP karyawan</b> → <b>Atur ulang PIN</b>. Serahkan PIN baru langsung ke orangnya, jangan lewat WhatsApp.
+          Emailnya sudah diisi? <b>Kirim PIN ke email</b> (berlaku 72 jam).
           Saat masuk, ia wajib membuat PIN sendiri.
         </QA>
         <QA q="Kenapa orang ini tidak pernah dipotong walau tidak tap?">
@@ -251,6 +252,8 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>Login HP</b>: aktifkan di data karyawannya (banyak orang sekaligus: centang → <b>Aktifkan HP</b>).{" "}
             <b>PIN pertama diserahkan langsung ke karyawannya, jangan lewat WhatsApp.</b>{" "}
             Saat pertama masuk, karyawan wajib mengganti PIN.</li>
+          <li>Karyawan punya email? Isi <b>Email</b> di datanya, simpan, lalu <b>Kirim PIN ke email</b>: PIN sementara
+            langsung ke emailnya (HR tidak melihat PIN-nya), berlaku 72 jam. Tidak dipakai dalam 72 jam? Kirim lagi.</li>
           <li>Keluar: isi <b>Tanggal keluar</b>. Hari-hari sesudahnya dalam periode gaji tidak dibayar.</li>
         </Steps>
       </>
