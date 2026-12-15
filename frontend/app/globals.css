@@ -270,6 +270,56 @@ textarea {
   background: #F6F9FB;
 }
 
+/* G32-1: the office sidebar (components/layout/Sidebar.tsx). .side-tab = the Marigold tab on its edge;
+   data-tip = the name next to an icon while the menu is folded (mouse hover or keyboard focus). */
+.side { transition: width 0.18s ease, padding 0.18s ease; }
+.side-tab {
+  position: sticky;
+  top: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 0 9px 9px 0;
+  background: var(--marigold);
+  color: var(--midnight);
+  box-shadow: 2px 2px 6px rgba(1, 42, 62, 0.18);
+  transition: width 0.15s ease;
+}
+.side-tab:hover { width: 25px; }
+.side-link { position: relative; }
+a.side-link:hover { background: rgba(255, 255, 255, 0.07); }
+.side :focus-visible { outline-color: var(--marigold); }
+.side-link[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: calc(100% + 20px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 45;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--midnight-deep);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(1, 42, 62, 0.28);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.side-link[data-tip]:hover::after,
+.side-link[data-tip]:focus-visible::after { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: reduce) {
+  .side, .side-tab, .side-link[data-tip]::after { transition: none; }
+}
+
 /* G30-2: printing (e.g. Panduan → Cetak / simpan PDF): the page only, no sidebar or contents list */
 /* G30-3b: the Panduan's steps are numbered and its lists bulleted (the base CSS takes list markers off everywhere). */
 .guide ol { list-style: decimal; }
