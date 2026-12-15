@@ -125,6 +125,11 @@ class Employee(TenantScopedModel):
     must_change_pin     = models.BooleanField(default=False, verbose_name="Wajib Ganti PIN")
     pin_failed_attempts = models.PositiveSmallIntegerField(default=0)
     pin_locked_until    = models.DateTimeField(null=True, blank=True)
+    # G31-1: "Kirim PIN ke email". The address is typed by HR (optional, never on reports); an e-mailed PIN is
+    # temporary: it stops working at pin_expires_at unless the worker has set his own PIN by then. Empty = no expiry
+    # (a PIN handed over in person).
+    email               = models.EmailField(blank=True, default="", verbose_name="Email")
+    pin_expires_at      = models.DateTimeField(null=True, blank=True, verbose_name="PIN sementara berlaku sampai")
     status        = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE, verbose_name="Status")
     created_at    = models.DateTimeField(auto_now_add=True)
     updated_at    = models.DateTimeField(auto_now=True)

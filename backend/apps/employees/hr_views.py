@@ -8,6 +8,8 @@ HR's Employees screen (G2b, 27 Oct 2026).
   GET/PATCH  /api/hr/employees/<id>/        one employee / edit
   POST       /api/hr/employees/<id>/login/  turn on phone + PIN login, or reset the PIN.
                                             Returns the PIN once, for HR to hand over.
+  POST       /api/hr/employees/<id>/login/email/  G31-1: a new temporary PIN, sent to the karyawan's e-mail.
+                                            The PIN is not returned to HR.
 
 Sites, shift and mandor can only point at things in HR's own company.
 """
@@ -22,7 +24,8 @@ from apps.organizations.permissions import IsCompanyHR
 from apps.sites.models import Shift, Site
 
 from .models import Employee
-from .worker_login import enable_login
+from .pin_email import PIN_EMAIL_HOURS, PinEmailError, send_pin_email                    # G31-1
+from .worker_login import WORKER_EMAIL_DOMAIN, enable_login
 
 
 class EmployeeSerializer(serializers.ModelSerializer):
@@ -44,8 +47,15 @@ class EmployeeSerializer(serializers.ModelSerializer):
             "bpjs_kesehatan_no", "bpjs_tk_no", "phone", "fingerprint_id", "probation_end_date", "sites", "default_site", "default_shift", "mandor",
             "status", "login_phone", "must_change_pin", "has_login", "login_locked", "machine_ids", "created_at",
             "attendance_exempt",
+            "email", "pin_expires_at",                                                                  # G31-1
         ]
-        read_only_fields = ["id", "login_phone", "must_change_pin", "created_at"]
+        read_only_fields = ["id", "login_phone", "must_change_pin", "created_at", "pin_expires_at"]
+
+    def validate_email(self, value):                                                               # G31-1
+        value = (value or "").strip().lower()
+        if value.endswith("@" + WORKER_EMAIL_DOMAIN):
+            raise serializers.ValidationError("Ini alamat internal SeeGaji. Isi email pribadi karyawan, atau kosongkan.")
+        return value
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -178,6 +188,23 @@ class EmployeeDetailView(APIView):
         data = EmployeeSerializer(emp, context={"org": request.hr_org}).data
         data["shift_days_moved"] = moved                                                   # G17-5.1
         return Response({"success": True, "employee": data})
+
+
+class EmployeePinEmailView(APIView):
+    """G31-1: POST {phone?} -> a new temporary PIN goes to the karyawan's e-mail. All or nothing (pin_email.py)."""
+    permission_classes = [IsCompanyHR]
+
+    def post(self, request, pk):
+        emp = get_object_or_404(Employee.objects.select_related("organization"), pk=pk, organization=request.hr_org)
+        try:
+            sent = send_pin_email(emp, request.data.get("phone") or "", request.user)
+        except PinEmailError as err:
+            return Response({"success": False, "message": err.message}, status=err.status)
+        emp.refresh_from_db()
+        return Response({"success": True, "email": sent["email"], "expires_at": sent["expires_at"],
+                         "hours": PIN_EMAIL_HOURS,
+                         "message": f"PIN baru dikirim ke {sent['email']}. Berlaku {PIN_EMAIL_HOURS} jam.",
+                         "employee": EmployeeSerializer(emp, context={"org": request.hr_org}).data})
 
 
 class EmployeeLoginView(APIView):

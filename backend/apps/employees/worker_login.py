@@ -9,7 +9,10 @@ gets a hidden CustomUser (role "employee", an internal email nobody types)
 whose password is the PIN, hashed by Django like any password. The worker
 only ever sees: phone number + 6-digit PIN.
 
-  enable_login(employee, phone, pin=None)  HR (or a command) turns login on; returns the PIN
+  enable_login(employee, phone, pin=None, expires_at=None)
+                                           HR (or a command) turns login on; returns the PIN.
+                                           expires_at (G31-1): an e-mailed PIN stops working then,
+                                           unless the worker has set his own PIN; None = no expiry.
   check_login(phone, pin)                  used by POST /api/worker/login/
   change_pin(employee, current, new)       used by POST /api/worker/pin/
 
@@ -68,7 +71,7 @@ def generate_pin():
             continue
 
 
-def enable_login(employee, phone, pin=None):
+def enable_login(employee, phone, pin=None, expires_at=None):
     """Turn on phone + PIN login for this employee. Returns the PIN to hand to the worker."""
     phone = normalize_phone(phone)
     if not re.fullmatch(r"08\d{7,12}", phone):
@@ -94,12 +97,14 @@ def enable_login(employee, phone, pin=None):
         employee.must_change_pin = True
         employee.pin_failed_attempts = 0
         employee.pin_locked_until = None
+        employee.pin_expires_at = expires_at                                       # G31-1: None for a PIN given in person
         employee.save(update_fields=["user", "login_phone", "phone", "must_change_pin",
-                                     "pin_failed_attempts", "pin_locked_until", "updated_at"])
+                                     "pin_failed_attempts", "pin_locked_until", "pin_expires_at", "updated_at"])
     return pin
 
 
 WRONG = "No. HP atau PIN salah."
+EXPIRED = "PIN dari email sudah tidak berlaku. Minta HR mengirim PIN baru."                     # G31-1
 
 
 def _minutes_left(until, now):
@@ -142,6 +147,10 @@ def _check_login(phone, pin, now):
             emp.pin_failed_attempts = 0
             emp.pin_locked_until = None
             emp.save(update_fields=["pin_failed_attempts", "pin_locked_until"])
+        # G31-1: an e-mailed PIN that was never replaced by the worker's own stops working after its time.
+        # Checked only after the right PIN, so a stranger guessing learns nothing from it.
+        if emp.must_change_pin and emp.pin_expires_at and emp.pin_expires_at <= now:
+            return LoginError(EXPIRED)
         return emp
 
 
@@ -151,6 +160,9 @@ def change_pin(employee, current, new):
     validate_pin(new)
     if new == current:
         raise ValueError("PIN baru harus berbeda dari PIN lama.")
+    if employee.pin_expires_at:                                                    # G31-1: his own PIN never expires
+        employee.pin_expires_at = None
+        employee.save(update_fields=["pin_expires_at"])
     employee.user.set_password(new)
     employee.user.save(update_fields=["password"])
     employee.must_change_pin = False
