@@ -163,6 +163,7 @@ jobs:
         env:
           SECRET_KEY:  ${{ secrets.SECRET_KEY }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}   # G31-1: optional; empty = "Kirim PIN ke email" says "belum diatur"
         run: |
           [ -n "$SECRET_KEY" ] && [ -n "$DB_PASSWORD" ] || { echo "❌ SECRET_KEY / DB_PASSWORD secret missing"; exit 1; }
           printf '%s\n' \
@@ -178,6 +179,7 @@ jobs:
             "DB_PASSWORD=${DB_PASSWORD}" \
             "DB_HOST=seegaji_db" \
             "DB_PORT=5432" \
+            "RESEND_API_KEY=${RESEND_API_KEY}" \
             > .env
 
       # ── 6. Ship code + .env (always) ────────────────────────

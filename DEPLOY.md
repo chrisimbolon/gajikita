@@ -36,6 +36,7 @@ Repo → Settings → Secrets and variables → Actions → New repository secre
 |---|---|
 | `SECRET_KEY` | `python3 -c "import secrets; print(secrets.token_urlsafe(50))"` |
 | `DB_PASSWORD` | `python3 -c "import secrets; print(secrets.token_urlsafe(24))"` |
+| `RESEND_API_KEY` | Resend → API keys → *Sending access*, domain `mail.seegaji.com` (G31-1, "Kirim PIN ke email"). Optional. |
 | `SSH_PRIVATE_KEY` | same value as Arthasee's secret |
 | `SSH_HOST` | `104.248.251.227` |
 | `SSH_USER` | same as Arthasee's (root) |
