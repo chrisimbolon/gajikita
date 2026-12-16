@@ -1,4 +1,4 @@
-"""GET/PATCH /api/organizations/mine/ — owner-only edits, never plan or is_active."""
+"""GET/PATCH /api/organizations/mine/ — owner or admin edits (G33-1), never plan or is_active."""
 from apps.authentication.models import CustomUser
 from apps.organizations.models import Organization, OrganizationMembership
 from rest_framework import status
@@ -31,7 +31,8 @@ class MyOrganizationTests(APITestCase):
         self.org.refresh_from_db()
         self.assertEqual((self.org.name, self.org.invoice_code, self.org.plan), ("Bangun Wira", "BW", "free"))
 
-    def test_staff_cannot_edit(self):
+    def test_hr_cannot_edit(self):
+        self.staff.memberships.update(role="hr")                   # G33-1: an admin may, HR may not
         self.client.force_authenticate(self.staff)
         self.assertEqual(self.client.patch(URL, {"name": "X"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
 
