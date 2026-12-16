@@ -40,6 +40,7 @@ from .day_notes_import import notes_for
 from .models import AttendanceDay, ClockEvent
 from .review import evaluate, evaluate_missing, leaves_between, night_context, row
 from apps.payroll.services import day_overtime
+from apps.leave.half_request import approved_kind
 from apps.leave.services import approved_leave_on
 
 # The counters across the top of the daily page, in order (Talenta-style).
@@ -233,7 +234,7 @@ class DecideView(APIView):
                 day.decision, day.decision_note, day.waive_late = "", "", False
                 day.late_confirmed = False                                            # G28-3
                 day.overtime_approved_minutes = None
-                day.half_day_leave = ""                                               # G17-4
+                day.half_day_leave = approved_kind(day)        # G17-4; G33-3: what the atasan approved stays
                 day.decided_by = day.decided_at = None
                 summary = "Keputusan dibatalkan"
             else:

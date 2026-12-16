@@ -41,6 +41,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.models import AuditEntry
+from apps.leave.half_request import approved_kind
 from apps.organizations.permissions import IsCompanyHR
 from apps.payroll.models import PayrollSettings
 
@@ -139,7 +140,8 @@ def decide_overtime(request, org, action, todo, minutes_by_id, waive_late, note)
                     continue
                 day.decision, day.decision_note, day.waive_late = "", "", False
                 day.late_confirmed = False                                                # G28-3
-                day.overtime_approved_minutes, day.half_day_leave = None, ""
+                day.overtime_approved_minutes = None
+                day.half_day_leave = approved_kind(day)                   # G33-3: what the atasan approved stays
                 day.decided_by = day.decided_at = None
                 summary = "Dikembalikan ke belum diputuskan (tunggu SPL)"
             else:

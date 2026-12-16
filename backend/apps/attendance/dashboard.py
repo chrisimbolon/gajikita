@@ -17,7 +17,7 @@ from apps.employees.models import Employee
 from apps.organizations.permissions import IsCompanyHR
 from apps.payroll.views import overtime_month
 from apps.sites.models import Site
-from apps.leave.models import LeaveRequest
+from apps.leave.models import HalfDayRequest, LeaveRequest
 
 from .hr_views import daily_counters, daily_rows, review_rows, review_summary
 
@@ -61,6 +61,7 @@ class SummaryView(APIView):
             "today": rows[:TODAY_LIMIT],
             "today_total": len(rows),
             "overtime": {"month": ot["month"], "start": ot["start"], "end": ot["end"], **ot["totals"], "sites": top},
-            "leave": {"pending": LeaveRequest.objects.filter(organization=org, status=LeaveRequest.Status.PENDING).count(),
+            "leave": {"pending": LeaveRequest.objects.filter(organization=org, status=LeaveRequest.Status.PENDING).count()
+                                 + HalfDayRequest.objects.filter(organization=org, status=HalfDayRequest.Status.PENDING).count(),   # G33-3
                       "today": counts.get("leave", 0)},
         })

@@ -162,7 +162,8 @@ def evaluate_day(day, shift, taps, now, tz, *, event=None, spl=None, spl_mode=Fa
 
 def _evaluate_day(day, shift, taps, now, tz, *, hr_in=None, hr_out=None, decision="", waive_late=False,
                   overtime_approved=None, leave="", overtime_eligible=True, night=None,
-                  overtime_min=OVERTIME_MIN_MINUTES, exempt="", event=None, half_leave=""):
+                  overtime_min=OVERTIME_MIN_MINUTES, exempt="", event=None, half_leave="",
+                  half_unchecked=False):
     """
     day      the working date (a night shift belongs to the date it started)
     shift    ShiftInfo or None
@@ -178,6 +179,8 @@ def _evaluate_day(day, shift, taps, now, tz, *, hr_in=None, hr_out=None, decisio
     exempt           G12i: the reason this person needn't tap today ("Kerja di Lobam"), "" if they must. A working
                      day is then EXEMPT (counted as worked, nothing to review, no late / overtime / meal from taps);
                      leave still wins, HR can still reject the day, and a day off stays a day off
+    half_unchecked   G33-3: the ½ day was approved beforehand (from the phone) and HR hasn't decided the day: if the
+                     working day ends without a single tap, the other half was not worked either
     """
     taps = sorted(taps, key=lambda t: t.at)
     flags = list(dict.fromkeys(f for t in taps for f in t.flags))
@@ -238,6 +241,7 @@ def _evaluate_day(day, shift, taps, now, tz, *, hr_in=None, hr_out=None, decisio
             return DayResult(status=Status.LEAVE, tags=[Status.LEAVE], leave=leave)
         return DayResult(status=Status.EXEMPT, tags=[Status.EXEMPT], first_in=first_in, last_out=last_out,
                          flags=flags, exempt_reason=exempt,                                   # G25-4
+                         half_leave=half_leave if half_unchecked else "",                     # G33-3: he asked for it
                          note=exempt if exempt.startswith(DL_PREFIX) else f"Tidak wajib absen: {exempt}")
 
     # ── nobody came ──
@@ -250,6 +254,15 @@ def _evaluate_day(day, shift, taps, now, tz, *, hr_in=None, hr_out=None, decisio
             return DayResult(status=Status.DAY_OFF, tags=[Status.DAY_OFF], note=night.note, night_rule=night.note)
         if disrupted:                # G17-2: power cut / broken machine: counted as worked, nothing to review
             return DayResult(status=Status.ON_TIME, tags=[Status.ON_TIME])
+        over = now >= end_dt if end_dt is not None else now.astimezone(tz).date() > day
+        if permitted and half_unchecked and over:                                                     # G33-3
+            if half_leave == "unpaid":          # ½ approved without pay + ½ not there = the whole day, once
+                return DayResult(status=Status.ABSENT, tags=[Status.ABSENT],
+                                 note="Izin ½ hari disetujui, tetapi tidak ada tap: dihitung tidak hadir 1 hari")
+            return DayResult(status=Status.NO_CLOCK_IN, tags=[Status.NO_CLOCK_IN], half_leave="unpaid",
+                             note="Cuti ½ hari disetujui; setengah hari lainnya tidak ada tap: dipotong ½ hari",
+                             review_reasons=["Tidak absen masuk dan pulang (cuti ½ hari disetujui, setengah hari "
+                                             "lainnya tidak ada tap)"], needs_review=True)
         if permitted:                # G17-4: ½ day permit / leave with no taps: present for the other half
             return DayResult(status=Status.ON_TIME, tags=[Status.ON_TIME], half_leave=half_leave,
                              note=HALF_NOTE.get(half_leave, ""))

@@ -141,6 +141,7 @@ def evaluate(day, now=None, shift=None, leave=None, ctx=None):
         exempt=ctx.exempt_for(day.employee_id, day.date),                                 # G12i
         event=ctx.event_for(day.employee_id, day.employee.default_site_id, day.date),       # G17-2
         half_leave=day.half_day_leave,                                                     # G17-4
+        half_unchecked=bool(day.half_day_leave) and not day.decision,                       # G33-3
         spl=getattr(ctx, "spl_for", lambda *a: None)(day.employee_id, day.date),           # G17-E1
         spl_mode=getattr(ctx, "spl_mode", False),
     )

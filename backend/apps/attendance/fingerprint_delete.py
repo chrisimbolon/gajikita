@@ -24,6 +24,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from apps.core.audit import record_audit
+from apps.leave.half_request import approved_kind
 
 from .machines import ALL, MAIN, MAIN_NAME
 from .models import AttendanceDay, ClockEvent
@@ -138,6 +139,11 @@ def apply(org, p, actor, reason):
                 day.decided_by = day.decided_at = None
                 day.save()
             if not day.events.exists():
+                half = approved_kind(day)                 # G33-3: a ½ day approved from the phone is not import data
+                if half:
+                    day.half_day_leave = half
+                    day.save(update_fields=["half_day_leave", "updated_at"])
+                    continue
                 day.delete()
                 days_removed += 1
         if taps_removed:

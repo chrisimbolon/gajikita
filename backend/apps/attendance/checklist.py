@@ -342,10 +342,12 @@ def build(org, month=None, now=None):
     dl_step = {"days": sum(len(p["items"]) for p in dl_people.values()),
                "people": sorted(dl_people.values(), key=lambda p: p["employee"]["full_name"])}
     # G25-5b-1: cuti / sakit still waiting (the atasan, or HR checking the doctor's letter): absent until decided
-    from apps.leave.models import LeaveRequest as _Leave
+    from apps.leave.models import HalfDayRequest as _Half, LeaveRequest as _Leave
     waiting = _Leave.objects.filter(organization=org, status=_Leave.Status.PENDING, start_date__lte=end,
                                     end_date__gte=start)
-    leave_open = {"count": waiting.count(), "waiting_hr": waiting.filter(supervisor_ok_at__isnull=False).count()}
+    half_waiting = _Half.objects.filter(organization=org, status=_Half.Status.PENDING, date__lte=end, date__gte=start)
+    leave_open = {"count": waiting.count() + half_waiting.count(),                                    # G33-3: ½ days
+                  "waiting_hr": waiting.filter(supervisor_ok_at__isnull=False).count()}
     from .forgot_tap import period_rows as _forgot_rows                                     # G25-5b-2
     forgot = _forgot_rows(org, start, end)
     from .late_permit import period_rows as _permit_rows                                    # G25-5b-3

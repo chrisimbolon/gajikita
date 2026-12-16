@@ -136,6 +136,8 @@ def blocker(state):
     lv = state.get("leave")
     if lv and lv["status"] != "approved":
         return f"Ada pengajuan {lv['label'].lower()} ({lv['range']}) yang menunggu persetujuan. Putuskan dulu di Cuti & Izin."
+    if state.get("half_waiting"):                                                     # G33-3
+        return "Ada pengajuan ½ hari dari HP yang menunggu persetujuan. Putuskan dulu di Cuti & Izin."
     if lv and (not lv["single"] or lv["kind"] not in LEAVE_KINDS):
         return f"Hari ini bagian dari {lv['label'].lower()} {lv['range']}. Ubah di Cuti & Izin."
     return None
@@ -249,6 +251,7 @@ def _period(org, d):
 def load_state(org, emp, d, day):
     """Everything problem() and current() need, from the database."""
     from apps.leave.models import LeaveRequest
+    from apps.leave.half_request import waiting
     from apps.leave.services import ACTIVE, count_days
     from apps.payroll.models import PayRun
     from .models import AttendanceExemption
@@ -274,6 +277,7 @@ def load_state(org, emp, d, day):
                    "single": lv.start_date == lv.end_date, "range": _range(lv.start_date, lv.end_date)}
                   if lv else None),
         "half": day.half_day_leave if day is not None else "",
+        "half_waiting": waiting(emp, d, d) is not None,                                       # G33-3
         "decision": day.decision if day is not None else "",
         "waive_late": bool(day is not None and day.waive_late),
         "hr_fixed": bool(day is not None and (day.hr_in or day.hr_out)),
@@ -400,7 +404,7 @@ def _set_times(day, v):
 
 def apply(org, user, emp, d, v):
     """Save the choice (inside the caller's transaction). -> notes (lines the answer adds). Raises Refused."""
-    from apps.leave import half_day as H
+    from apps.leave import half_day as H, half_request
     from apps.leave.models import LeaveRequest
     from apps.leave.services import ACTIVE, LeaveError, annual_balance, create_leave, decide_leave
     from apps.payroll.models import PayrollSettings
@@ -437,6 +441,8 @@ def apply(org, user, emp, d, v):
             keep_leave = old
         else:
             decide_leave(old, action="cancel", actor=user, note=f"Diganti dari panel hari: {CHOICES[choice]}")
+    if not (choice == LEAVE and length == HALF and half_request.approved_kind(day) == HALF_OF.get(kind)):      # G33-3
+        half_request.release(emp, d, user, f"Diganti dari panel hari: {CHOICES[choice]}")
     _clear(day)
     day.save()                                             # so the cuti balance below no longer counts the old ½ day
 
