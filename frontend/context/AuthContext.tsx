@@ -29,6 +29,7 @@ interface AuthContextValue {
   // full page reload.
   refreshOrganization: () => Promise<void>;
   updateUser: (user: User) => void;                      // G22-1: after "Ubah password"
+  updateOrganization: (organization: Organization) => void;   // G33-1: after "Profil perusahaan", so the menu follows
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -95,9 +96,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateUser = (next: User) => setUser(next);
+  const updateOrganization = (next: Organization) => setOrganization(next);
 
   return (
-    <AuthContext.Provider value={{ user, organization, orgRole, loading, login, register, logout, refreshOrganization, updateUser }}>
+    <AuthContext.Provider value={{ user, organization, orgRole, loading, login, register, logout, refreshOrganization, updateUser, updateOrganization }}>
       {children}
     </AuthContext.Provider>
   );
