@@ -5,6 +5,7 @@
 // G32-1 (15 Des 2026): it folds to a narrow strip of icons, so wide tables (Item manual, Rekap) get the room. The
 // Marigold tab on its edge folds / unfolds it; folded, each icon shows its name on hover or keyboard focus, and a
 // count becomes a dot. The choice is kept per browser; the layout owns it because the page gets wider too.
+// G33-1 (16 Des 2026): the company's own logo in "Perusahaan aktif" (folded: instead of the two letters).
 import LogoMark from "@/components/LogoMark";
 import Wordmark from "@/components/Wordmark";
 import { useAuth } from "@/context/AuthContext";
@@ -51,6 +52,16 @@ const pill: React.CSSProperties = { marginLeft: "auto", background: "var(--marig
 function shortName(name: string): string {
   const words = name.replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w && !/^(pt|cv|ud|pd)$/i.test(w));
   return (words[0] ?? name).slice(0, 2).toUpperCase();
+}
+
+/** G33-1: on a white tile, because a company logo is made for white paper and would vanish on Midnight. */
+function CompanyLogo({ src, maxWidth }: { src: string; maxWidth: number }) {
+  return (
+    <span style={{ flexShrink: 0, minWidth: 36, height: 36, background: "#FFFFFF", borderRadius: 8, padding: 4, boxSizing: "border-box",
+                   display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+      <img src={src} alt="" style={{ maxWidth: maxWidth - 8, maxHeight: 28, display: "block" }} />
+    </span>
+  );
 }
 
 function NavLink({ href, icon: Icon, label, active, count, folded }: { href: string; icon: typeof Wallet; label: string;
@@ -110,13 +121,18 @@ export default function Sidebar({ folded, onToggle }: { folded: boolean; onToggl
         <div className="side-link" data-tip={`Perusahaan aktif: ${organization.name}`} role="img"
              aria-label={`Perusahaan aktif: ${organization.name}`} style={{
           height: 38, background: "rgba(255,255,255,0.08)", borderRadius: 12, marginBottom: 18, display: "flex", alignItems: "center",
-          justifyContent: "center", fontSize: 13, fontWeight: 800 }}>{shortName(organization.name)}</div>
+          justifyContent: "center", fontSize: 13, fontWeight: 800 }}>
+          {organization.logo ? <CompanyLogo src={organization.logo} maxWidth={46} /> : shortName(organization.name)}
+        </div>
       ) : (
         <div style={{ padding: "10px 12px", background: "rgba(255,255,255,0.08)", borderRadius: 12, marginBottom: 18 }}>
-          <div style={{ fontSize: 10.5, color: "var(--on-dark-muted)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 2 }}>
+          <div style={{ fontSize: 10.5, color: "var(--on-dark-muted)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: organization.logo ? 7 : 2 }}>
             Perusahaan aktif
           </div>
-          <div style={{ fontSize: 13.5, fontWeight: 700 }}>{organization.name}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            {organization.logo && <CompanyLogo src={organization.logo} maxWidth={74} />}
+            <div style={{ fontSize: 13.5, fontWeight: 700, minWidth: 0, overflowWrap: "anywhere" }}>{organization.name}</div>
+          </div>
         </div>
       ))}
       <nav id="menu-utama" aria-label="Menu utama" style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
