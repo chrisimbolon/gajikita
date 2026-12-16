@@ -118,7 +118,7 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>Kerja biasa, tapi jam di mesin salah / tidak tercatat</b>: isi jam masuk dan pulang yang benar.</li>
           <li><b>Terlambat / pulang cepat ada alasan</b>: tidak dipotong (alasan wajib).</li>
           <li><b>Tugas luar</b>: dihitung hadir penuh (belanja, antar dokumen…).</li>
-          <li><b>Tidak masuk / pulang: sakit, izin, cuti</b>: pilih jenisnya, 1 hari atau ½ hari. Sakit: ada surat dokter atau tidak.</li>
+          <li><b>Tidak masuk / pulang: sakit, izin, cuti</b>: pilih jenisnya, 1 hari atau ½ hari. <b>UL</b> = <b>Izin tanpa upah (UL)</b>. Sakit: ada surat dokter atau tidak.</li>
           <li><b>Salah tap / bukan dia</b>: tap itu diabaikan.</li>
         </ul>
         <p>Sebelum <b>Simpan</b>, kotak <b>Akibatnya</b> menunjukkan rupiah sebelum → sesudah. Lembur tetap bisa diputuskan di kotak yang sama.</p>

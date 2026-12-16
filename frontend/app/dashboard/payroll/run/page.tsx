@@ -77,7 +77,7 @@ function LinePanel({ runId, lineId, locked, month, onClose, onChanged }: {
   };
   const facts: [string, string][] = [
     ["Hadir", `${a.present_days} hari`], ["Tidak hadir", `${a.absent_days} hari`],
-    ["Cuti / izin dibayar", `${a.paid_leave_days} hari`], ["Izin tanpa upah", `${a.unpaid_leave_days} hari`],
+    ["Cuti / izin dibayar", `${a.paid_leave_days} hari`], ["Izin tanpa upah (UL)", `${a.unpaid_leave_days} hari`],
     ["Di luar masa kerja", `${a.outside_days} hari`], ["Lembur disetujui", `${a.overtime.length} hari`],
   ];
   const suggestions = item.kind === "earning" ? EARNING_SUGGESTIONS : DEDUCTION_SUGGESTIONS;

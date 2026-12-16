@@ -151,7 +151,7 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
                     setKind(k);
                     if (CALENDAR_KINDS.includes(k)) setEnd(defaultEnd(k, start));      // G14-2
                   }}>
-            {data.kinds.map((k) => <option key={k.value} value={k.value}>{k.label}{k.paid ? "" : " (tidak dibayar)"}</option>)}
+            {data.kinds.map((k) => <option key={k.value} value={k.value}>{k.value === "unpaid" ? "Izin tanpa upah (UL)" : `${k.label}${k.paid ? "" : " (tidak dibayar)"}`}</option>)}
           </select>
           {kind === "annual" && balance && (
             <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 4 }}>
@@ -187,7 +187,8 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
           <div style={{ marginBottom: 12 }}>
             <div className="label">Lama</div>
             <div style={{ display: "flex", gap: 6 }}>
-              {[{ v: false, t: "1 hari atau lebih" }, { v: true, t: "½ hari" }].map((o) => (
+              {[{ v: false, t: kind === "unpaid" ? "1 hari UL atau lebih" : "1 hari atau lebih" },
+                { v: true, t: kind === "unpaid" ? "½ hari UL" : "½ hari" }].map((o) => (
                 <button key={o.t} type="button" onClick={() => setHalf(o.v)} className={half === o.v ? "btn-rust" : "btn-ghost"}
                         style={{ padding: "6px 14px", fontSize: 13.5 }}>{o.t}</button>
               ))}
@@ -275,7 +276,7 @@ function HalfDays({ reload, onDone, onError }: { reload: number; onDone: (msg: s
   return (
     <div className="card" style={{ padding: 0, marginTop: 14 }}>
       <div style={{ padding: "12px 16px", fontWeight: 800, color: "var(--midnight)" }}>
-        ½ hari {year} <span style={{ fontWeight: 400, color: "var(--steel)", fontSize: 13 }}>· cuti tahunan dibayar / izin tanpa upah, dicatat HR</span>
+        ½ hari {year} <span style={{ fontWeight: 400, color: "var(--steel)", fontSize: 13 }}>· cuti tahunan dibayar / izin tanpa upah (UL), dicatat HR</span>
       </div>
       <table className="data-table">
         <thead><tr><th>Karyawan</th><th>Jenis</th><th>Tanggal</th><th>Alasan</th><th>Dicatat</th><th></th></tr></thead>

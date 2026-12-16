@@ -13,6 +13,8 @@ import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const LEMBUR_CHOICES: Choice[] = ["rule", "times", "forgive"];
+/** "Izin tanpa upah (UL)" -> "izin tanpa upah (UL)": inside a sentence, with the UL still in capitals. */
+const inSentence = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const spin = { animation: "spin 1s linear infinite" };
 
 function reasonPlaceholder(c: Choice | ""): string {
@@ -193,7 +195,7 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
                   {(["full", "half"] as LeaveLength[]).map((l) => (
                     <button key={l} type="button" className={leaveLength === l ? "btn-rust" : "btn-ghost"}
                             onClick={() => touch(setLeaveLength, l)} style={{ padding: "6px 12px", fontSize: 13 }}>
-                      {l === "full" ? "1 hari" : "½ hari"}
+                      {l === "full" ? "1 hari" : "½ hari"}{leaveKind === "unpaid" ? " UL" : ""}{/* G33-2 */}
                     </button>
                   ))}
                 </div>
@@ -211,7 +213,7 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
               )}
               {data.has_taps && leaveLength === "full" && leaveKind && (
                 <div style={{ fontSize: 12, color: "var(--steel)" }}>Tap hari ini diabaikan: hari ini dihitung sebagai {
-                  data.leave_kinds.find((k) => k.key === leaveKind)?.label.toLowerCase()}.</div>
+                  inSentence(data.leave_kinds.find((k) => k.key === leaveKind)?.label ?? "")}.</div>
               )}
             </div>
           )}
