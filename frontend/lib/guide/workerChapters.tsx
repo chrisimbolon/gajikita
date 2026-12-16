@@ -64,6 +64,9 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
     body: () => (
       <Steps>
         <li>Buka <L href="/absen/cuti">Cuti &amp; izin</L> → pilih jenisnya (cuti tahunan, sakit, cuti khusus, izin tanpa upah) dan tanggalnya.</li>
+        <li>Hanya setengah hari? Untuk cuti tahunan dan izin tanpa upah, pilih <b>½ hari</b>, lalu <b>Pagi</b> (datang siang)
+          atau <b>Siang</b> (pulang lebih awal), dan isi keterangannya. Tetap absen untuk setengah hari yang Anda masuk:
+          tanpa tap sama sekali, setengah hari itu juga dipotong.</li>
         <li>Sakit: lampirkan foto surat dokter bila ada.</li>
         <li>Lihat statusnya di halaman yang sama. Atasan Anda juga bisa menyetujui di HP-nya.</li>
       </Steps>

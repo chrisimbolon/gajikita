@@ -5,9 +5,10 @@
 //   ask for cuti tahunan / sakit / cuti khusus / izin tanpa upah (with a photo of the
 //   doctor's letter if there is one), see my requests and cancel one still waiting.
 //   A site manager (someone's "Mandor / atasan") also approves the crew's requests here.
+//   G33-3 (16 Des 2026): cuti tahunan and izin tanpa upah also for ½ hari, pagi or siang (backend leave/half_request.py).
 // =============================================================================
 import {
-  Leave, LeaveInput, LeaveKind, LEAVE_STATUS_STYLE, MyLeave, periodText, shrinkPhoto, workerLeaveApi,
+  Leave, LeaveHalf, LeaveInput, LeaveKind, LEAVE_STATUS_STYLE, MyLeave, daysText, periodText, shrinkPhoto, workerLeaveApi,
 } from "@/lib/api/leave";
 import { errorMessage } from "@/lib/api/worker";
 import { tokenStorage } from "@/lib/auth";
@@ -28,6 +29,14 @@ const KIND_HINT: Record<LeaveKind, string> = {
   long_rest: "Dicatat HR.",
 };
 
+const HALF_HINT: Partial<Record<LeaveKind, string>> = {                                          // G33-3
+  annual: "Dibayar. Memakai ½ hari sisa cuti tahunan.",
+  unpaid: "Gaji dipotong ½ hari.",
+};
+const PARTS: { key: LeaveHalf; label: string; hint: string }[] = [
+  { key: "am", label: "Pagi", hint: "datang siang" }, { key: "pm", label: "Siang", hint: "pulang lebih awal" },
+];
+
 function StatusPill({ l }: { l: Leave }) {
   const s = LEAVE_STATUS_STYLE[l.status];
   return <span className="pill" style={{ background: s.bg, color: s.fg }}>{l.status_label}</span>;
@@ -37,7 +46,7 @@ function LeaveLine({ l }: { l: Leave }) {
   return (
     <>
       <div style={{ fontWeight: 700, fontSize: 14.5 }}>{l.label}</div>
-      <div style={{ fontSize: 13.5, color: "var(--ink-soft)" }}>{periodText(l.start_date, l.end_date)} · {l.days} hari kerja</div>
+      <div style={{ fontSize: 13.5, color: "var(--ink-soft)" }}>{periodText(l.start_date, l.end_date)} · {daysText(l)} hari kerja</div>
       {l.reason && <div style={{ fontSize: 13, color: "var(--steel)", marginTop: 2 }}>{l.reason}</div>}
     </>
   );
@@ -95,6 +104,11 @@ function CrewCard({ l, onDone, hrChecks }: { l: Leave; onDone: (n: Notice) => vo
   );
 }
 
+const pick = (on: boolean): React.CSSProperties => ({                                          // G33-3
+  padding: "11px 10px", borderRadius: 12, fontSize: 14.5, fontWeight: 700, textAlign: "left", color: "var(--midnight)",
+  border: on ? "2px solid var(--midnight)" : "1px solid var(--line)", background: on ? "var(--midnight-soft)" : "#FFFFFF",
+});
+
 export default function CutiPage() {
   const [data, setData] = useState<MyLeave | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -102,6 +116,8 @@ export default function CutiPage() {
   const [special, setSpecial] = useState("");
   const [start, setStart] = useState(todayISO());
   const [end, setEnd] = useState(todayISO());
+  const [half, setHalf] = useState(false);                                                       // G33-3
+  const [part, setPart] = useState<"" | LeaveHalf>("");
   const [reason, setReason] = useState("");
   const [photo, setPhoto] = useState<{ blob: Blob; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -116,6 +132,9 @@ export default function CutiPage() {
     load();
   }, [load]);
 
+  const canHalf = !!data?.half_kinds?.includes(kind);                                            // G33-3
+  const isHalf = canHalf && half;
+
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -127,12 +146,13 @@ export default function CutiPage() {
   const submit = async () => {
     setBusy(true);
     setNotice(null);
-    const body: LeaveInput = { kind, special_reason: special, start_date: start, end_date: end < start ? start : end,
-                               reason, attachment: photo };
+    const body: LeaveInput = { kind, special_reason: special, start_date: start,
+                               end_date: isHalf || end < start ? start : end, reason,
+                               attachment: isHalf ? null : photo, half: isHalf ? part : "" };
     try {
       const res = await workerLeaveApi.ask(body);
       setNotice({ tone: "ok", text: res.message });
-      setReason(""); setPhoto(null);
+      setReason(""); setPhoto(null); setHalf(false); setPart("");
       await load();
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err, "Pengajuan gagal dikirim. Periksa sinyal lalu coba lagi.") });
@@ -244,8 +264,30 @@ export default function CutiPage() {
             ? (data.approver
                 ? "Disetujui atasan, lalu HR memeriksa surat dokter. Serahkan surat dokter asli ke HR; tanpa surat dokter hari sakit tidak dibayar."
                 : "HR memeriksa surat dokter. Serahkan surat dokter asli ke HR; tanpa surat dokter hari sakit tidak dibayar.")   /* G25-5b-2 */
-            : KIND_HINT[kind]}
+            : (isHalf && HALF_HINT[kind]) || KIND_HINT[kind]}
         </div>
+
+        {canHalf && (                                                                                     /* G33-3 */
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              {[{ v: false, t: "1 hari atau lebih" }, { v: true, t: "½ hari" }].map((o) => (
+                <button key={o.t} type="button" aria-pressed={half === o.v} onClick={() => setHalf(o.v)} style={pick(half === o.v)}>{o.t}</button>
+              ))}
+            </div>
+            {isHalf && (
+              <>
+                <div style={{ fontSize: 13, fontWeight: 600, margin: "12px 0 4px" }}>Tidak masuk kerja bagian mana?</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  {PARTS.map((p) => (
+                    <button key={p.key} type="button" aria-pressed={part === p.key} onClick={() => setPart(p.key)} style={pick(part === p.key)}>
+                      {p.label}<div style={{ fontSize: 12.5, fontWeight: 500, color: "var(--steel)" }}>{p.hint}</div>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {kind === "special" && (
           <label style={{ display: "block", marginBottom: 12 }}>
@@ -257,26 +299,28 @@ export default function CutiPage() {
           </label>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isHalf ? "1fr" : "1fr 1fr", gap: 8, marginBottom: 12 }}>
           <label>
-            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mulai</div>
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{isHalf ? "Tanggal" : "Mulai"}</div>
             <input className="input" type="date" value={start} min={rule?.earliest ?? undefined}
                    style={{ width: "100%", fontSize: 15 }}
                    onChange={(e) => { setStart(e.target.value); if (e.target.value > end) setEnd(e.target.value); }} />
           </label>
-          <label>
-            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Sampai</div>
-            <input className="input" type="date" value={end} min={start} style={{ width: "100%", fontSize: 15 }}
-                   onChange={(e) => setEnd(e.target.value)} />
-          </label>
+          {!isHalf && (
+            <label>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Sampai</div>
+              <input className="input" type="date" value={end} min={start} style={{ width: "100%", fontSize: 15 }}
+                     onChange={(e) => setEnd(e.target.value)} />
+            </label>
+          )}
         </div>
 
         {rule && <div style={{ fontSize: 13, color: "var(--steel)", marginTop: -4, marginBottom: 12 }}>{rule.text}</div>}
 
         <label style={{ display: "block", marginBottom: 12 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Keterangan</div>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Keterangan{isHalf ? " (wajib)" : ""}</div>
           <textarea className="input" rows={2} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)}
-                    placeholder={kind === "sick" ? "Contoh: demam, istirahat 2 hari" : "Contoh: pulang kampung"}
+                    placeholder={kind === "sick" ? "Contoh: demam, istirahat 2 hari" : isHalf ? "Contoh: antar orang tua" : "Contoh: pulang kampung"}
                     style={{ width: "100%", fontSize: 15 }} />
         </label>
 
@@ -294,12 +338,12 @@ export default function CutiPage() {
           </div>
         )}
 
-        <button className="btn-marigold" disabled={busy || (kind === "special" && !special)} onClick={submit}
+        <button className="btn-marigold" disabled={busy || (kind === "special" && !special) || (isHalf && (!part || reason.trim().length < 2))} onClick={submit}
                 style={{ width: "100%", justifyContent: "center", padding: "16px 0", fontSize: 17, borderRadius: 14 }}>
           {busy ? <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /> : null} Kirim pengajuan
         </button>
         <div style={{ fontSize: 12.5, color: "var(--steel)", textAlign: "center", marginTop: 8 }}>
-          Dihitung hari kerja shift Anda. Disetujui oleh {data.approver ?? "HR"}.
+          {isHalf ? (part ? "" : "Pilih pagi atau siang. ") : "Dihitung hari kerja shift Anda. "}Disetujui oleh {data.approver ?? "HR"}.
         </div>
       </div>
 

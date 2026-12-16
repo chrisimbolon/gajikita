@@ -7,11 +7,12 @@
 //   letter, and record a paper form (approved straight away).
 //   G27-8: the form records a ½ hari too (cuti tahunan = paid, ½ day off the balance; izin tanpa upah = ½ day cut),
 //   listed under the table with "Batalkan" (backend leave/half_day.py).
+//   G33-3: a ½ hari asked on the phone is in the same list, to approve, reject or cancel like any request.
 // =============================================================================
 import { Employee, hrApi, readErrors } from "@/lib/api/hr";
 import {
   AnnualBalance, CALENDAR_KINDS, HalfDayRow, HrLeaveList, Leave, LeaveKind, LeaveMc, LeaveTab, LEAVE_STATUS_STYLE,
-  defaultEnd, hrLeaveApi, periodText,
+  daysText, defaultEnd, hrLeaveApi, periodText,
 } from "@/lib/api/leave";
 import { dateTimeWIB, todayISO } from "@/lib/format";
 import { AlertTriangle, FilePlus2, Info, Loader2, Paperclip, Search, X } from "lucide-react";
@@ -53,7 +54,7 @@ function NoteDialog({ leave, action, onClose, onDone }: {
         </div>
         <div style={{ fontSize: 13.5, color: "var(--steel)", margin: "4px 0 12px" }}>
           {leave.employee.full_name} · {leave.label} · {periodText(leave.start_date, leave.end_date)}
-          {action === "cancel" && leave.status === "approved" ? ". Hari-hari itu kembali dihitung tidak hadir jika tidak absen." : ""}
+          {action === "cancel" && leave.status === "approved" ? (leave.half ? ". Hari itu kembali dihitung menurut tap dan aturan biasa." : ". Hari-hari itu kembali dihitung tidak hadir jika tidak absen.") : ""}
         </div>
         <textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%" }}
                   placeholder={action === "reject" ? "Alasan penolakan (wajib)" : "Catatan (boleh kosong)"} autoFocus />
@@ -276,10 +277,10 @@ function HalfDays({ reload, onDone, onError }: { reload: number; onDone: (msg: s
   return (
     <div className="card" style={{ padding: 0, marginTop: 14 }}>
       <div style={{ padding: "12px 16px", fontWeight: 800, color: "var(--midnight)" }}>
-        ½ hari {year} <span style={{ fontWeight: 400, color: "var(--steel)", fontSize: 13 }}>· cuti tahunan dibayar / izin tanpa upah (UL), dicatat HR</span>
+        ½ hari {year} <span style={{ fontWeight: 400, color: "var(--steel)", fontSize: 13 }}>· cuti tahunan dibayar / izin tanpa upah (UL), dicatat HR atau disetujui dari HP</span>
       </div>
       <table className="data-table">
-        <thead><tr><th>Karyawan</th><th>Jenis</th><th>Tanggal</th><th>Alasan</th><th>Dicatat</th><th></th></tr></thead>
+        <thead><tr><th>Karyawan</th><th>Jenis</th><th>Tanggal</th><th>Alasan</th><th>Oleh</th><th></th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
@@ -288,7 +289,7 @@ function HalfDays({ reload, onDone, onError }: { reload: number; onDone: (msg: s
               <td>{r.label}{r.kind === "unpaid" && <div style={{ fontSize: 12, color: "var(--hazard-dark)" }}>potong ½ hari</div>}</td>
               <td style={{ whiteSpace: "nowrap" }}>{periodText(r.date, r.date)}</td>
               <td style={{ fontSize: 13, maxWidth: 280 }}>{r.reason || "-"}</td>
-              <td style={{ fontSize: 12.5, color: "var(--steel)" }}>{r.decided_by || "-"}</td>
+              <td style={{ fontSize: 12.5, color: "var(--steel)" }}>{r.decided_by || "-"}{r.phone && <div style={{ fontSize: 12 }}>dari HP</div>}</td>
               <td style={{ textAlign: "right" }}>
                 {r.locked ? <span style={{ fontSize: 12, color: "var(--steel)" }}>payroll dikunci</span> : (
                   <button className="btn-ghost" disabled={busy === r.id} style={{ padding: "6px 12px", fontSize: 13 }}
@@ -452,7 +453,7 @@ export default function CutiPage() {
                   <td><div>{l.label}</div>
                     {!l.paid && <div style={{ fontSize: 12, color: "var(--hazard-dark)" }}>tidak dibayar</div>}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{periodText(l.start_date, l.end_date)}</td>
-                  <td>{l.days}{l.calendar_days && <div style={{ fontSize: 12, color: "var(--steel)" }}>hari kalender</div>}</td>
+                  <td>{daysText(l)}{l.calendar_days && <div style={{ fontSize: 12, color: "var(--steel)" }}>hari kalender</div>}</td>
                   <td style={{ fontSize: 13, maxWidth: 260 }}>
                     {l.reason || <span style={{ color: "var(--steel)" }}>-</span>}
                     {l.has_attachment && (

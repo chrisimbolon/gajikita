@@ -121,6 +121,10 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>Tidak masuk / pulang: sakit, izin, cuti</b>: pilih jenisnya, 1 hari atau ½ hari. <b>UL</b> = <b>Izin tanpa upah (UL)</b>. Sakit: ada surat dokter atau tidak.</li>
           <li><b>Salah tap / bukan dia</b>: tap itu diabaikan.</li>
         </ul>
+        {/* G33-3 */}
+        <Note><b>½ hari dari HP:</b> karyawan bisa mengajukan ½ hari cuti tahunan atau izin tanpa upah di HP; atasan atau HR
+          (<L href="/dashboard/cuti">Cuti &amp; Izin</L>) memutuskan. Setelah disetujui, harinya otomatis ½ hari, dan lembur di
+          hari itu tetap Anda putuskan. Tidak ada tap sama sekali? Setengah hari lainnya juga dipotong.</Note>
         <p>Sebelum <b>Simpan</b>, kotak <b>Akibatnya</b> menunjukkan rupiah sebelum → sesudah. Lembur tetap bisa diputuskan di kotak yang sama.</p>
         <Picture of="Kotak “Apa yang terjadi hari ini?” dengan Akibatnya" />
       </>

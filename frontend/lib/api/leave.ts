@@ -10,6 +10,7 @@ export type LeaveKind = "annual" | "sick" | "special" | "unpaid"
 export type LeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
 /** G25-5b-1: HR's list also has "waiting_hr" (pending, the atasan said yes, HR checks the doctor's letter). */
 export type LeaveTab = LeaveStatus | "waiting_hr" | "all";
+export type LeaveHalf = "am" | "pm";           // G33-3: ½ hari pagi / siang
 export type LeaveMc = "" | "ok" | "none";       // G25-5b-1: surat dokter belum dicatat / ada / tidak ada (= UL)
 
 export interface Leave {
@@ -42,6 +43,7 @@ export interface Leave {
   mc?:               LeaveMc;
   mc_label?:         string;
   notes?:            string[];          // G14-2: soft notes for HR (missing letter...)
+  half?:             "" | LeaveHalf;    // G33-3: a ½ day asked on the phone (days = 0.5, one date)
 }
 
 export interface LeaveChoices {
@@ -49,6 +51,7 @@ export interface LeaveChoices {
   special_reasons: { value: string; label: string; days: number }[];
   maternity_extension_pay?: number;     // G14-2: % paid in months 5-6 (HR only)
   notice?: { days: number; kinds: LeaveKind[]; earliest: string | null; text: string };   // G25-4: phone only
+  half_kinds?: LeaveKind[];             // G33-3: phone only: the kinds that can be asked for ½ day
   sick_needs_hr?: boolean;              // G25-5b-1: sick from the phone: atasan, then HR checks the letter
 }
 
@@ -127,6 +130,7 @@ export interface LeaveInput {
   end_date:       string;
   reason:         string;
   attachment:     { blob: Blob; name: string } | null;
+  half?:          "" | LeaveHalf;       // G33-3: ½ day on start_date
 }
 
 export interface HrLeaveList extends LeaveChoices {
@@ -149,9 +153,15 @@ function toForm(body: LeaveInput, extra: Record<string, string> = {}): FormData 
   form.append("start_date", body.start_date);
   form.append("end_date", body.end_date);
   form.append("reason", body.reason);
+  if (body.half) form.append("half", body.half);
   if (body.attachment) form.append("attachment", body.attachment.blob, body.attachment.name);
   for (const [k, v] of Object.entries(extra)) form.append(k, v);
   return form;
+}
+
+/** 2 -> "2", 0.5 -> "½" (G33-3). */
+export function daysText(l: Leave): string {
+  return l.half ? "½" : String(l.days);
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -215,6 +225,7 @@ export type HalfKind = "paid" | "unpaid";
 export interface HalfDayRow {
   id: string; employee: { id: string; full_name: string; employee_no: string };
   date: string; kind: HalfKind; label: string; reason: string; decided_by: string; locked: boolean;
+  phone?: boolean;                       // G33-3: asked on the phone, approved by the atasan / HR
 }
 
 export const hrLeaveApi = {
