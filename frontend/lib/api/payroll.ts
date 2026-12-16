@@ -60,7 +60,6 @@ export interface PayrollSettings {
   separation_pay_months?:       string;   // G16-4: uang pisah in months of upah (Pasal 233)
   small_business?:              boolean;  // G16-4: usaha mikro / kecil (Pasal 250)
   pph21_enabled?:               boolean;  // G16-3: PPh 21 on the slip
-  slip_address:                 string;
   slip_place:                   string;
   slip_signer:                  string;
   updated_at:                   string;
@@ -181,7 +180,7 @@ export interface LineDetail {
 }
 
 export interface SlipBook {
-  company: { name: string; address: string; phone: string };
+  company: { name: string; address: string; phone: string; logo: string | null };   // G33-1: from Profil perusahaan
   run:     { id: string; name: string; status: string; draft: boolean; period: string; pay_date: string };
   place:   string;
   signer:  string;
