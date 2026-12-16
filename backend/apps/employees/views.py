@@ -9,19 +9,15 @@ The worker's login (G2a):
 
 HR's employee screens come in G2b.
 """
-from datetime import timedelta
-
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.authentication.sessions import new_refresh
 
 from .models import Employee
 from .worker_login import LoginError, change_pin, check_login
-
-# Workers shouldn't have to log in again every week: their refresh token lasts 30 days.
-WORKER_REFRESH_DAYS = 30
 
 
 class WorkerLoginView(APIView):
@@ -35,8 +31,7 @@ class WorkerLoginView(APIView):
             code = status.HTTP_423_LOCKED if err.locked_minutes else status.HTTP_400_BAD_REQUEST
             return Response({"success": False, "message": err.message, "locked_minutes": err.locked_minutes},
                             status=code)
-        refresh = RefreshToken.for_user(emp.user)
-        refresh.set_exp(lifetime=timedelta(days=WORKER_REFRESH_DAYS))
+        refresh = new_refresh(emp.user)                                                   # G33-4: 30 days
         return Response({
             "success": True,
             "access": str(refresh.access_token),

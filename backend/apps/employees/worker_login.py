@@ -26,6 +26,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.authentication.models import CustomUser
+from apps.authentication.passwords import sign_out_everywhere
 
 from .models import Employee
 
@@ -91,6 +92,7 @@ def enable_login(employee, phone, pin=None, expires_at=None):
             user.set_password(pin)
             user.phone = phone
             user.save(update_fields=["password", "phone"])
+            sign_out_everywhere(user)                         # G33-4: a lost phone stops working with the old PIN
         employee.user = user
         employee.login_phone = phone
         employee.phone = employee.phone or phone

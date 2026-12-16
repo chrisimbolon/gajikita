@@ -42,8 +42,9 @@ export const organizationsApi = {
     try {
       const { data } = await api.get("/api/organizations/mine/");
       return { organization: data.organization, role: data.role };
-    } catch {
-      return null;
+    } catch (err) {
+      if ((err as { response?: { status?: number } }).response?.status === 404) return null;   // no company
+      throw err;                                                                 // G33-4: no signal is not "no company"
     }
   },
   async update(patch: Partial<Pick<Organization, "name" | "invoice_code" | "phone" | "address">>): Promise<Organization> {

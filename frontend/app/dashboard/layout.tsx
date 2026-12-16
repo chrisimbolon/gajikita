@@ -17,7 +17,7 @@ function startFolded(): boolean {
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, unreachable, retry } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   // read once; the first paint is the loading screen below, so server and browser never disagree about it
@@ -31,12 +31,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const mustChange = !!user?.must_change_password && pathname !== "/dashboard/akun";
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
+    if (!loading && !user && !unreachable) router.replace("/login");
     // Workers have their own phone page; the office dashboard isn't for them.
     if (!loading && user?.role === "employee") router.replace("/absen");
     if (!loading && mustChange) router.replace("/dashboard/akun");
-  }, [loading, user, router, mustChange]);
+  }, [loading, user, unreachable, router, mustChange]);
 
+  if (!loading && unreachable && !user) {                                                        // G33-4
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+        <div className="card" style={{ maxWidth: 380, textAlign: "center" }}>
+          <div style={{ fontWeight: 800, color: "var(--midnight)", marginBottom: 6 }}>Tidak bisa terhubung ke server</div>
+          <div style={{ fontSize: 14, color: "var(--steel)", marginBottom: 14 }}>Periksa koneksi internet. Anda tidak perlu masuk lagi.</div>
+          <button className="btn-rust" onClick={retry} style={{ margin: "0 auto" }}>Coba lagi</button>
+        </div>
+      </div>
+    );
+  }
   if (loading || !user || user.role === "employee" || mustChange) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--steel)" }}>

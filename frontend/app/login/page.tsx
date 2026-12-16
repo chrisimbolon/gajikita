@@ -18,8 +18,10 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(email, password);
-    } catch {
-      setError("Email atau kata sandi salah.");
+    } catch (err) {                                                                          // G33-4
+      const status = (err as { response?: { status?: number } }).response?.status;
+      setError(status === 401 || status === 400 ? "Email atau kata sandi salah."
+                                                : "Tidak bisa terhubung ke server. Coba lagi sebentar lagi.");
     } finally {
       setLoading(false);
     }
