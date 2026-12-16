@@ -621,11 +621,11 @@ export default function PayrollSettingsPage() {
       </Section>
 
       <Section title="Slip gaji" hint="Tampil di setiap slip yang dicetak.">
-        <label style={{ gridColumn: "1 / -1" }}>
-          <div className="label">Alamat perusahaan</div>
-          <textarea className="input" rows={3} value={form.slip_address} onChange={(e) => set("slip_address", e.target.value)}
-                    placeholder="Jln. Panca Marga, Sebong Pereh, Teluk Sebong, Kabupaten Bintan" style={{ width: "100%" }} />
-        </label>
+        {/* G33-1: one place for the company's name, address and logo */}
+        <div style={{ gridColumn: "1 / -1", fontSize: 13.5, color: "var(--steel)" }}>
+          Logo, nama, alamat dan telepon di slip diatur di{" "}
+          <Link href="/dashboard/profil-perusahaan" style={{ fontWeight: 600 }}>Profil perusahaan</Link> (Pemilik / Admin).
+        </div>
         <label>
           <div className="label">Tempat (di atas tanda tangan)</div>
           <input className="input" value={form.slip_place} onChange={(e) => set("slip_place", e.target.value)} placeholder="Bintan" style={{ width: "100%" }} />

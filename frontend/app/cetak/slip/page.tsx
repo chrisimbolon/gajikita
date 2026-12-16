@@ -7,7 +7,10 @@
 //   the two signatures. One slip per A5 page. "Cetak / Simpan PDF" uses the browser's print
 //   dialog, where "Save as PDF" makes the PDF. A draft run prints a DRAFT mark on every slip.
 //   No sidebar on purpose: this page is made to be printed.
+//   G33-1 (16 Des 2026): the top (logo, company, period) is components/payroll/SlipTop.tsx, shared with the example
+//   in Profil perusahaan, so what that page shows is what prints.
 // =============================================================================
+import SlipTop, { SLIP_TOP_CSS } from "@/components/payroll/SlipTop";                              // G33-1
 import { readErrors } from "@/lib/api/hr";
 import { SlipBook, payrollApi } from "@/lib/api/payroll";
 import { tokenStorage } from "@/lib/auth";
@@ -26,12 +29,6 @@ function qty(q: string | null, unit: string): string {
 const PRINT_CSS = `
   .sheet { display: flex; justify-content: center; gap: 8mm; margin: 0 auto 10mm; break-after: page; page-break-after: always; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
-  .slip { width: 130mm; background: #fff; color: #111; border: 1px solid #013D5A; box-sizing: border-box;
-          font-size: 9.5pt; line-height: 1.35; position: relative; }
-  .slip .top td { vertical-align: top; }
-  .slip .top td:nth-child(1), .slip .top td:nth-child(2) { white-space: nowrap; }
-  .slip .head { text-align: center; font-weight: 800; font-size: 11pt; padding: 6px 0; border-bottom: 1px solid #013D5A; letter-spacing: .04em; }
-  .slip .top { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #013D5A; }
   .slip .body { padding: 8px 10px; }
   .slip .row { display: flex; gap: 6px; }
   .slip .row .l { flex: 1; } .slip .row .q { width: 70px; font-style: italic; color: #444; } .slip .row .a { width: 90px; text-align: right; }
@@ -48,14 +45,16 @@ const PRINT_CSS = `
     body { background: #fff !important; }
     .no-print { display: none !important; }
     .sheet { margin: 0 auto; }
+    .slip-page { padding: 0 !important; background: #fff !important; min-height: 0 !important; }
     .slip { border-color: #013D5A; }
   }
 `;
 
+// G33-1: 2 mm less margin above and below, which is the height a logo adds: a slip that fitted on its page still fits.
 // G9b: A5 = one slip per page (as before); A4 = two slips side by side on A4 landscape, cut in the middle.
 const PAGE_CSS = {
-  a5: "@page { size: A5 portrait; margin: 9mm; }",
-  a4: "@page { size: A4 landscape; margin: 8mm; } .sheet { gap: 10mm; } .slip { width: 133mm; }",
+  a5: "@page { size: A5 portrait; margin: 7mm 9mm; }",
+  a4: "@page { size: A4 landscape; margin: 6mm 8mm; } .sheet { gap: 10mm; } .slip { width: 133mm; }",
 };
 type Layout = keyof typeof PAGE_CSS;
 const LAYOUT_KEY = "gajikita.slip.layout";
@@ -88,8 +87,8 @@ export default function SlipPrintPage() {
   for (let i = 0; i < book.slips.length; i += per) sheets.push(book.slips.slice(i, i + per));
 
   return (
-    <div style={{ background: "var(--paper)", minHeight: "100vh", padding: "16px 0" }}>
-      <style>{PRINT_CSS + PAGE_CSS[layout]}</style>
+    <div className="slip-page" style={{ background: "var(--paper)", minHeight: "100vh", padding: "16px 0" }}>
+      <style>{SLIP_TOP_CSS + PRINT_CSS + PAGE_CSS[layout]}</style>
       <div className="no-print" style={{ maxWidth: 640, margin: "0 auto 14px", display: "flex", alignItems: "center", gap: 10, padding: "0 12px" }}>
         <div style={{ flexGrow: 1 }}>
           <div style={{ fontWeight: 800, color: "var(--midnight)" }}>Slip gaji · {book.run.name}</div>
@@ -114,21 +113,7 @@ export default function SlipPrintPage() {
       {group.map((s) => (
         <div key={s.line_id} className="slip">
           {book.run.draft && <div className="draft">DRAFT</div>}
-          <div className="head">SLIP GAJI</div>
-          <div className="top">
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700 }}>{book.company.name}</div>
-              <div style={{ whiteSpace: "pre-line" }}>{book.company.address}</div>
-            </div>
-            <table style={{ fontSize: "9pt", borderCollapse: "collapse" }}>
-              <tbody>
-                <tr><td>Periode</td><td style={{ padding: "0 4px" }}>:</td><td>{book.run.period}</td></tr>
-                <tr><td>Karyawan</td><td style={{ padding: "0 4px" }}>:</td><td>{s.employee.full_name}</td></tr>
-                <tr><td>Jabatan</td><td style={{ padding: "0 4px" }}>:</td><td>{s.employee.position || "-"}</td></tr>
-                <tr><td>No. karyawan</td><td style={{ padding: "0 4px" }}>:</td><td>{s.employee.employee_no}</td></tr>
-              </tbody>
-            </table>
-          </div>
+          <SlipTop company={book.company} period={book.run.period} employee={s.employee} />
           <div className="body">
             <div className="title">PENERIMAAN</div>
             {s.earnings.map((l, n) => (
