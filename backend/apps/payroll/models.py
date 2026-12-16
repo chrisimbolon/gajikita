@@ -131,6 +131,7 @@ class PayrollSettings(TenantScopedModel):
                                                 help_text="Bila PK / PP / PKB tidak mengatur: paling sedikit 1 bulan")
     small_business = models.BooleanField(default=False, verbose_name="Usaha mikro / kecil (hak akhir sesuai kesepakatan)")
     # on the printed slip (G8b part 2)
+    # G33-1: slip_address is no longer read (the slip uses Profil perusahaan); kept one release for a safe rollback
     slip_address      = models.TextField(blank=True, default="", verbose_name="Alamat di slip")
     slip_place        = models.CharField(max_length=60, blank=True, default="", verbose_name="Tempat di slip")
     slip_signer       = models.CharField(max_length=60, blank=True, default="HRD", verbose_name="Penanda tangan slip")
