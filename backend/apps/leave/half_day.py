@@ -41,7 +41,7 @@ from .models import LeaveRequest
 from .services import ACTIVE, annual_balance, count_days, tidy_days
 
 PAID, UNPAID = "paid", "unpaid"
-KINDS = {PAID: "½ hari cuti tahunan", UNPAID: "½ hari izin tanpa upah"}
+KINDS = {PAID: "½ hari cuti tahunan", UNPAID: "½ hari izin tanpa upah (UL)"}                    # G33-2: UL
 AHEAD_DAYS = 60
 PREFIX = "½ hari: "
 

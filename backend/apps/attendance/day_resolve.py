@@ -65,7 +65,7 @@ CHOICES = {
     WRONG: "Salah tap / bukan dia",
 }
 ANNUAL, UNPAID, SICK = "annual", "unpaid", "sick"            # = leave.rules.ANNUAL / UNPAID / SICK
-LEAVE_KINDS = {ANNUAL: "Cuti tahunan", UNPAID: "Izin tanpa upah", SICK: "Sakit"}
+LEAVE_KINDS = {ANNUAL: "Cuti tahunan", UNPAID: "Izin tanpa upah (UL)", SICK: "Sakit"}      # G33-2: UL
 FULL, HALF = "full", "half"
 MC_OK, MC_NONE = "ok", "none"                                 # = leave.rules.MC_OK / MC_NONE
 HALF_OF = {ANNUAL: "paid", UNPAID: "unpaid"}                  # leave kind -> AttendanceDay.half_day_leave
@@ -178,7 +178,7 @@ def problem(state, v):
         if length not in (FULL, HALF):
             return "Pilih lamanya: 1 hari atau ½ hari."
         if length == HALF and kind == SICK:
-            return "Sakit dicatat 1 hari. Untuk ½ hari pilih cuti tahunan atau izin tanpa upah."
+            return "Sakit dicatat 1 hari. Untuk ½ hari pilih cuti tahunan atau izin tanpa upah (UL)."
         if kind == SICK and v.get("mc") not in (MC_OK, MC_NONE):
             return "Ada surat dokter? Pilih ada (dibayar) atau tidak ada (tidak dibayar)."
     pays_lembur = choice in (RULE, TIMES, FORGIVE) or (choice == LEAVE and v.get("leave_length") == HALF)   # G28-4c

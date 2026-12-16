@@ -38,6 +38,15 @@ class ReadingTests(SimpleTestCase):
         self.assertEqual((items[3]["clock_out"], items[3]["overtime"]), (time(17, 0), 0))
         self.assertIsNone(items[0]["overtime"])                                            # empty = as the taps show
 
+    def test_ul_is_understood_in_every_spelling(self):                                  # G33-2
+        full = ["Izin tanpa upah (UL) 1 hari", "Izin tanpa upah 1 hari", "UL", "ul 1 hari", "1 hari UL"]
+        half = ["Izin tanpa upah (UL) ½ hari", "Izin tanpa upah ½ hari", "UL 1/2 hari", "½ hari UL", "UL setengah hari"]
+        rows = [HEAD] + [[f"{n:02d}-11-2026", "DK28", "", w, None, None, None, "UL"] for n, w in enumerate(full + half, 1)]
+        items = T.parse_rows(rows)
+        self.assertEqual([(it["error"], it["choice"], it["leave_kind"], it["leave_length"]) for it in items],
+                         [(None, R.LEAVE, R.UNPAID, R.FULL)] * 5 + [(None, R.LEAVE, R.UNPAID, R.HALF)] * 5)
+        self.assertEqual({it["label"] for it in items}, {full[0], half[0]})                  # shown as the dropdown says
+
     def test_what_is_wrong_with_a_row(self):
         rows = [HEAD, ["31-02-2026", "DK03", "", "Tugas luar", None, None, None, "x"],
                 ["04-11-2026", "", "", "Tugas luar", None, None, None, "x"],

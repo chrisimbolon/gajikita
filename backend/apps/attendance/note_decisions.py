@@ -30,7 +30,7 @@ AWAY = "away"                                                                   
 GROUPS = [
     (UL, "Tidak masuk tanpa upah (UL)",
      "Satu hari penuh tidak dibayar. Jadi Cuti & Izin: izin tanpa upah di tanggal itu."),
-    (HALF, "Izin ½ hari tanpa upah",
+    (HALF, "Izin ½ hari tanpa upah (UL ½ hari)",
      "Datang siang atau pulang cepat dengan izin. Dipotong ½ hari upah, tanpa potongan terlambat atau pulang cepat."),
     (CUTI, "Cuti",
      "Pilih untuk setiap baris: cuti tahunan (dibayar, mengurangi sisa cuti) atau tanpa upah (mis. sisa cuti habis)."),

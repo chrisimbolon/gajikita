@@ -68,8 +68,8 @@ WHAT = [
     ("Tugas luar", R.AWAY, "", R.FULL, ""),
     ("Cuti tahunan 1 hari", R.LEAVE, R.ANNUAL, R.FULL, ""),
     ("Cuti tahunan ½ hari", R.LEAVE, R.ANNUAL, R.HALF, ""),
-    ("Izin tanpa upah 1 hari", R.LEAVE, R.UNPAID, R.FULL, ""),
-    ("Izin tanpa upah ½ hari", R.LEAVE, R.UNPAID, R.HALF, ""),
+    ("Izin tanpa upah (UL) 1 hari", R.LEAVE, R.UNPAID, R.FULL, ""),
+    ("Izin tanpa upah (UL) ½ hari", R.LEAVE, R.UNPAID, R.HALF, ""),
     ("Sakit, ada surat dokter", R.LEAVE, R.SICK, R.FULL, R.MC_OK),
     ("Sakit, tanpa surat dokter", R.LEAVE, R.SICK, R.FULL, R.MC_NONE),
     ("Salah tap / bukan dia", R.WRONG, "", R.FULL, ""),
@@ -90,6 +90,13 @@ def key(text):
 
 
 WHAT_BY_KEY = {key(label): (label, choice, kind, length, mc) for label, choice, kind, length, mc in WHAT}
+# G33-2: files made with an older template keep working, and so does what HR writes in their own book
+OTHER_WORDS = {
+    "Izin tanpa upah (UL) 1 hari": ("Izin tanpa upah 1 hari", "UL", "UL 1 hari", "1 hari UL"),
+    "Izin tanpa upah (UL) ½ hari": ("Izin tanpa upah ½ hari", "UL ½ hari", "½ hari UL"),
+}
+for _label, _words in OTHER_WORDS.items():
+    WHAT_BY_KEY.update({key(w): WHAT_BY_KEY[key(_label)] for w in _words})
 
 
 def to_text(v):
@@ -314,7 +321,7 @@ def build_template(org):
         ("Ada alasan, jangan dipotong — terlambat / pulang cepat / tap sekali tidak dipotong; lembur dan uang makan tetap.", False),
         ("Tugas luar — dihitung hadir penuh (belanja, antar dokumen); tanpa lembur dan uang makan otomatis.", False),
         ("Cuti tahunan 1 hari / ½ hari — dibayar, memakai sisa cuti.", False),
-        ("Izin tanpa upah 1 hari / ½ hari — dipotong 1 / ½ hari.", False),
+        ("Izin tanpa upah (UL) 1 hari / ½ hari — dipotong 1 / ½ hari.", False),
         ("Sakit, ada surat dokter — dibayar. Sakit, tanpa surat dokter — tidak dibayar.", False),
         ("Salah tap / bukan dia — tap hari itu diabaikan (tidak hadir).", False),
         ("", False),
