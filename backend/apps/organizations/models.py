@@ -4,13 +4,18 @@
 """
 One Organization = one company using GajiKita (the tenant).
 Slimmed from Arthasee: the workshop-only fields (appointment capacity,
-period-closing rule, logo, onboarding gate) are left out until needed.
+period-closing rule, onboarding gate) are left out until needed.
 """
 import re
 import uuid
 
 from django.conf import settings
 from django.db import models
+
+
+def logo_path(instance, filename):
+    """A new name on every upload, so a replaced logo can never be shown from an old copy."""
+    return f"logos/{instance.pk}/{uuid.uuid4().hex}.png"
 
 
 class Organization(models.Model):
@@ -24,6 +29,8 @@ class Organization(models.Model):
     )
     phone      = models.CharField(max_length=30, blank=True, default="", verbose_name="Telepon")
     address    = models.TextField(blank=True, default="", verbose_name="Alamat")
+    # G33-1: always the PNG that logo.normalize() made, never the uploaded file
+    logo       = models.FileField(upload_to=logo_path, max_length=200, blank=True, default="", verbose_name="Logo")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
