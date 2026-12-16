@@ -250,7 +250,8 @@ class KasbonApiTests(base.ItemGridTests):
         self.assertEqual(KasbonRequest.objects.get(pk=x["id"]).status, "hr")
         self.assertEqual(self.client.post(f"{PHONE}{x['id']}/decide/", {"decision": "approved"}).status_code, 400)
         self.as_(self.hr)
-        self.assertEqual(self.client.get(HR).data["rows"][-1]["atasan"], "Andi Contoh")
+        rows = {r["id"]: r["atasan"] for r in self.client.get(HR).data["rows"]}    # G33-4c: same clock time = any order
+        self.assertEqual((len(rows), rows[x["id"]]), (2, "Andi Contoh"))
 
     def test_hr_need_not_wait_for_the_atasan(self):
         self.rules(approver="atasan_hr")
