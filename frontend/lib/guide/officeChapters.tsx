@@ -37,7 +37,7 @@ const PAYROLL_SECTIONS: [string, string][] = [
   ["BPJS Ketenagakerjaan & UMK", "Dasar iuran, JKK, UMK, batas upah JP."],
   ["Hak akhir", "Uang pisah dan usaha mikro / kecil, untuk Hitung hak akhir."],
   ["PPh 21", "PPh 21 di slip atau tidak, dan masa pajaknya."],
-  ["Slip gaji", "Alamat, tempat dan penanda tangan di slip."],
+  ["Slip gaji", "Tempat dan penanda tangan di slip. Logo, nama dan alamat ada di Profil perusahaan."],
 ];
 
 export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
@@ -294,6 +294,15 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
             </ul>
           </div>
         ))}
+        {/* G33-1 */}
+        <Sub id="profil-perusahaan">Logo, nama dan alamat perusahaan</Sub>
+        <Steps>
+          <li>Buka <L href="/dashboard/profil-perusahaan">Profil perusahaan</L> (Pemilik / Admin).</li>
+          <li><b>Pilih logo</b>: gambar PNG atau JPG. PNG dengan latar transparan paling rapi. Logo langsung tersimpan.</li>
+          <li>Isi nama, alamat dan telepon, lihat contoh kepala slip di bawahnya, lalu <b>Simpan</b>.</li>
+        </Steps>
+        <Note>Slip selalu dicetak dengan logo, nama dan alamat yang sekarang, juga untuk payroll yang sudah dikunci.
+          Angka rupiahnya tidak berubah.</Note>
         <Sub id="pengaturan-payroll">Isi Pengaturan payroll</Sub>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5, margin: "6px 0 12px" }}>
           <tbody>

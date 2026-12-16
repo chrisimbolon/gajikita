@@ -8,7 +8,8 @@ export interface SettingsCard {
   href: string;
   title: string;
   hint: string;
-  icon: "users" | "map" | "clock" | "wallet" | "shield" | "landmark" | "calendar" | "book";   // G30-2: book
+  icon: "users" | "map" | "clock" | "wallet" | "shield" | "landmark" | "calendar" | "book"   // G30-2: book
+      | "building";                // G33-1
   managersOnly?: boolean;          // owner / admin only (as the page itself checks)
 }
 export interface SettingsGroup { title: string; cards: SettingsCard[] }
@@ -17,6 +18,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Perusahaan & akses",
     cards: [
+      { href: "/dashboard/profil-perusahaan", title: "Profil perusahaan", icon: "building", managersOnly: true,   // G33-1
+        hint: "Logo, nama, alamat dan telepon perusahaan, seperti tampil di slip gaji." },
       { href: "/dashboard/pengguna", title: "Pengguna", icon: "users", managersOnly: true,
         hint: "Akun kantor (HR, finance, admin): tambah, ubah peran, reset password." },
       { href: "/dashboard/lokasi", title: "Lokasi absen", icon: "map",
