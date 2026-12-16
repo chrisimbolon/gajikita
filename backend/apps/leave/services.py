@@ -17,7 +17,7 @@ from apps.core.audit import record_audit
 from apps.employees.models import Employee
 
 from . import rules
-from .models import LeaveRequest, LeaveSettings
+from .models import HalfDayRequest, LeaveRequest, LeaveSettings
 
 ACTIVE = (LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED)
 ATTACHMENT_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
@@ -98,6 +98,21 @@ def half_days_used(employee, year):
     return n / 2
 
 
+def half_days_waiting(employee, year):
+    """G33-3: ½ hari cuti asked on the phone and not decided yet: kept aside like any waiting request. -> days."""
+    return HalfDayRequest.objects.filter(employee=employee, date__year=year, kind=HalfDayRequest.Kind.PAID,
+                                         status=HalfDayRequest.Status.PENDING).count() / 2
+
+
+def half_day_in(employee, start, end):
+    """G33-3: why a whole-day request can't cover these dates: a ½ day is already there (waiting or recorded)."""
+    d = (HalfDayRequest.objects.filter(employee=employee, status=HalfDayRequest.Status.PENDING, date__gte=start,
+                                       date__lte=end).order_by("date").values_list("date", flat=True).first()
+         or AttendanceDay.objects.filter(employee=employee, date__gte=start, date__lte=end).exclude(half_day_leave="")
+         .order_by("date").values_list("date", flat=True).first())
+    return f"Sudah ada ½ hari cuti / izin pada {d:%d-%m-%Y}. Batalkan dulu, atau hubungi HR." if d else None
+
+
 def tidy_days(value):
     """11.0 -> 11, 11.5 -> 11.5: whole days stay whole numbers for the pages and the slip (G23-3)."""
     return int(value) if float(value).is_integer() else float(value)
@@ -108,7 +123,8 @@ def annual_used(employee, year, exclude=None):
     if exclude is not None:
         qs = qs.exclude(pk=exclude.pk)
     return tidy_days((qs.aggregate(n=Sum("days"))["n"] or 0) + len(collective_dates(employee, year))   # G14-1
-                     + half_days_used(employee, year))                                                  # G23-3
+                     + half_days_used(employee, year)                                                   # G23-3
+                     + half_days_waiting(employee, year))                                               # G33-3
 
 
 def took_long_rest(employee, year):
@@ -217,8 +233,10 @@ def _period(leave):
 
 
 def create_leave(*, employee, kind, start, end, actor, special_reason="", reason="", attachment=None,
-                 by_worker=True, approve=False, note=""):
+                 by_worker=True, approve=False, note="", check_half=False):
     """
+    check_half G33-3: refuse when a ½ day is already in these dates (the phone and HR's form; the day panel and the
+               notes page replace the ½ day themselves).
     by_worker  True from the phone (waits for approval, can't go far back);
                False when HR records the paper form.
     approve    HR's paper form: approved straight away.
@@ -269,6 +287,9 @@ def create_leave(*, employee, kind, start, end, actor, special_reason="", reason
         if overlap:
             raise LeaveError({"start_date": f"Sudah ada {overlap.label.lower()} {_period(overlap)} "
                                             f"({overlap.get_status_display().lower()})."})
+        half = half_day_in(employee, start, end) if check_half else None                      # G33-3
+        if half:
+            raise LeaveError({"start_date": half})
         leave = LeaveRequest(
             organization=employee.organization, employee=employee, kind=kind,
             special_reason=special_reason if kind == rules.SPECIAL else "",

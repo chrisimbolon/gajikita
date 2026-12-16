@@ -21,6 +21,8 @@ Refused, with the reason, never half done:
   POST /api/hr/leave/half-day/                 {employee, date, kind: paid | unpaid, reason}
   POST /api/hr/leave/half-day/<day id>/cancel/ the day back to "belum ditinjau" (½ day, approval and forgiveness gone)
 Audited ("leave.half_day", "leave.half_day_cancel").
+G33-3: a ½ day the worker asked on the phone and the atasan approved is in this list too (half_request.py); cancelling
+it here cancels his request as well.
 """
 from datetime import date as Date, timedelta
 
@@ -37,7 +39,7 @@ from apps.core.audit import record_audit
 from apps.employees.models import Employee
 from apps.organizations.permissions import IsCompanyHR
 
-from .models import LeaveRequest
+from .models import HalfDayRequest, LeaveRequest
 from .services import ACTIVE, annual_balance, count_days, tidy_days
 
 PAID, UNPAID = "paid", "unpaid"
@@ -76,12 +78,13 @@ def problem(*, kind, d, today, joined, left_on, working, full_leave, half_alread
     return None
 
 
-def _row(day):
+def _row(day, asked=None):                             # asked: the approved request from the phone (G33-3)
     return {"id": str(day.pk), "employee": {"id": str(day.employee_id), "full_name": day.employee.full_name,
                                             "employee_no": day.employee.employee_no},
             "date": day.date.isoformat(), "kind": day.half_day_leave, "label": KINDS.get(day.half_day_leave, ""),
-            "reason": day.decision_note[len(PREFIX):] if day.decision_note.startswith(PREFIX) else day.decision_note,
-            "decided_by": getattr(day.decided_by, "full_name", "") or "", "locked": day.is_locked}
+            "reason": asked.reason if asked else day.decision_note[len(PREFIX):] if day.decision_note.startswith(PREFIX) else day.decision_note,
+            "decided_by": getattr((asked or day).decided_by, "full_name", "") or "", "phone": asked is not None,
+            "locked": day.is_locked}
 
 
 def _overtime_open(day):
@@ -113,7 +116,11 @@ class HalfDayView(APIView):
         q = (request.query_params.get("q") or "").strip()
         if q:
             qs = qs.filter(Q(employee__full_name__icontains=q) | Q(employee__employee_no__icontains=q))
-        return Response({"year": year, "rows": [_row(x) for x in qs[:500]], "kinds": KINDS})
+        asked = {(x.employee_id, x.date, x.kind): x                                                  # G33-3
+                 for x in HalfDayRequest.objects.filter(organization=org, date__year=year,
+                                                        status=HalfDayRequest.Status.APPROVED).select_related("decided_by")}
+        return Response({"year": year, "kinds": KINDS, "rows": [
+            _row(x, asked.get((x.employee_id, x.date, x.half_day_leave))) for x in qs[:500]]})
 
     def post(self, request):
         org = request.hr_org
@@ -124,6 +131,9 @@ class HalfDayView(APIView):
         v = s.validated_data
         emp = get_object_or_404(Employee.objects.filter(organization=org), pk=v["employee"])
         d, kind, reason = v["date"], v["kind"], v["reason"].strip()
+        from . import half_request
+        if half_request.waiting(emp, d, d):                                                 # G33-3
+            return Response({"success": False, "message": half_request.WAITING}, status=status.HTTP_400_BAD_REQUEST)
         with transaction.atomic():
             day = AttendanceDay.objects.select_for_update().filter(employee=emp, date=d).first()
             full = (LeaveRequest.objects.filter(employee=emp, status__in=ACTIVE, start_date__lte=d, end_date__gte=d)
@@ -176,6 +186,8 @@ class HalfDayCancelView(APIView):
             record_audit(organization=org, actor=request.user, action="leave.half_day_cancel", target=day,
                          summary=f"{day.employee.full_name} {day.date:%d-%m-%Y}: ½ hari dibatalkan"[:255],
                          before=before, after={"decision": "", "waive_late": False, "half_day_leave": ""})
+            from . import half_request                                                       # G33-3
+            half_request.release(day.employee, day.date, request.user, "Dibatalkan HR")
         return Response({"success": True,
                          "message": f"{day.employee.full_name} {day.date:%d-%m-%Y}: ½ hari dibatalkan, hari itu "
                                     f"kembali belum ditinjau."})

@@ -4,7 +4,8 @@
 """
 HR's leave screen (G7, 28 Oct 2026). All under /api/hr/leave/.
 
-  GET  ?status=pending|approved|rejected|cancelled|all&q=   the list + a count per status
+  GET  ?status=pending|approved|rejected|cancelled|all&q=   the list + a count per status (G33-3: with the ½ days
+                            asked on the phone; decide takes their id too)
   POST /                    record a paper form: {employee, kind, special_reason, start_date, end_date,
                             reason, attachment}; approved straight away
   POST <id>/decide/         {action: approve|reject|cancel, note}; HR can decide any request,
@@ -30,10 +31,10 @@ from apps.core.audit import record_audit
 from apps.employees.models import Employee
 from apps.organizations.permissions import IsCompanyHR
 
-from . import rules
-from .models import LeaveRequest, LeaveSettings
+from . import half_request, rules
+from .models import HalfDayRequest, LeaveRequest, LeaveSettings
 from .services import LeaveError, annual_balance, create_leave, decide_leave
-from .views import LeaveInputSerializer, _qs, choices_payload, error_response, leave_payload
+from .views import LeaveInputSerializer, _qs, choices_payload, find_request, error_response, leave_payload
 
 LIST_LIMIT = 300
 
@@ -67,6 +68,16 @@ class HrLeaveListView(APIView):
             qs = qs.order_by("start_date", "created_at")       # the oldest waiting first
         counts = {r["status"]: r["n"] for r in LeaveRequest.objects.filter(organization=org).order_by()
                   .values("status").annotate(n=Count("id"))}
+        for r in (HalfDayRequest.objects.filter(organization=org).order_by().values("status")      # G33-3
+                  .annotate(n=Count("id"))):
+            counts[r["status"]] = counts.get(r["status"], 0) + r["n"]
+        half = half_request.query().filter(organization=org)
+        if wanted != "all":
+            half = half.filter(status=wanted)                                        # "waiting_hr": none
+        if q:
+            half = half.filter(Q(employee__full_name__icontains=q) | Q(employee__employee_no__icontains=q))
+        if wanted == "pending":
+            half = half.order_by("date", "created_at")
         return Response({
             "success": True,
             "status": wanted,
@@ -74,7 +85,9 @@ class HrLeaveListView(APIView):
                        "waiting_hr": base.filter(status=LeaveRequest.Status.PENDING,                 # G25-5b-1
                                                  supervisor_ok_at__isnull=False).count()},
             **choices_payload(org),
-            "requests": [leave_payload(l) for l in qs[:LIST_LIMIT]],
+            "requests": half_request.merged([leave_payload(l) for l in qs[:LIST_LIMIT]],
+                                            half_request.payloads(half[:LIST_LIMIT]),
+                                            oldest_first=wanted in ("pending", "waiting_hr"))[:LIST_LIMIT],
         })
 
     def post(self, request):
@@ -86,7 +99,8 @@ class HrLeaveListView(APIView):
         try:
             leave = create_leave(employee=emp, kind=d["kind"], special_reason=d["special_reason"], start=d["start_date"],
                                  end=d["end_date"], reason=d["reason"], attachment=d.get("attachment"),
-                                 actor=request.user, by_worker=False, approve=True, note="Formulir kertas")
+                                 actor=request.user, by_worker=False, approve=True, note="Formulir kertas",
+                                 check_half=True)                                                    # G33-3
         except LeaveError as err:
             return error_response(err)
         return Response({"success": True, "leave": leave_payload(_qs().get(pk=leave.pk))}, status=status.HTTP_201_CREATED)
@@ -96,10 +110,14 @@ class HrLeaveDecideView(APIView):
     permission_classes = [IsCompanyHR]
 
     def post(self, request, pk):
-        leave = get_object_or_404(_qs(), pk=pk, organization=request.hr_org)
+        leave, half = find_request(pk, organization=request.hr_org)
         ser = HrDecisionSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         try:
+            if half:                                                                         # G33-3
+                half = half_request.decide(half, action=ser.validated_data["action"], actor=request.user,
+                                           note=ser.validated_data["note"])
+                return Response({"success": True, "leave": half_request.payload(half)})
             leave = decide_leave(leave, action=ser.validated_data["action"], actor=request.user,
                                  note=ser.validated_data["note"], mc=ser.validated_data["mc"])     # G25-5b-1
         except LeaveError as err:

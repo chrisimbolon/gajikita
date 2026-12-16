@@ -105,6 +105,49 @@ class LeaveRequest(TenantScopedModel):
         return self.status == self.Status.PENDING and self.supervisor_ok_at is not None
 
 
+class HalfDayRequest(TenantScopedModel):
+    """G33-3 (16 Des 2026): a ½ hari cuti / izin asked on the phone. The rules and why it is not a LeaveRequest:
+    half_request.py. Only AttendanceDay.half_day_leave counts for pay and balance; approving writes it there."""
+    class Kind(models.TextChoices):                       # the values of AttendanceDay.half_day_leave
+        PAID   = "paid",   "½ hari cuti tahunan"
+        UNPAID = "unpaid", "½ hari izin tanpa upah"
+
+    class Part(models.TextChoices):
+        MORNING   = "am", "Pagi"
+        AFTERNOON = "pm", "Siang"
+
+    class Status(models.TextChoices):
+        PENDING   = "pending",   "Menunggu persetujuan"
+        APPROVED  = "approved",  "Disetujui"
+        REJECTED  = "rejected",  "Ditolak"
+        CANCELLED = "cancelled", "Dibatalkan"
+
+    id            = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee      = models.ForeignKey("employees.Employee", on_delete=models.CASCADE, related_name="half_day_requests")
+    kind          = models.CharField(max_length=10, choices=Kind.choices, verbose_name="Jenis")
+    part          = models.CharField(max_length=2, choices=Part.choices, verbose_name="Pagi / siang")
+    date          = models.DateField(verbose_name="Tanggal")
+    reason        = models.CharField(max_length=500, verbose_name="Keterangan")
+    status        = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    requested_by  = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name="+")
+    decided_by    = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name="+")
+    decided_at    = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=255, blank=True, default="")
+    created_at    = models.DateTimeField(auto_now_add=True)
+    updated_at    = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name        = "Pengajuan ½ hari"
+        verbose_name_plural = "Pengajuan ½ hari"
+        ordering            = ["-date", "-created_at"]
+        indexes             = [models.Index(fields=["organization", "status"], name="leave_half_org_status"),
+                               models.Index(fields=["employee", "date"], name="leave_half_emp_date")]
+        constraints         = [models.UniqueConstraint(fields=["employee", "date"], condition=models.Q(status="pending"),
+                                                       name="leave_half_one_waiting")]
+
+
 class LeaveSettings(TenantScopedModel):
     """
     G14-1 (20 Nov 2026): a company's leave rules, one row per company (made on first use). The defaults are

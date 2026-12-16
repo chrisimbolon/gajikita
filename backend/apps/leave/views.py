@@ -5,10 +5,12 @@
 The worker's side of leave (G7, 28 Oct 2026). All under /api/worker/leave/.
 
   GET  /                  my balance, my requests, the choices, and (for a site manager)
-                          my crew's requests waiting for me
+                          my crew's requests waiting for me (whole days and ½ days in one list, G33-3)
   POST /                  ask for leave: kind, special_reason, start_date, end_date, reason, attachment
+                          G33-3: half "am" | "pm" = a ½ day on start_date (half_request.py)
   POST <id>/cancel/       cancel my own request while it is still waiting
   POST <id>/decide/       site manager only: {action: approve|reject, note}
+                          cancel and decide take the id of a whole-day request or of a ½ day
 """
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -20,8 +22,8 @@ from rest_framework.views import APIView
 
 from apps.attendance.views import NOT_AN_EMPLOYEE, _my_employee
 
-from . import rules
-from .models import LeaveRequest, LeaveSettings
+from . import half_request, rules
+from .models import HalfDayRequest, LeaveRequest, LeaveSettings
 from django.db.models import Sum
 
 from .services import (ACTIVE, LeaveError, annual_balance, can_approve_on_phone, create_leave, decide_leave,
@@ -86,6 +88,7 @@ def choices_payload(organization=None, employee=None):
             extra["notice"] = {"days": cfg.notice_days, "kinds": list(rules.NOTICE_KINDS),
                                "earliest": earliest.isoformat() if earliest else None,
                                "text": rules.notice_text(cfg.notice_days, today)}
+            extra["half_kinds"] = list(half_request.KIND_OF)                                 # G33-3
     if employee is not None:
         hidden |= set(rules.HR_ONLY)
         if employee.gender != "P":
@@ -106,6 +109,12 @@ def _qs():
     return LeaveRequest.objects.select_related("employee", "employee__mandor", "decided_by", "supervisor_ok_by")
 
 
+def find_request(pk, **scope):
+    """G33-3: (whole-day request, None) or (None, ½ day) with this id, inside the scope; 404 otherwise."""
+    half = half_request.query().filter(pk=pk, **scope).first()
+    return (None, half) if half is not None else (get_object_or_404(_qs(), pk=pk, **scope), None)
+
+
 class LeaveInputSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=list(rules.KIND_LABELS))
     special_reason = serializers.CharField(required=False, allow_blank=True, default="")
@@ -118,6 +127,10 @@ class LeaveInputSerializer(serializers.Serializer):
 class DecisionSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=["approve", "reject"])
     note = serializers.CharField(required=False, allow_blank=True, default="", max_length=255)
+
+
+class MyLeaveInputSerializer(LeaveInputSerializer):
+    half = serializers.ChoiceField(choices=["", *HalfDayRequest.Part.values], required=False, default="")    # G33-3
 
 
 class MyLeaveView(APIView):
@@ -134,32 +147,46 @@ class MyLeaveView(APIView):
                             supervisor_ok_at__isnull=True).order_by("start_date")
         recent = _qs().filter(employee__mandor=me).exclude(status=LeaveRequest.Status.PENDING,
                                                              supervisor_ok_at__isnull=True)[:10]
+        rows = lambda qs: [leave_payload(l) for l in qs]                                     # G33-3: ½ days beside them
+        H, half = half_request, half_request.query()
+        crew_half = half.filter(employee__mandor=me)
         return Response({
             "success": True,
             "employee": {"id": str(me.id), "full_name": me.full_name},
             "approver": me.mandor.full_name if me.mandor_id else None,
             "annual": annual_balance(me, timezone.localdate()),
             **choices_payload(me.organization, me),
-            "requests": [leave_payload(l) for l in mine],
+            "requests": H.merged(rows(mine), H.payloads(half.filter(employee=me)[:30]))[:30],
             "is_approver": me.crew.exists(),
-            "to_approve": [leave_payload(l) for l in crew],
-            "crew_recent": [leave_payload(l) for l in recent],
+            "to_approve": H.merged(rows(crew), H.payloads(crew_half.filter(status=HalfDayRequest.Status.PENDING)),
+                                   oldest_first=True),
+            "crew_recent": H.merged(rows(recent), H.payloads(
+                crew_half.exclude(status=HalfDayRequest.Status.PENDING)[:10]))[:10],
         })
 
     def post(self, request):
         me = _my_employee(request.user)
         if me is None:
             return Response({"success": False, "message": NOT_AN_EMPLOYEE}, status=status.HTTP_403_FORBIDDEN)
-        ser = LeaveInputSerializer(data=request.data)
+        ser = MyLeaveInputSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
+        who = me.mandor.full_name if me.mandor_id else "HR"
+        if d["half"]:                                                                        # G33-3
+            try:
+                x = half_request.ask(employee=me, kind=d["kind"], part=d["half"], d=d["start_date"],
+                                     reason=d["reason"], actor=request.user)
+            except LeaveError as err:
+                return error_response(err)
+            return Response({"success": True, "leave": half_request.payload(x),
+                             "message": f"Pengajuan ½ hari terkirim. Menunggu persetujuan {who}."},
+                            status=status.HTTP_201_CREATED)
         try:
             leave = create_leave(employee=me, kind=d["kind"], special_reason=d["special_reason"], start=d["start_date"],
                                  end=d["end_date"], reason=d["reason"], attachment=d.get("attachment"),
-                                 actor=request.user, by_worker=True)
+                                 actor=request.user, by_worker=True, check_half=True)              # G33-3
         except LeaveError as err:
             return error_response(err)
-        who = me.mandor.full_name if me.mandor_id else "HR"
         then = ""
         if sick_needs_hr(leave):                                                          # G25-5b-1
             then = (" HR memeriksa surat dokter: serahkan surat dokter asli ke HR. Tanpa surat dokter, hari sakit "
@@ -177,12 +204,15 @@ class MyLeaveCancelView(APIView):
         me = _my_employee(request.user)
         if me is None:
             return Response({"success": False, "message": NOT_AN_EMPLOYEE}, status=status.HTTP_403_FORBIDDEN)
-        leave = get_object_or_404(_qs(), pk=pk, employee=me)
-        if leave.status != LeaveRequest.Status.PENDING:
+        leave, half = find_request(pk, employee=me)
+        if (half or leave).status != LeaveRequest.Status.PENDING:
             return Response({"success": False, "message": "Hanya pengajuan yang masih menunggu yang bisa dibatalkan. "
                                                           "Hubungi HR untuk membatalkan cuti yang sudah disetujui."},
                             status=status.HTTP_400_BAD_REQUEST)
         try:
+            if half:                                                                         # G33-3
+                half = half_request.decide(half, action="cancel", actor=request.user, note="Dibatalkan oleh karyawan")
+                return Response({"success": True, "leave": half_request.payload(half)})
             leave = decide_leave(leave, action="cancel", actor=request.user, note="Dibatalkan oleh karyawan")
         except LeaveError as err:
             return error_response(err)
@@ -197,12 +227,16 @@ class CrewLeaveDecideView(APIView):
         me = _my_employee(request.user)
         if me is None:
             return Response({"success": False, "message": NOT_AN_EMPLOYEE}, status=status.HTTP_403_FORBIDDEN)
-        leave = get_object_or_404(_qs(), pk=pk, organization=me.organization)
-        if not can_approve_on_phone(me, leave):
+        leave, half = find_request(pk, organization=me.organization)
+        if not can_approve_on_phone(me, half or leave):
             return Response({"success": False, "message": "Anda bukan atasan karyawan ini."}, status=status.HTTP_403_FORBIDDEN)
         ser = DecisionSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         try:                                     # G25-5b-1: by_supervisor (sick may go on to HR for the letter)
+            if half:                                                                         # G33-3
+                half = half_request.decide(half, action=ser.validated_data["action"], actor=request.user,
+                                           note=ser.validated_data["note"])
+                return Response({"success": True, "leave": half_request.payload(half)})
             leave = decide_leave(leave, by_supervisor=True, action=ser.validated_data["action"], actor=request.user,
                                  note=ser.validated_data["note"])
         except LeaveError as err:
