@@ -45,7 +45,7 @@ def _error(message, code=status.HTTP_400_BAD_REQUEST):
 class SettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = PayrollSettings
-        exclude = ["id", "organization"]
+        exclude = ["id", "organization", "slip_address"]                              # G33-1: now in Profil perusahaan
         read_only_fields = ["updated_at", "pph21_tax_month_history"]                  # G16-5a: kept by the server
 
     def validate_pph21_tax_month_since(self, v):                                      # G16-5a: a whole month

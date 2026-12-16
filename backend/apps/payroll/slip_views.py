@@ -19,6 +19,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.leave.services import annual_balance
+from apps.organizations.logo import data_url
 from apps.organizations.permissions import IsCompanyHR
 
 from .models import PayrollSettings, PayRun
@@ -67,7 +68,8 @@ class SlipsView(APIView):
         org = run.organization
         return Response({
             "success": True,
-            "company": {"name": org.name, "address": cfg.slip_address or org.address, "phone": org.phone},
+            # G33-1: all from Profil perusahaan (the old "Alamat di slip" was copied there by migration)
+            "company": {"name": org.name, "address": org.address, "phone": org.phone, "logo": data_url(org)},
             "run": {"id": str(run.id), "name": run.name, "status": run.status, "draft": not run.is_locked,
                     "period": f"{long_date(run.period_start)} - {long_date(run.period_end)}",
                     "pay_date": long_date(run.pay_date)},
