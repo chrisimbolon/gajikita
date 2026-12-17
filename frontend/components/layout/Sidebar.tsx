@@ -18,7 +18,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 type Item = { href: string; icon: typeof Wallet; label: string; badge?: "kasbon" };
-const GROUPS: { title: string; items: Item[] }[] = [
+export const GROUPS: { title: string; items: Item[] }[] = [      // G34-1: also the phone's "Lainnya"
   {
     title: "Kerja harian",
     items: [
