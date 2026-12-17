@@ -1,6 +1,8 @@
 "use client";
+import { BackToPhone, PhoneNav, PhoneTop } from "@/components/layout/PhoneNav";              // G34-1
 import Sidebar from "@/components/layout/Sidebar";
 import { useAuth } from "@/context/AuthContext";
+import { useView } from "@/lib/useView";                                                     // G34-1
 import { Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -20,6 +22,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { user, loading, unreachable, retry } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const view = useView();                                                                    // G34-1
+  const phone = view === "phone";
   // read once; the first paint is the loading screen below, so server and browser never disagree about it
   const [folded, setFolded] = useState(startFolded);
   const toggle = () => {
@@ -57,11 +61,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div style={{ display: "flex" }}>
-      <Sidebar folded={folded} onToggle={toggle} />
+    <>
+    {view === "full" && <BackToPhone />}
+    {/* G34-1: <main> keeps its place in both layouts, so turning the phone never throws away what was typed */}
+    <div style={phone ? undefined : { display: "flex" }}>
+      {phone ? <PhoneTop /> : <Sidebar folded={folded} onToggle={toggle} />}
       {/* folded: the 164 px the menu gives up go to the page. minWidth 0: a wide table scrolls in its own box
           instead of pushing the whole page sideways */}
-      <main style={{ flex: 1, minWidth: 0, padding: "32px 40px", maxWidth: folded ? 1264 : 1100 }}>{children}</main>
+      <main className={phone ? "phone-main" : undefined}
+            style={phone ? undefined : { flex: 1, minWidth: 0, padding: "32px 40px", maxWidth: folded ? 1264 : 1100 }}>{children}</main>
+      {phone && <PhoneNav />}
     </div>
+    </>
   );
 }
