@@ -100,7 +100,7 @@ export default function AbsensiPage() {
 
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 14 }}>{error}</div>}
 
-      <div style={{ display: "grid", gridTemplateColumns: open ? "minmax(0, 1fr) 460px" : "1fr", gap: 18, alignItems: "start" }}>
+      <div className={open ? "split" : undefined} style={{ display: "grid", gridTemplateColumns: open ? "minmax(0, 1fr) 460px" : "1fr", gap: 18, alignItems: "start" }}>
         <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: 12, borderBottom: "1px solid var(--line)" }}>
             <input className="input" style={{ border: "none", background: "transparent" }} placeholder="Cari nama atau no. karyawan"
