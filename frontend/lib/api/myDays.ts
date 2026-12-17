@@ -27,6 +27,7 @@ export interface MyDays {
   atasan: string | null;
   can_fix: boolean;
   days: MyDay[];
+  legend?: { code: string; label: string }[];      // G33-5: what each code means ("?" = no machine data yet)
   summary: { present: number; late: number; to_fix: number; waiting: number; overtime: number; overtime_waiting: number;
              annual_left: number | string | null };
 }
