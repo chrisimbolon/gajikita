@@ -47,6 +47,46 @@ const importText = (iso: string) => {
 const chip: CSSProperties = { borderRadius: 999, padding: "4px 10px", fontSize: 12.5, fontWeight: 700, background: "#F1F4F7",
                               color: "var(--midnight)", whiteSpace: "nowrap" };
 
+const key: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6 };
+const dotStyle: CSSProperties = { width: 8, height: 8, borderRadius: 8, flexShrink: 0 };
+
+/** G33-5: "Keterangan", the letters this period shows; "Lihat semua kode" opens the whole list. */
+function Legend({ data }: { data: Data }) {
+  const [all, setAll] = useState(false);
+  const list = data.legend ?? [];
+  const used = new Set(data.days.map((x) => x.code));
+  const shown = all ? list : list.filter((l) => used.has(l.code));
+  const waiting = data.days.some((x) => x.forgot?.status === "pending");
+  const toFix = data.days.some((x) => x.fix && x.forgot?.status !== "pending");
+  if (!list.length) return null;
+  return (
+    <div style={{ marginTop: 12, fontSize: 12.5, color: "var(--steel)", lineHeight: 1.4 }}>
+      <div style={{ fontWeight: 700, color: "var(--midnight)", marginBottom: 6 }}>Keterangan</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 12px" }}>
+        {shown.map((l) => {
+          const t = tone(l.code);
+          return (
+            <span key={l.code} style={key}>
+              <span style={{ background: t.bg, color: t.fg, fontWeight: 800, borderRadius: 6, padding: "1px 6px", minWidth: 22,
+                             textAlign: "center", flexShrink: 0, border: l.code === "?" ? "1px dashed #B8C4CE" : "1px solid var(--line)" }}>
+                {l.code === "?" ? "·" : l.code}
+              </span>
+              {l.label}
+            </span>
+          );
+        })}
+        {(all || toFix) && <span style={key}><span style={{ ...dotStyle, background: "#A33025" }} />Perlu dibereskan</span>}
+        {(all || waiting) && <span style={key}><span style={{ ...dotStyle, background: "var(--marigold)" }} />Menunggu atasan</span>}
+      </div>
+      <button type="button" onClick={() => setAll(!all)} aria-expanded={all}
+              style={{ background: "none", border: "none", padding: "8px 0 0", cursor: "pointer", fontSize: 12.5, fontWeight: 700,
+                       fontFamily: "inherit", color: "var(--midnight)", textDecoration: "underline" }}>
+        {all ? "Tutup daftar" : "Lihat semua kode"}
+      </button>
+    </div>
+  );
+}
+
 export default function MyDays() {
   const [data, setData] = useState<Data | null>(null);
   const [month, setMonth] = useState<string | undefined>(undefined);
@@ -143,6 +183,8 @@ export default function MyDays() {
           );
         })}
       </div>
+
+      <Legend data={data} />
 
       {/* the picked day */}
       {day && (
