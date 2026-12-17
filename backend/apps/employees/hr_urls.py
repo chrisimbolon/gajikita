@@ -6,6 +6,7 @@ from apps.sites.hr_views import ShiftDetailView, ShiftListView, SiteDetailView, 
 from apps.attendance.hr_views import DailyView, DayDetailView, DecideView, FixTimesView, ReviewQueueView, SelfieView
 from apps.payroll.views import OvertimeMonthView
 from apps.attendance.dashboard import SummaryView
+from apps.attendance.phone_home import PhoneHomeView                                      # G34-1
 from apps.payroll.payrun_views import (ItemDeleteView, LineDetailView, LineItemsView, RunDetailView, RunListView,
                                        RunLockView, RunRecalculateView, SettingsView)
 from apps.payroll.payrun_views import LineRecalculateView                                  # G21-2
@@ -51,6 +52,7 @@ from apps.attendance.suggestion_actions import (SuggestionApplyView, SuggestionD
 from apps.attendance.overtime_import_views import OvertimeImportView                       # G17-8
 
 urlpatterns = [
+    path("phone-home/",               PhoneHomeView.as_view(),      name="hr-phone-home"),           # G34-1
     path("employees/",                EmployeeListView.as_view(),   name="hr-employees"),
     path("production/",               HrProductionView.as_view(),       name="hr-production"),           # G26-2
     path("production/day/",           HrProductionDayView.as_view(),    name="hr-production-day"),       # G26-3
