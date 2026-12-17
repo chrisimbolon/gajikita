@@ -54,6 +54,17 @@ class PureTests(SimpleTestCase):
         self.assertEqual((s["present"], s["to_fix"], s["overtime"], s["annual_left"]), (1, 1, 570, 7))
 
 
+class LegendTests(SimpleTestCase):
+    def test_every_code_is_explained(self):                                               # G33-5
+        from apps.attendance import rekap_codes as R
+        words = {x["code"]: x["label"] for x in M.legend()}
+        codes = (set(R.CODES.values()) | set(R.LEAVE_CODES.values()) | {R.OUTSIDE, "?"}) - {""}
+        self.assertEqual(codes - set(words), set())
+        self.assertTrue(all(words.values()))
+        self.assertEqual((words["A"], words["L"], words["?"]), ("Tidak hadir", "Libur", "Belum ada data mesin"))
+        self.assertIn("Tugas luar", words["DL"])
+
+
 class MyDaysApiTests(base.ForgotApiTests):
     def get(self, e=None, **q):
         self.as_(e or self.budi)
@@ -75,6 +86,10 @@ class MyDaysApiTests(base.ForgotApiTests):
         self.assertEqual(self.ask(at="17:00").status_code, 201)                          # sent: waiting, no button
         day = {x["date"]: x for x in self.get()["days"]}["2026-10-22"]
         self.assertEqual((day["fix"], day["forgot"]["status"]), (None, "pending"))
+
+    def test_the_calendar_comes_with_its_legend(self):                                    # G33-5
+        d = self.get()
+        self.assertEqual({x["code"] for x in d["days"]} - {""} - {x["code"] for x in d["legend"]}, set())
 
     def test_a_late_machine_file_is_grey_not_red(self):
         d20 = date(2026, 10, 20)
