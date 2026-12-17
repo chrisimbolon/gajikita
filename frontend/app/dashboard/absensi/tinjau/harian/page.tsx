@@ -80,7 +80,7 @@ export default function TinjauPage() {
 
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 14 }}>{error}</div>}
 
-      <div style={{ display: "grid", gridTemplateColumns: open ? "minmax(0, 1fr) 460px" : "1fr", gap: 18, alignItems: "start" }}>
+      <div className={open ? "split" : undefined} style={{ display: "grid", gridTemplateColumns: open ? "minmax(0, 1fr) 460px" : "1fr", gap: 18, alignItems: "start" }}>
         {rows.length > 0 && (
           <div className="card" style={{ padding: 0 }}>
             <table className="data-table">
