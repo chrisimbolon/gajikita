@@ -10,6 +10,7 @@ import {
 import { BulkPhoneResult } from "@/lib/api/hr";                                          // G25-0
 import PinSlips from "@/components/PinSlips";                                            // G25-0
 import { hhmm, rupiah, todayISO } from "@/lib/format";
+import { useView } from "@/lib/useView";                                               // G34-1
 import EmployeeImport from "@/components/EmployeeImportWizard";     // G9d: template or the company's own file
 import { MAIN_MACHINE_NAME, Machine, machineApi } from "@/lib/api/machines";   // G12f.1b
 import ExemptionCard from "@/components/ExemptionCard";                         // G12i
@@ -114,9 +115,11 @@ export default function KaryawanPage() {
     setEditing(emp);
   };
 
+  const phone = useView() === "phone";
+  const short = !!editing || phone;                  // G34-1: no room (and no pay) in the list on a phone
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 18 }}>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 18, gap: 12, flexWrap: "wrap" }}>
         <div>
           <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Karyawan</h1>
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14 }}>
@@ -136,7 +139,7 @@ export default function KaryawanPage() {
       {importing && <EmployeeImport onClose={() => setImporting(false)} onDone={() => { setEditing(null); load(); }} />}
       {slips && <PinSlips result={slips} onClose={() => setSlips(null)} />}
 
-      <div style={{ display: "grid", gridTemplateColumns: editing ? "minmax(0, 1fr) 440px" : "1fr", gap: 18, alignItems: "start" }}>
+      <div className={editing ? "split" : undefined} style={{ display: "grid", gridTemplateColumns: editing ? "minmax(0, 1fr) 440px" : "1fr", gap: 18, alignItems: "start" }}>
         <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: 14, borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 8 }}>
             <Search size={16} style={{ color: "var(--steel)" }} />
@@ -158,7 +161,7 @@ export default function KaryawanPage() {
                 <tr><th style={{ width: 34 }}>
                   <input type="checkbox" aria-label="Pilih semua yang tampil" checked={shown.length > 0 && shown.every((e) => picked.has(e.id))}
                          onChange={(ev) => setPicked(ev.target.checked ? new Set(shown.map((e) => e.id)) : new Set())} /></th>
-                  <th>No.</th><th>Nama</th>{!editing && <th>Upah</th>}{!editing && <th>Lokasi utama</th>}{!editing && <th>Atasan</th>}<th>Login</th></tr>
+                  <th>No.</th><th>Nama</th>{!short && <th>Upah</th>}{!short && <th>Lokasi utama</th>}{!short && <th>Atasan</th>}<th>Login</th></tr>
               </thead>
               <tbody>
                 {shown.map((e) => (
@@ -178,9 +181,9 @@ export default function KaryawanPage() {
                       )}
                       <Link href={ringkasanHref(e.id)} onClick={(ev) => ev.stopPropagation()} title="Ringkasan bulan ini (hari demi hari)"
                             style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>Ringkasan</Link></td>
-                    {!editing && <td style={{ fontSize: 13, whiteSpace: "nowrap" }}>{PAY_TYPE_LABEL[e.pay_type]} · {rupiah(e.base_rate)}</td>}
-                    {!editing && <td style={{ fontSize: 13 }}>{e.default_site ? siteName[e.default_site] ?? "-" : "-"}</td>}
-                    {!editing && <td style={{ fontSize: 13 }}>{e.mandor ? empName[e.mandor] ?? "-" : "-"}</td>}
+                    {!short && <td style={{ fontSize: 13, whiteSpace: "nowrap" }}>{PAY_TYPE_LABEL[e.pay_type]} · {rupiah(e.base_rate)}</td>}
+                    {!short && <td style={{ fontSize: 13 }}>{e.default_site ? siteName[e.default_site] ?? "-" : "-"}</td>}
+                    {!short && <td style={{ fontSize: 13 }}>{e.mandor ? empName[e.mandor] ?? "-" : "-"}</td>}
                     <td style={{ whiteSpace: "nowrap" }}>{loginPill(e)}</td>
                   </tr>
                 ))}
