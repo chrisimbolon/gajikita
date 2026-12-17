@@ -54,7 +54,9 @@ function startMinutes(r: ReviewPeriodRow, state: State, cap: number | null): num
 export default function TinjauPeriodePage() {
   const [month, setMonth] = useState<string | undefined>(undefined);
   const [state, setState] = useState<State>("");                        // G17-6
-  const [kind, setKind] = useState("");
+  // G34-1: ?kind=overtime opens the list on one kind (HR's phone home); an unknown kind shows all
+  const [kind, setKind] = useState(() => (typeof window !== "undefined"
+    && new URLSearchParams(window.location.search).get("kind") === "overtime" ? "overtime" : ""));
   const [hasNote, setHasNote] = useState<"" | "1" | "0">("");               // G12f.3.2
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
@@ -346,7 +348,7 @@ export default function TinjauPeriodePage() {
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: open ? "minmax(0, 1fr) 460px" : "1fr", gap: 18, alignItems: "start" }}>
+      <div className={open ? "split" : undefined} style={{ display: "grid", gridTemplateColumns: open ? "minmax(0, 1fr) 460px" : "1fr", gap: 18, alignItems: "start" }}>
         <div className="card" style={{ padding: 0, opacity: loading ? 0.6 : 1, overflowX: "auto" }}>
           {loading && !data ? (
             <div style={{ padding: 24 }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>
