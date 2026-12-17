@@ -326,8 +326,44 @@ a.side-link:hover { background: rgba(255, 255, 255, 0.07); }
 .guide ul { list-style: disc; }
 .guide li::marker { color: var(--steel); }
 
+/* G34-1: the office pages on a phone (lib/useView.ts): a slim bar on top, four buttons at the bottom, and the pages
+   built for the laptop made to fit: a wide table scrolls inside its own card, the panel beside a list fills the screen. */
+.phone-top {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background: var(--midnight);
+}
+.phone-main { padding: 16px 14px calc(92px + env(safe-area-inset-bottom)); }
+.phone-main .data-table { display: block; overflow-x: auto; }
+.phone-main .data-table th, .phone-main .data-table td { padding-left: 11px; padding-right: 11px; }
+.phone-main .input { font-size: 16px; }                       /* below 16px an iPhone zooms in on every field */
+.phone-main .split { grid-template-columns: minmax(0, 1fr) !important; }
+.phone-main .split > :last-child {
+  position: fixed !important; inset: 0 !important; z-index: 40;
+  max-height: none !important; border: none; border-radius: 0;
+  padding-bottom: calc(28px + env(safe-area-inset-bottom)) !important;
+}
+.phone-main .split > :last-child button[aria-label="Tutup"] { padding: 12px; margin: -10px; }
+.phone-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  background: #FFFFFF; border-top: 1px solid #D5E0E8;
+}
+.phone-nav a {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 50px; border-radius: 12px;
+  font-size: 11.5px; font-weight: 600; text-decoration: none; color: var(--steel);
+}
+.phone-nav a[aria-current="page"] { color: var(--midnight); font-weight: 800; background: var(--marigold-soft); }
+.phone-back {
+  display: block; width: 100%; padding: 11px 16px; border: none;
+  background: var(--marigold); color: var(--midnight); font-size: 14px; font-weight: 800;
+}
+
 @media print {
-  aside, .no-print { display: none !important; }
+  aside, .phone-top, .phone-nav, .phone-back, .no-print { display: none !important; }
   main { max-width: none !important; padding: 0 !important; }
   body { background: #FFFFFF !important; }
 }
