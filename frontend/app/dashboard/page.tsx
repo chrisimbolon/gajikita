@@ -7,11 +7,13 @@
 // done, then one folded line. It lives here only, never in the sidebar.
 // =============================================================================
 import { StatusPill } from "@/components/DayPanel";
+import PhoneHome from "@/components/PhoneHome";
 import SetupCard from "@/components/SetupCard";
 import { minutesText } from "@/lib/api/attendance";
 import { Summary, dashboardApi } from "@/lib/api/dashboard";
 import { readErrors } from "@/lib/api/hr";
 import { rupiah } from "@/lib/format";
+import { useView } from "@/lib/useView";
 import { CalendarOff, CheckCircle2, ChevronRight, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -43,7 +45,12 @@ function initials(name: string): string {
 
 const card = { background: "#FFFFFF", border: "1px solid #D5E0E8", borderRadius: 16 } as const;
 
+/** G34-1: on a phone HR gets a screen of its own, one that asks for decisions. */
 export default function RingkasanPage() {
+  return useView() === "phone" ? <PhoneHome /> : <RingkasanLaptop />;
+}
+
+function RingkasanLaptop() {
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
