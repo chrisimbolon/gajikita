@@ -28,6 +28,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import AttendanceDay, ClockEvent, ForgotTapRequest
+from .rekap_codes import LEGEND
 
 MON = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
 DOW = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
@@ -37,6 +38,12 @@ PRESENT_CODES = {"H", "T", "PC", "LK", "DL"}
 FIX = {"TP": "out", "TM": "in"}
 OPEN = ("pending", "approved")
 NO_DATA = "Belum ada data mesin"
+WORKER_WORDS = {"DL": "Tugas luar / tidak wajib absen (dihitung hadir)"}            # G33-5
+
+
+def legend():
+    """G33-5: what every code on the worker's calendar means: HR's Rekap list, plus "?" (no machine data yet)."""
+    return [{"code": c, "label": WORKER_WORDS.get(c, label)} for c, label in LEGEND] + [{"code": "?", "label": NO_DATA}]
 
 
 def period_label(start, end):
@@ -168,6 +175,7 @@ def build(me, month=None):
         "atasan": me.mandor.full_name if me.mandor_id else None,
         "can_fix": can_fix,
         "days": days,
+        "legend": legend(),                                                # G33-5
         "summary": summary(days, annual_left),
     }
 
