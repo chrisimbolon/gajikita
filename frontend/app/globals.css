@@ -345,6 +345,54 @@ a.side-link:hover { background: rgba(255, 255, 255, 0.07); }
   padding-bottom: calc(28px + env(safe-area-inset-bottom)) !important;
 }
 .phone-main .split > :last-child button[aria-label="Tutup"] { padding: 12px; margin: -10px; }
+/* G34-2: fields look the same in every phone browser (Safari draws its own thin select and date box) */
+.phone-main select.input, .phone-main input.input { min-height: 46px; }
+.phone-main select.input {
+  -webkit-appearance: none; appearance: none; padding-right: 36px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%235B6B77' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 13px center;
+}
+.phone-main input[type="date"].input { -webkit-appearance: none; appearance: none; text-align: left; }
+.phone-main input[type="date"].input::-webkit-date-and-time-value { text-align: left; }
+/* kasbon (components/KasbonRequests.tsx): the same buttons as on the laptop, for a thumb */
+.phone-main .kasbon-row { padding: 16px 0 !important; }
+.phone-main .kasbon-side { width: 100%; text-align: left !important; }
+.phone-main .kasbon-buttons { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px !important; margin-top: 10px !important; }
+.phone-main .kasbon-buttons > :first-child, .phone-main .kasbon-buttons > :nth-child(2):last-child { grid-column: 1 / -1; }
+.phone-main .kasbon-form { display: grid !important; grid-template-columns: minmax(0, 1fr); gap: 10px !important; }
+.phone-main .kasbon-form > *, .phone-main .kasbon-form .input { width: 100% !important; min-width: 0 !important; }
+.phone-main .kasbon-buttons button, .phone-main .kasbon-form button {
+  min-height: 50px; font-size: 15.5px !important; justify-content: center;
+}
+.phone-main .kasbon-msg { position: sticky; top: 56px; z-index: 5; padding: 10px 12px; border-radius: 10px; background: var(--paper-2); }
+.kasbon-pay { border: none; background: none; padding: 10px 0; color: var(--action); font-size: 14px; font-weight: 700; }
+/* one card per decision (components/PhoneLeave.tsx, PhoneOvertime.tsx) */
+.decide-card { background: #FFFFFF; border: 1px solid #D5E0E8; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+.decide-card h2 { margin: 0; font-size: 18px; font-weight: 800; color: var(--midnight); }
+.decide-group { margin: 14px 4px 8px; font-size: 14px; font-weight: 800; color: var(--steel); }
+.decide-quote { margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: var(--paper); font-size: 15px; overflow-wrap: anywhere; }
+.decide-facts { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 7px; font-size: 14px; line-height: 1.4; color: var(--ink-soft); }
+.decide-facts li { display: flex; gap: 8px; }
+.decide-facts svg { flex-shrink: 0; margin-top: 2px; }
+.decide-two { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; }
+.decide-two button, .decide-wide { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 52px; font-size: 16px; }
+.decide-two button { padding: 8px; font-size: 15.5px; }
+.decide-wide { width: 100%; margin-top: 10px; font-size: 15px; }
+.decide-no { color: var(--danger); }
+.decide-step { margin-top: 14px; padding-top: 14px; border-top: 1px solid #E6EDF2; font-size: 15.5px; }
+.decide-error { margin-top: 10px; font-size: 14px; font-weight: 700; color: var(--danger); }
+.decide-done {
+  position: sticky; top: 56px; z-index: 5; display: flex; align-items: center; gap: 9px; margin-bottom: 12px; padding: 10px 14px;
+  border-radius: 12px; background: var(--workshop-lt); color: var(--workshop); font-size: 14.5px; font-weight: 700;
+  box-shadow: 0 2px 10px rgba(1, 61, 90, 0.12);
+}
+.decide-done svg { flex-shrink: 0; }
+.decide-done button { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.decide-hours { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 15px; font-weight: 600; }
+.decide-hours > :first-child { flex-grow: 1; }
+.decide-hours button { width: 48px; height: 48px; padding: 0; flex-shrink: 0; font-size: 22px; line-height: 1; }
+.decide-hours .input { width: 74px; height: 48px; padding: 0 6px; text-align: center; font-weight: 700; }
+.decide-arrow { width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .phone-nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   display: grid; grid-template-columns: repeat(4, 1fr);
