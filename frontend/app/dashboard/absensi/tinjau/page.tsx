@@ -673,7 +673,7 @@ export default function SiapGajianPage() {
             <Who href={ringkasanHref(p.employee.id, data.month)} name={p.employee.full_name} no={p.employee.employee_no} open={person === `cf-${p.employee.id}`}
                  onClick={() => togglePerson(`cf-${p.employee.id}`)} right={<>{p.items.length} hal</>} />
             {person === `cf-${p.employee.id}` && (
-              <table className="data-table" style={{ fontSize: 13, margin: "4px 0 10px 24px" }}>
+              <table className="data-table" style={{ fontSize: 13, margin: "4px 0 10px 24px", width: "calc(100% - 24px)" }}>
                 <tbody>{p.items.map((c) => (
                   <tr key={c.date + c.kind}>
                     <td style={{ whiteSpace: "nowrap" }}>{dayText(c.date)}</td>
@@ -702,7 +702,7 @@ export default function SiapGajianPage() {
             <Who href={ringkasanHref(p.employee.id, data.month, p.first_date)} name={p.employee.full_name} no={p.employee.employee_no}
                  open={person === `sg-${p.employee.id}`} onClick={() => togglePerson(`sg-${p.employee.id}`)} right={<>{p.count} saran</>} />
             {person === `sg-${p.employee.id}` && (
-              <table className="data-table" style={{ fontSize: 13, margin: "4px 0 10px 24px" }}>
+              <table className="data-table" style={{ fontSize: 13, margin: "4px 0 10px 24px", width: "calc(100% - 24px)" }}>
                 <tbody>{p.items.map((s) => (
                   <tr key={s.date + s.kind}>
                     <td style={{ whiteSpace: "nowrap" }}>{dayText(s.date)}</td>
