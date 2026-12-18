@@ -12,11 +12,18 @@ G21-3b (25 Nov 2026) — Saran SeeGaji: HR's buttons (design G21-3 v0.2, D67, D7
             re-derive it from the new times). The suggestion is checked again first: one that no longer fits is
             refused and nothing changes. Then only this person's payroll line is recalculated (G21-2).
   dismiss   "Bukan": never suggested again for that day (D74). Leave-with-taps (s4) keeps G20-2's "Sudah benar".
-  undo      "Kembalikan": a moved tap goes back to its own day with its old kind.
+  undo      "Kembalikan": a moved tap goes back to its own day with its old kind. G33-6: hours typed in a form
+            (s2, s6, s7) go too, as long as nobody changed them since.
+
+G33-6 (18 Des 2026): s5 moves a tap (as s1/s3), s6/s7 fill a clock-out (as s2, without approved overtime). When the
+new clock-out proposes lembur on a day HR had already approved WITHOUT one (there was nothing to decide then), the day
+goes back to "belum diputuskan", so it shows up in the Lembur step instead of being lost in silence. A forgiven day
+stays forgiven. A tap or day of another period recalculates that period's draft line too.
 
 Every write is audited (attendance.suggestion_apply / _undo / _dismiss) and tied to the day it changed, so the day
 panel's history shows it. A tap gets no flag (a flag would make the day "Belum ditinjau"); the history is the record.
 """
+import uuid
 from datetime import date, datetime, timedelta
 
 from django.db import transaction
@@ -30,6 +37,7 @@ from apps.core.models import AuditEntry
 from apps.organizations.permissions import IsCompanyHR
 
 APPLY, UNDO, DISMISS = "attendance.suggestion_apply", "attendance.suggestion_undo", "attendance.suggestion_dismiss"
+MOVES, FILLS = ("s1", "s3", "s5"), ("s2", "s6", "s7")                                        # G33-6
 GONE = "Saran ini sudah tidak berlaku (harinya sudah berubah). Muat ulang halaman."
 LOCKED = "Hari ini sudah dikunci (payroll dikunci)."
 
@@ -72,6 +80,28 @@ def moved_taps(org, emp, start, end):
     return {k: list(v.values()) for k, v in out.items()}
 
 
+def filled_times(org, emp, days):
+    """G33-6: {date_iso: [{"audit", "time"}]}: a clock-out HR filled in from a suggestion and nobody changed since.
+    days: {date: AttendanceDay} of the period."""
+    fixed = {d.isoformat(): day for d, day in days.items() if day.hr_out is not None and not day.is_locked}
+    if not fixed:
+        return {}
+    out = {}
+    for a in AuditEntry.objects.filter(organization=org, action=APPLY).order_by("created_at"):
+        d = (a.data or {}).get("after") or {}
+        day = fixed.get(str(d.get("date")))
+        if day is None or d.get("employee") != str(emp.id) or d.get("kind") not in FILLS:
+            continue
+        stamp = _stamp(day.hr_out)
+        if (d.get("after") or {}).get("hr_out") == stamp:
+            out[str(d["date"])] = [{"audit": str(a.pk), "time": stamp[-5:]}]              # the last one wins
+    return out
+
+
+def _stamp(dt):
+    return timezone.localtime(dt).strftime("%Y-%m-%d %H:%M") if dt else None               # as hr_views._snapshot
+
+
 # ── one person's period, as the payroll sees it ──
 
 def _period(org, month):
@@ -85,6 +115,7 @@ def state(org, emp, start, end, now=None):
     from apps.payroll.payrun import _days_by_employee, _leaves_by_employee, collect_numbers
     from . import suggestions as saran
     from .attendance_log import rates_for
+    from .pulang_questions import extras                                                   # G33-6
     from .review import night_context
     now = now or timezone.now()
     cfg = PayrollSettings.for_org(org)
@@ -94,7 +125,8 @@ def state(org, emp, start, end, now=None):
                     ctx=night_context(org.id, [emp.id], start, end), trace=trace)
     found = saran.find(emp, trace, saran.taps_by_day(org, [emp.id], start, end).get(emp.id, {}),
                        saran.notes_by_day(org, [emp.id], start, end).get(emp.id, {}), rates_for(emp, cfg),
-                       dismissed_for(org, [str(emp.id)]).get(str(emp.id), set()))
+                       dismissed_for(org, [str(emp.id)]).get(str(emp.id), set()),
+                       extra=extras(org, [emp], start, end, cfg).get(emp.id))              # G33-6
     return cfg, trace, cells, [s for s in found if s["kind"] != "s4"]
 
 
@@ -147,12 +179,35 @@ def _parse_time(value):
         raise Refused("Jam tidak valid (contoh 19:30).")
 
 
+def _ask_lembur(org, day):
+    """G33-6: the day as it now stands. Approved before there was any lembur to decide -> open again for that decision.
+    -> (reopened, minutes waiting for HR)."""
+    from .hr_views import _days_qs
+    from .review import evaluate
+    fresh = _days_qs(org).get(pk=day.pk)
+    minutes = evaluate(fresh).overtime_proposed_minutes or 0
+    if not minutes or fresh.overtime_approved_minutes is not None or fresh.decision == "rejected":
+        return False, 0
+    if fresh.decision != "approved":
+        return False, minutes
+    day.decision = ""
+    day.save(update_fields=["decision", "updated_at"])
+    return True, minutes
+
+
+def _waiting_text(after):
+    """What HR still has to do after a suggestion, or ""."""
+    minutes = after.get("lembur_waiting") or 0
+    return (f"Lembur {_hm(minutes)} menunggu keputusan Anda di langkah Lembur; belum dibayar sebelum itu."
+            if minutes else "")
+
+
 def _do(org, emp, s, data, actor):
     """Apply suggestion s (already checked current). -> (summary, day the audit belongs to, after-data)."""
     from .models import AttendanceDay, ClockEvent
     tz = timezone.get_current_timezone()
     d = date.fromisoformat(s["date"])
-    if s["kind"] in ("s1", "s3"):
+    if s["kind"] in MOVES:
         to = date.fromisoformat(s["to_date"])
         ev = (ClockEvent.objects.select_for_update().select_related("day")
               .filter(employee=emp, day__date=d).order_by("occurred_at").first())
@@ -165,11 +220,13 @@ def _do(org, emp, s, data, actor):
         kind_was = ev.kind
         ev.day, ev.kind = target, ClockEvent.Kind.OUT
         ev.save(update_fields=["day", "kind"])
+        reopened, waiting = _ask_lembur(org, target)                                        # G33-6
         summary = (f"{emp.full_name}: tap {s['tap']} tanggal {d:%d-%m-%Y} dipindah ke {to:%d-%m-%Y} sebagai jam pulang "
                    f"(saran SeeGaji)")
         return summary, target, {"employee": str(emp.id), "kind": s["kind"], "event": str(ev.id), "time": s["tap"],
-                                 "from": d.isoformat(), "to": to.isoformat(), "kind_was": kind_was}
-    if s["kind"] == "s2":
+                                 "from": d.isoformat(), "to": to.isoformat(), "kind_was": kind_was,
+                                 "reopened": reopened, "lembur_waiting": waiting}
+    if s["kind"] in FILLS:
         from .hr_views import _snapshot
         day, _ = AttendanceDay.objects.select_for_update().get_or_create(employee=emp, date=d, defaults={
             "organization": emp.organization, "shift": emp.default_shift})
@@ -186,10 +243,11 @@ def _do(org, emp, s, data, actor):
             out += timedelta(days=1)                         # past midnight: the next morning
         day.hr_out = out
         day.save(update_fields=["hr_in", "hr_out", "updated_at"])  # decision and approved overtime stay (D70)
-        summary = (f"{emp.full_name} {d:%d-%m-%Y}: jam pulang {clock_out:%H:%M} diisi dari saran SeeGaji "
-                   f"(lembur yang disetujui tetap)")
-        return summary, day, {"employee": str(emp.id), "kind": "s2", "date": d.isoformat(), "before": before,
-                              "after": _snapshot(day)}
+        reopened, waiting = _ask_lembur(org, day)                                           # G33-6
+        summary = (f"{emp.full_name} {d:%d-%m-%Y}: jam pulang {clock_out:%H:%M} diisi dari saran SeeGaji"
+                   + (" (lembur yang disetujui tetap)" if s["kind"] == "s2" else ""))
+        return summary, day, {"employee": str(emp.id), "kind": s["kind"], "date": d.isoformat(), "before": before,
+                              "after": _snapshot(day), "reopened": reopened, "lembur_waiting": waiting}
     raise Refused("Saran ini diselesaikan di Cuti & Izin atau dengan Sudah benar.")
 
 
@@ -231,12 +289,13 @@ def preview(org, emp, month, sid, data):
             net_before = net_after = None
             if line is not None:
                 net_before = _money(recalculate_line(line).net)        # the slip from today's attendance
-            _do(org, emp, s, data, None)
+            after = _do(org, emp, s, data, None)[2]
             _, trace2, cells2, _ = state(org, emp, start, end)
             if line is not None:
                 net_after = _money(recalculate_line(line).net)
             raise _Rollback({"changes": diff(before, snapshot(trace2, cells2, dates)),
-                             "net_before": net_before, "net_after": net_after, "run": run.name if run else None})
+                             "net_before": net_before, "net_after": net_after, "run": run.name if run else None,
+                             "waiting": _waiting_text(after)})                              # G33-6
     except _Rollback as r:
         return {"success": True, "suggestion": s, **r.result}
 
@@ -248,7 +307,16 @@ def apply(org, emp, month, sid, data, actor):
         summary, day, after = _do(org, emp, s, data, actor)
         record_audit(organization=org, actor=actor, action=APPLY, target=day, summary=summary, after=after,
                      note=(data.get("reason") or "").strip() or "; ".join(s["evidence"]) or "dikonfirmasi HR")
-    return {"success": True, "message": summary, "payroll": _recalc(org, emp, start)}
+    _recalc_other(org, emp, s["date"], start)                                               # G33-6
+    return {"success": True, "message": ". ".join(x for x in (summary, _waiting_text(after)) if x),
+            "payroll": _recalc(org, emp, start)}
+
+
+def _recalc_other(org, emp, iso, start):
+    """G33-6: the tap came from a day of another period (the 26th): that period's draft line changed too."""
+    other = _period_start_for(org, date.fromisoformat(iso))
+    if other is not None and other != start:
+        _recalc(org, emp, other)
 
 
 def _recalc(org, emp, start):
@@ -281,11 +349,57 @@ def undo(org, emp, event_id, actor):
         moved_to = ev.day
         ev.day, ev.kind = home, applied.get("kind_was") or ClockEvent.Kind.IN
         ev.save(update_fields=["day", "kind"])
+        _close_again(moved_to, applied)                                                    # G33-6
         summary = (f"{emp.full_name}: tap {applied.get('time')} dikembalikan dari {moved_to.date:%d-%m-%Y} ke "
                    f"{back:%d-%m-%Y}")
         record_audit(organization=org, actor=actor, action=UNDO, target=moved_to, summary=summary,
                      after={**applied, "undone": True})
-    period_start = _period_start_for(org, back)
+    period_start = _period_start_for(org, moved_to.date)                                   # G33-6: the pulang's own period
+    if period_start:
+        _recalc_other(org, emp, back.isoformat(), period_start)
+    return {"success": True, "message": summary, "payroll": _recalc(org, emp, period_start) if period_start else None}
+
+
+def _close_again(day, applied):
+    """G33-6: the suggestion had opened the day for its lembur and nobody decided it since: approved again, as before."""
+    if applied.get("reopened"):
+        day.refresh_from_db()
+        if day.decision == "":
+            day.decision = "approved"
+            day.save(update_fields=["decision", "updated_at"])
+
+
+def undo_filled(org, emp, audit_id, actor):
+    """G33-6: "Kembalikan" for hours typed in a form: the hours from before, refused when somebody changed them since."""
+    from .hr_views import _snapshot
+    from .models import AttendanceDay
+    gone = "Jam ini tidak bisa dikembalikan (sudah dikembalikan atau diubah)."
+    tz = timezone.get_current_timezone()
+    try:
+        audit_id = uuid.UUID(str(audit_id))
+    except ValueError:
+        raise Refused(gone)
+    a = AuditEntry.objects.filter(organization=org, action=APPLY, pk=audit_id).first()
+    applied = ((a.data or {}).get("after") or {}) if a else {}
+    if applied.get("employee") != str(emp.id) or applied.get("kind") not in FILLS:
+        raise Refused(gone)
+    with transaction.atomic():
+        day = AttendanceDay.objects.select_for_update().filter(employee=emp, date=applied["date"]).first()
+        if day is None or day.hr_out is None or _stamp(day.hr_out) != applied["after"]["hr_out"] \
+                or _stamp(day.hr_in) != applied["after"]["hr_in"]:
+            raise Refused(gone)
+        if day.is_locked:
+            raise Refused(LOCKED)
+        now = _snapshot(day)
+        for name in ("hr_in", "hr_out"):
+            was = applied["before"][name]
+            setattr(day, name, datetime.strptime(was, "%Y-%m-%d %H:%M").replace(tzinfo=tz) if was else None)
+        day.save(update_fields=["hr_in", "hr_out", "updated_at"])
+        _close_again(day, applied)
+        summary = f"{emp.full_name} {day.date:%d-%m-%Y}: jam pulang {now['hr_out'][-5:]} dari saran SeeGaji dikembalikan"
+        record_audit(organization=org, actor=actor, action=UNDO, target=day, summary=summary, before=now,
+                     after={"employee": str(emp.id), "kind": applied["kind"], "date": applied["date"], "undone": True})
+    period_start = _period_start_for(org, day.date)
     return {"success": True, "message": summary, "payroll": _recalc(org, emp, period_start) if period_start else None}
 
 
@@ -352,4 +466,6 @@ class SuggestionUndoView(APIView):
     permission_classes = [IsCompanyHR]
 
     def post(self, request):
+        if request.data.get("audit"):                                                      # G33-6: hours from a form
+            return _run(lambda: undo_filled(request.hr_org, _employee(request), request.data["audit"], request.user))
         return _run(lambda: undo(request.hr_org, _employee(request), request.data.get("event"), request.user))
