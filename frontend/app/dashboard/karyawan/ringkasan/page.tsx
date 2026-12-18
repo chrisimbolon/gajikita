@@ -317,6 +317,7 @@ function PreviewBox({ p }: { p: SaranPreview }) {
         <div><b>{p.run ?? "Slip"}:</b> {same ? <>bersih tetap {rupiah(p.net_after)}</>
           : <>bersih {rupiah(p.net_before)} → <b>{rupiah(p.net_after)}</b></>}</div>
       )}
+      {p.waiting && <div style={{ fontWeight: 700 }}>{p.waiting}</div>}
       {p.net_before === null && <div style={{ color: MUTED }}>Belum ada payroll (atau dikunci) untuk periode ini: slip tidak diubah.</div>}
     </div>
   );
@@ -325,24 +326,27 @@ function PreviewBox({ p }: { p: SaranPreview }) {
 /**
  * One Saran SeeGaji (G21-3a/3b). kuat = a statement with its evidence, lemah = a question (D74).
  * s1/s3: Pindahkan / Ya, pindahkan -> the preview -> Terapkan. s2: a form prefilled, its preview follows the time,
- * Simpan keeps the approved lembur (D70). Bukan closes it for good. s4: Cuti & Izin or Sudah benar (G20-2).
+ * Simpan keeps the approved lembur (D70). G33-6: s5 works as s3, s6/s7 as s2 but empty until HR types the hour from the
+ * form. Bukan closes it for good. s4: Cuti & Izin or Sudah benar (G20-2).
  */
 function SaranCard({ s, employee, month, onPick, onDone, compact }: {
   s: RkSuggestion; employee: string; month: string; onPick?: (iso: string) => void;
   onDone: (done: SaranDone) => void; compact?: boolean;
 }) {
   const cost = s.kind === "s3" && s.cost.includes("tidak hadir");
-  const days = [s.to_date, s.date].filter((x): x is string => !!x);
+  const days = [s.to_date, s.date].filter((x): x is string => !!x && (!s.day || x <= s.day));      // G33-6: not the 26th
   const [open, setOpen] = useState(false);
   const [times, setTimes] = useState({ clock_in: s.prefill?.clock_in ?? "", clock_out: s.prefill?.clock_out ?? "" });
   const [prev, setPrev] = useState<SaranPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const isForm = s.kind === "s2";
+  const isForm = s.kind === "s2" || s.kind === "s6" || s.kind === "s7";                 // G33-6
+  const ready = !isForm || !!times.clock_out;
 
   // the preview follows the form (s2) or opens once (s1/s3)
   useEffect(() => {
     if (!open) return;
+    if (!ready) { setPrev(null); setErr(null); return; }                                // G33-6: nothing typed yet
     let alive = true;
     const t = window.setTimeout(async () => {
       setErr(null);
@@ -352,7 +356,7 @@ function SaranCard({ s, employee, month, onPick, onDone, compact }: {
       } catch (e) { if (alive) { setPrev(null); setErr(readErrors(e).summary); } }
     }, isForm ? 450 : 0);
     return () => { alive = false; window.clearTimeout(t); };
-  }, [open, isForm, times, employee, month, s.id]);
+  }, [open, isForm, ready, times, employee, month, s.id]);
 
   const run = async (fn: () => Promise<SaranDone>) => {
     setBusy(true); setErr(null);
@@ -361,7 +365,7 @@ function SaranCard({ s, employee, month, onPick, onDone, compact }: {
     finally { setBusy(false); }
   };
   const small: CSSProperties = { padding: "5px 12px", fontSize: 12.5, minHeight: 34 };
-  const yes = s.kind === "s2" ? "Isi jam pulang" : s.question ? "Ya, pindahkan" : "Pindahkan";
+  const yes = isForm ? "Isi jam pulang" : s.kind === "s5" ? "Ya, jam pulang" : s.question ? "Ya, pindahkan" : "Pindahkan";
 
   return (
     <div style={{ background: "#FFFFFF", border: `1px solid ${s.strength === "kuat" ? "#C9A8F5" : "#E6DAF8"}`, borderRadius: 14,
@@ -397,7 +401,7 @@ function SaranCard({ s, employee, month, onPick, onDone, compact }: {
         </div>
       )}
       {open && (prev ? <PreviewBox p={prev} />
-                     : !err && <div style={{ fontSize: 12.5, color: MUTED }}><Loader2 size={12} style={{ animation: "spin 1s linear infinite", verticalAlign: "-2px" }} /> Menghitung akibatnya…</div>)}
+                     : ready && !err && <div style={{ fontSize: 12.5, color: MUTED }}><Loader2 size={12} style={{ animation: "spin 1s linear infinite", verticalAlign: "-2px" }} /> Menghitung akibatnya…</div>)}
       {err && <div style={{ fontSize: 12.5, color: "#8A1A11" }}>{err}</div>}
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -414,7 +418,8 @@ function SaranCard({ s, employee, month, onPick, onDone, compact }: {
           <>
             <button type="button" className="btn-rust" style={small} onClick={() => setOpen(true)}>{yes}</button>
             <button type="button" className="btn-ghost" disabled={busy} style={small}
-                    onClick={() => run(() => saranApi.dismiss(employee, month, s.id))}>Bukan</button>
+                    onClick={() => run(() => saranApi.dismiss(employee, month, s.id))}>
+              {s.kind === "s6" || s.kind === "s7" ? "Tidak lembur" : "Bukan"}</button>
           </>
         ) : (
           <>
@@ -437,9 +442,9 @@ function SaranCard({ s, employee, month, onPick, onDone, compact }: {
 function Detail({ data, d, onEdit, onDone }: { data: Ringkasan; d: RkDay; onEdit: () => void; onDone: (done: SaranDone) => void }) {
   const [undoing, setUndoing] = useState<string | null>(null);
   const [undoErr, setUndoErr] = useState<string | null>(null);
-  const undo = async (event: string) => {
-    setUndoing(event); setUndoErr(null);
-    try { onDone(await saranApi.undo(data.employee.id, event)); }
+  const undo = async (id: string, filled = false) => {
+    setUndoing(id); setUndoErr(null);
+    try { onDone(await (filled ? saranApi.undoFilled(data.employee.id, id) : saranApi.undo(data.employee.id, id))); }
     catch (e) { setUndoErr(readErrors(e).summary); }
     finally { setUndoing(null); }
   };
@@ -479,6 +484,17 @@ function Detail({ data, d, onEdit, onDone }: { data: Ringkasan; d: RkDay; onEdit
                                     display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 12.5 }}>
           <span style={{ flex: "1 1 200px" }}>Tap <b>{m.time}</b> dipindah dari {dmy(m.from)} sebagai jam pulang (saran SeeGaji).</span>
           <button type="button" className="btn-ghost" disabled={undoing === m.event} onClick={() => undo(m.event)}
+                  style={{ padding: "4px 10px", fontSize: 12.5, minHeight: 32, display: "inline-flex", gap: 5, alignItems: "center" }}>
+            <Undo2 size={13} /> Kembalikan
+          </button>
+          {undoErr && <span style={{ color: "#8A1A11", width: "100%" }}>{undoErr}</span>}
+        </div>
+      ))}
+      {(d.filled ?? []).map((m) => (                                                    // G33-6: Kembalikan, typed hours
+        <div key={m.audit} style={{ background: "#F8F5FE", border: "1px solid #E6DAF8", borderRadius: 12, padding: "8px 11px",
+                                    display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 12.5 }}>
+          <span style={{ flex: "1 1 200px" }}>Jam pulang <b>{m.time}</b> diisi HR dari saran SeeGaji.</span>
+          <button type="button" className="btn-ghost" disabled={undoing === m.audit} onClick={() => undo(m.audit, true)}
                   style={{ padding: "4px 10px", fontSize: 12.5, minHeight: 32, display: "inline-flex", gap: 5, alignItems: "center" }}>
             <Undo2 size={13} /> Kembalikan
           </button>
@@ -565,7 +581,7 @@ export default function RingkasanPage() {
     if (!data) return;
     setPicked((p) => {
       if (p && data.days.some((d) => d.date === p)) return p;
-      const first = data.suggestions[0]?.date ?? data.attention.find((a) => a.kind !== "review")?.date;
+      const first = data.suggestions.map((x) => x.day ?? x.date).sort()[0] ?? data.attention.find((a) => a.kind !== "review")?.date;
       const lastWorked = [...data.days].reverse().find((d) => d.in || d.out)?.date;
       return first ?? lastWorked ?? data.days[0]?.date ?? null;
     });

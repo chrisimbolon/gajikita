@@ -438,6 +438,24 @@ export default function PayrollSettingsPage() {
         </div>
       </Section>
 
+      {/* G33-6 */}
+      <Section title="Jam pulang belum ada"
+               hint="SeeGaji bertanya ke HR di Saran SeeGaji bila besok paginya ada petunjuk. Hanya bertanya: tidak ada gaji yang berubah sebelum HR menjawab.">
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 14 }}>
+          <input type="checkbox" checked={form.ask_missing_out !== false} style={{ marginTop: 3 }}
+                 onChange={(e) => set("ask_missing_out", e.target.checked)} />
+          <span>
+            Tanya HR bila jam pulang belum ada
+            <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>
+              Mis. &ldquo;Apakah tap 06:54 jam pulang kemarin?&rdquo; atau &ldquo;Lembur sampai malam?&rdquo; bila besoknya datang siang.
+              Tidak untuk shift malam dan yang tidak berhak lembur / uang makan malam.
+            </div>
+          </span>
+        </label>
+        {form.ask_missing_out !== false && number("ask_missing_out_minutes", "Tap pagi ditanya bila lebih awal (menit)",
+          "Dari jam masuk shift masing-masing. 30 = shift 08:00 ditanya bila tap sampai 07:30.")}
+      </Section>
+
       {/* G26-1 */}
       <Section title="Tarif per satuan (kubikasi)"
                hint="Untuk penghasilan yang dihitung dari jumlah, mis. kubikasi sopir TM. Di Item manual kolomnya diisi jumlah (84,8), SeeGaji mengalikan dengan tarif, dan slip menampilkan 84,8 m3.">

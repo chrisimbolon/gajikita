@@ -692,8 +692,8 @@ export default function SiapGajianPage() {
 
       <Step n={++n} state={st.saran} title="Saran SeeGaji"
             summary={data.saran.count
-              ? <><b>{data.saran.count} saran</b> di {data.saran.people.length} orang: SeeGaji menyambungkan titik (mis. tap 02:00 yang
-                  sebenarnya jam pulang malam sebelumnya). HR yang memutuskan di Ringkasan karyawan.</>
+              ? <><b>{data.saran.count} saran</b> di {data.saran.people.length} orang: SeeGaji menyambungkan titik (mis. tap 02:00 atau
+                  06:54 yang sebenarnya jam pulang malam sebelumnya, atau jam pulang yang belum ada). HR yang memutuskan di Ringkasan karyawan.</>
               : "Tidak ada saran."}
             ifNothing={data.saran.count ? "data dipakai apa adanya; saran tetap bisa dilihat kapan saja." : undefined}
             open={!!open.saran} onToggle={data.saran.people.length ? () => setOpen({ ...open, saran: !open.saran }) : undefined}>
