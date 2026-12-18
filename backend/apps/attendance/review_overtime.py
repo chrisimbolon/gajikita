@@ -160,7 +160,7 @@ def decide_overtime(request, org, action, todo, minutes_by_id, waive_late, note)
                     skip(day, "tidak berhak upah lembur (Karyawan → Berhak Upah Lembur)")
                     continue
                 if not day.decision:                       # a new decision: late as HR chose on the bar
-                    day.waive_late = waive_late
+                    day.waive_late = waive_late or day.waive_late     # G34-2: forgiven before ("Maafkan") stays so
                 day.decision = "approved"
                 if note:
                     day.decision_note = note
