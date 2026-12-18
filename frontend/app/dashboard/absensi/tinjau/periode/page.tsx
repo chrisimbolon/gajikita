@@ -15,7 +15,7 @@ import DayPanel, { StatusPill } from "@/components/DayPanel";
 import { HrNoteLine } from "@/components/HrNote";
 import { BulkDecideBody, BulkDecideResult, BulkTrimmed, DayRow, ReviewPeriodData, ReviewPeriodRow, attendanceApi, minutesText } from "@/lib/api/attendance";
 import { readErrors } from "@/lib/api/hr";
-import { hoursText, parseHours } from "@/lib/overtimeInput";
+import { hoursText, parseHours, proposedPay } from "@/lib/overtimeInput";
 import { dmy } from "@/lib/format";
 import { Ban, Briefcase, Check, CheckCircle2, ChevronLeft, ChevronRight, Loader2, RotateCcw, Undo2, Wallet, X } from "lucide-react";
 import Link from "next/link";
@@ -46,9 +46,7 @@ function skippedText(r: { skipped: number; skipped_list?: { name: string; date: 
 /** What the box starts with: decided days show what was approved, open days what the taps propose. */
 function startMinutes(r: ReviewPeriodRow, state: State, cap: number | null): number {
   if (state === "decided") return r.overtime_approved_minutes ?? 0;
-  const proposed = r.overtime_proposed_minutes || 0;
-  const restDay = r.kinds.includes("day_off_work");
-  return cap != null && !restDay ? Math.min(proposed, cap) : proposed;
+  return proposedPay(r.overtime_proposed_minutes || 0, r.kinds.includes("day_off_work"), cap);      // G34-2: the phone too
 }
 
 export default function TinjauPeriodePage() {
