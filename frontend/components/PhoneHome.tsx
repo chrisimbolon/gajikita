@@ -99,7 +99,7 @@ export default function PhoneHome() {
                      .filter(Boolean).join(" · ")} />
         )}
         {w.overtime.count > 0 && (
-          <Waiting href="/dashboard/absensi/tinjau/periode?kind=overtime" count={w.overtime.count} title="Lembur"
+          <Waiting href="/dashboard/absensi/tinjau/lembur" count={w.overtime.count} title="Lembur"
                    hint="hari di periode gaji ini" />
         )}
         {atasan && <div style={{ ...quiet, borderTop: "1px solid #E6EDF2", paddingTop: 9, marginTop: 2 }}>Menunggu atasan: {atasan}</div>}

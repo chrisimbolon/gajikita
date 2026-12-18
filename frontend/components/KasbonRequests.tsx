@@ -12,6 +12,7 @@ import { HrKasbonList, HrKasbonRow, KASBON_COLOR, PayVia, hrKasbonApi, kasbonAmo
 import { readErrors } from "@/lib/api/hr";
 import { periodText } from "@/lib/api/leave";
 import { rupiah } from "@/lib/format";
+import { useView } from "@/lib/useView";                                                  // G34-2
 import { Check, HandCoins, Loader2, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -31,6 +32,8 @@ function Row({ r, today, busy, open, setOpen, act }: {
   act: (f: () => Promise<HrKasbonList>) => void;
 }) {
   const mine = open?.id === r.id ? open.mode : null;
+  const phone = useView() === "phone";
+  const [showPay, setShowPay] = useState(false);                   // G34-2: his pay is not on a phone's screen unasked
   const [paidOn, setPaidOn] = useState(today);
   const [via, setVia] = useState<PayVia>("tunai");
   const [note, setNote] = useState("");
@@ -47,7 +50,7 @@ function Row({ r, today, busy, open, setOpen, act }: {
   );
   const amountArg = () => (amount === asked ? undefined : amount);
   const payForm = (go: () => Promise<HrKasbonList>, label: string, withAmount = false) => (
-    <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginTop: 8 }}>
+    <div className="kasbon-form" style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginTop: 8 }}>
       {withAmount && amountField}
       <label><div className="label">Tanggal uang diserahkan</div>
         <input className="input" type="date" value={paidOn} min={r.asked_on} max={today} onChange={(e) => setPaidOn(e.target.value)} /></label>
@@ -61,7 +64,7 @@ function Row({ r, today, busy, open, setOpen, act }: {
   );
 
   return (
-    <div style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
+    <div className="kasbon-row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>{r.employee.full_name} <span style={{ ...small, fontWeight: 400 }}>{r.employee.employee_no}</span></div>
@@ -71,7 +74,10 @@ function Row({ r, today, busy, open, setOpen, act }: {
             {r.atasan_by ? ` · atasan ${r.atasan_by}: disetujui${r.atasan_note ? ` (${r.atasan_note})` : ""}` : ""}
             {r.status === "atasan" && r.atasan ? ` · menunggu atasan (${r.atasan})` : ""}
           </div>
-          {r.estimate && (
+          {r.estimate && phone && !showPay && (
+            <button type="button" className="kasbon-pay" onClick={() => setShowPay(true)}>Lihat gaji bersih bulan ini</button>
+          )}
+          {r.estimate && (!phone || showPay) && (
             <div style={small}>
               {r.estimate.run}: gaji bersih sekarang {rupiah(r.estimate.net)}
               {Number(r.estimate.kasbon) > 0 ? ` (sudah dipotong kasbon/pinjaman ${rupiah(r.estimate.kasbon)})` : ""}
@@ -94,10 +100,10 @@ function Row({ r, today, busy, open, setOpen, act }: {
           )}
           {r.status === "rejected" && r.decision_note && <div style={{ fontSize: 13, color: "var(--danger)" }}>Ditolak: {r.decision_note}</div>}
         </div>
-        <div style={{ textAlign: "right" }}>
+        <div className="kasbon-side" style={{ textAlign: "right" }}>
           <div style={{ color: KASBON_COLOR[r.status], fontWeight: 700, fontSize: 13 }}>{r.status_text}</div>
           {!mine && (
-            <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <div className="kasbon-buttons" style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
               {r.can_approve && <button className="btn-rust" disabled={busy} style={btn} onClick={() => setOpen({ id: r.id, mode: "approve_pay" })}>
                 <Check size={14} /> Setujui &amp; cairkan</button>}
               {r.can_approve && <button className="btn-ghost" disabled={busy} style={btn}
@@ -113,7 +119,7 @@ function Row({ r, today, busy, open, setOpen, act }: {
       {mine === "approve_pay" && payForm(() => hrKasbonApi.decide(r.id, "approved", "", { paid_on: paidOn, via }, amountArg()),
                                          "Setujui & cairkan", true)}
       {mine === "approve" && (
-        <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginTop: 8 }}>
+        <div className="kasbon-form" style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginTop: 8 }}>
           {amountField}
           <button className="btn-rust" disabled={busy || amountBad} style={btn}
                   onClick={() => act(() => hrKasbonApi.decide(r.id, "approved", "", undefined, amountArg()))}><Check size={14} /> Setujui</button>
@@ -123,7 +129,7 @@ function Row({ r, today, busy, open, setOpen, act }: {
       )}
       {mine === "pay" && payForm(() => hrKasbonApi.pay(r.id, paidOn, via), "Cairkan")}
       {mine === "reject" && (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+        <div className="kasbon-form" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
           <input className="input" value={note} maxLength={200} placeholder="Alasan ditolak (dibaca karyawan di HP)" style={{ flex: 1, minWidth: 240 }}
                  onChange={(e) => setNote(e.target.value)} />
           <button className="btn-rust" disabled={busy || note.trim().length < 2} style={btn}
@@ -188,7 +194,7 @@ export default function KasbonRequests({ onChanged }: { onChanged?: () => void }
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Tampilkan yang sudah selesai
         </label>
       </div>
-      {msg && <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 8, color: msg.ok ? "var(--workshop)" : "var(--danger)" }}>{msg.text}</div>}
+      {msg && <div role="status" className="kasbon-msg" style={{ fontSize: 13.5, fontWeight: 700, marginTop: 8, color: msg.ok ? "var(--workshop)" : "var(--danger)" }}>{msg.text}</div>}
       {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite", marginTop: 6 }} />}
       {data.rows.length === 0
         ? <div style={{ ...small, marginTop: 8 }}>Tidak ada pengajuan yang menunggu.</div>
