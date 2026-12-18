@@ -40,6 +40,8 @@ export interface PayrollSettings {
   late_fine_per_minute:         string;
   late_tolerance_minutes:       number;
   single_tap_half_day?:         boolean;  // G17-1
+  ask_missing_out?:             boolean;  // G33-6: Saran SeeGaji asks about a missing pulang
+  ask_missing_out_minutes?:     number;   // G33-6: ... a lone tap this long before the shift
   late_permit_fine?:            boolean;  // G25-5b-3: izin terlambat (disetujui atasan) tetap didenda per menit
   late_rules?:                  LateRuleVersion[];   // G25-5a2: one table with start dates (backend engine.py)
   kasbon_requests?:             Partial<KasbonRulesJson>;   // G29-3: pengajuan kasbon dari HP ({} = OFF)

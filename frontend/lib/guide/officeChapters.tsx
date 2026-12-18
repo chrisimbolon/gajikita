@@ -32,6 +32,7 @@ const PAYROLL_SECTIONS: [string, string][] = [
   ["Uang makan & keterlambatan", "Uang makan dan sarapan, denda terlambat per menit dan toleransinya."],
   ["Terlambat lama & pulang cepat", "Potong ½ atau 1 hari, masing-masing dengan tanggal mulai berlaku."],
   ["Lembur sampai lewat tengah malam", "Besoknya masuk jam berapa (atau libur), menurut jam pulangnya."],
+  ["Jam pulang belum ada", "SeeGaji bertanya ke HR bila jam pulang belum ada dan besoknya ada petunjuk. Seberapa awal tap pagi ditanya."],
   ["Tarif per satuan (kubikasi)", "Tarif per m³ / satuan, siapa yang mencatat di HP, siapa yang berhak menerima."],
   ["Pengajuan kasbon dari HP", "Buka / tutup, siapa yang memutuskan, batas sebulan, tanggal potong."],
   ["BPJS Ketenagakerjaan & UMK", "Dasar iuran, JKK, UMK, batas upah JP."],
@@ -91,7 +92,7 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
             <b>Potong sesuai aturan</b> (memang dipotong), <b>Maafkan</b> (ada alasan), atau <b>Tugas luar</b> (dihitung hadir penuh).
             Bila banyak hari, pakai <b>Catatan HR</b>.</li>
           <li><b>Tidak cocok</b>: dua hal yang tidak mungkin sama-sama benar (mis. masuk padahal cuti). Perbaiki, atau pilih <b>Sudah benar</b>.</li>
-          <li><b>Saran SeeGaji</b>: misalnya tap 02:00 yang sebenarnya jam pulang malam sebelumnya. HR yang memutuskan.</li>
+          <li><b>Saran SeeGaji</b>: misalnya tap 02:00 atau 06:54 yang sebenarnya jam pulang malam sebelumnya, atau jam pulang yang belum ada padahal besoknya datang siang. HR yang memutuskan.</li>
         </Steps>
         <Note>Setiap tombol massal punya <b>Urungkan</b>, dan semua perubahan tercatat (siapa, kapan, apa).</Note>
         <Sub id="payroll">4. Payroll</Sub>

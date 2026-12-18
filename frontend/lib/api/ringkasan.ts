@@ -26,6 +26,7 @@ export interface RkDay {
   note: string; hr_note: HrNote | null;
   chips: RkChip[]; money: RkMoney[]; rupiah: string; why: string[]; conflicts: RkConflict[];
   moved: { event: string; time: string; from: string }[];                         // G21-3b: taps a suggestion moved here
+  filled?: { audit: string; time: string }[];                                     // G33-6: pulang filled in from a suggestion
 }
 
 export interface RkSlipLine { code: string; label: string; amount: string; quantity: string | null; unit: string }
@@ -39,9 +40,10 @@ export type RkMoneyBlock =
 export interface RkAttention { date: string; kind: string; tone: ChipTone; text: string; strong?: string }   // G27-4
 
 /** G21-3a: Saran SeeGaji (s1 night tap is the day before's pulang, s2 lembur without pulang, s3 lone night tap,
- *  s4 leave with taps). kuat = a statement with its evidence, lemah = a question. Read-only until G21-3b. */
+ *  s4 leave with taps; G33-6: s5 lone early tap = yesterday's pulang?, s6 no pulang and late / absent the next day,
+ *  s7 forgiven without pulang). day = the date to show it on (s5 on the 26th belongs to the 25th). kuat = a statement with its evidence, lemah = a question. Read-only until G21-3b. */
 export interface RkSuggestion {
-  id: string; kind: "s1" | "s2" | "s3" | "s4"; kind_label: string; date: string; to_date: string | null; tap: string | null;
+  id: string; kind: "s1" | "s2" | "s3" | "s4" | "s5" | "s6" | "s7"; kind_label: string; date: string; day?: string; to_date: string | null; tap: string | null;
   strength: "kuat" | "lemah"; question: boolean; text: string; evidence: string[]; cost: string;
   prefill: { clock_in: string | null; clock_out: string; source: string; clock_in_source: string } | null;
   conflict_kind?: string;
@@ -77,6 +79,7 @@ export interface Ringkasan {
 export interface SaranPreview {
   changes: { date: string; label: string; before: string; after: string }[];
   net_before: string | null; net_after: string | null; run: string | null;
+  waiting?: string;                                                               // G33-6: lembur HR still has to decide
 }
 export interface SaranDone {
   message: string;
@@ -96,6 +99,10 @@ export const saranApi = {
   async dismiss(employee: string, month: string, id: string): Promise<SaranDone> {
     const { data } = await api.post("/api/hr/attendance/suggestions/dismiss/", { employee, month, id });
     return { message: data.message, payroll: null };
+  },
+  async undoFilled(employee: string, audit: string): Promise<SaranDone> {                           // G33-6
+    const { data } = await api.post("/api/hr/attendance/suggestions/undo/", { employee, audit }, { timeout: 60000 });
+    return data;
   },
   async undo(employee: string, event: string): Promise<SaranDone> {
     const { data } = await api.post("/api/hr/attendance/suggestions/undo/", { employee, event }, { timeout: 60000 });
