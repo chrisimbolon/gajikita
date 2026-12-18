@@ -77,6 +77,10 @@ class PayrollSettings(TenantScopedModel):
     late_tolerance_minutes = models.PositiveSmallIntegerField(default=0)
     # G17-1: DKCB Note sheet "tidak clock out tp ada clock in / tidak clock in tp ada clock out: potong 1/2 hari"
     single_tap_half_day = models.BooleanField(default=False, verbose_name="Tap sekali = potong ½ hari")
+    # G33-6: Saran SeeGaji asks HR about a missing clock-out (attendance/pulang_questions.py). It only asks.
+    ask_missing_out = models.BooleanField(default=True, verbose_name="Tanya HR bila jam pulang belum ada")
+    ask_missing_out_minutes = models.PositiveSmallIntegerField(
+        default=30, verbose_name="Tap pagi ditanya bila lebih awal dari jam masuk (menit)")
     # G25-5b-3 (visit sheet Q41): an approved izin terlambat never cuts ½ / 1 hari; is the per-minute fine still due?
     late_permit_fine = models.BooleanField(default=True,
                                            verbose_name="Izin terlambat (disetujui atasan) tetap didenda per menit")
