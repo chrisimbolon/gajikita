@@ -14,8 +14,10 @@ import {
   AnnualBalance, CALENDAR_KINDS, HalfDayRow, HrLeaveList, Leave, LeaveKind, LeaveMc, LeaveTab, LEAVE_STATUS_STYLE,
   daysText, defaultEnd, hrLeaveApi, periodText,
 } from "@/lib/api/leave";
+import PhoneLeave from "@/components/PhoneLeave";                                          // G34-2
 import { dateTimeWIB, todayISO } from "@/lib/format";
-import { AlertTriangle, FilePlus2, Info, Loader2, Paperclip, Search, X } from "lucide-react";
+import { useView } from "@/lib/useView";                                                  // G34-2
+import { AlertTriangle, ChevronLeft, FilePlus2, Info, Loader2, Paperclip, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -334,7 +336,31 @@ function AttachmentViewer({ leave, onClose }: { leave: Leave; onClose: () => voi
   );
 }
 
+/** G34-2: on a phone first what waits, as cards with big buttons; the full list below stays one tap away. */
 export default function CutiPage() {
+  const phone = useView() === "phone";
+  const [all, setAll] = useState(false);
+  const [viewing, setViewing] = useState<Leave | null>(null);
+  if (!phone) return <CutiTable />;
+  if (all) {
+    return (
+      <>
+        <button type="button" className="btn-ghost decide-wide" onClick={() => setAll(false)} style={{ margin: "0 0 14px" }}>
+          <ChevronLeft size={17} /> Kembali ke yang menunggu
+        </button>
+        <CutiTable />
+      </>
+    );
+  }
+  return (
+    <>
+      <PhoneLeave onAll={() => setAll(true)} onView={setViewing} />
+      {viewing && <AttachmentViewer leave={viewing} onClose={() => setViewing(null)} />}
+    </>
+  );
+}
+
+function CutiTable() {
   const [tab, setTab] = useState<LeaveTab>("pending");
   const [q, setQ] = useState("");
   const [data, setData] = useState<HrLeaveList | null>(null);
