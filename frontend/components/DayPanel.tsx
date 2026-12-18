@@ -71,7 +71,7 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
 
   useEffect(() => {
     if (!row.day_id) return;
-    attendanceApi.day(row.day_id).then((d) => { setDetail(d); setOvertime(d.overtime_approved_minutes ?? d.overtime_proposed_minutes); })
+    attendanceApi.day(row.day_id).then((d) => { setDetail(d); setWaiveLate(!!d.waive_late); /* G34-2: forgiven before: ticked */ setOvertime(d.overtime_approved_minutes ?? d.overtime_proposed_minutes); })
       .catch((err) => setError(readErrors(err).summary)).finally(() => setLoading(false));
   }, [row.day_id]);
 
@@ -91,7 +91,7 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
   // G28-2: after the box saves, read the day again (it may exist only now) and tell the page
   const resolved = async (dayId: string | null) => {
     if (!dayId) { onChanged(view); return; }
-    try { const d = await attendanceApi.day(dayId); setDetail(d); onChanged(d); }
+    try { const d = await attendanceApi.day(dayId); setDetail(d); setWaiveLate(!!d.waive_late); onChanged(d); }
     catch (err) { setError(readErrors(err).summary); }
   };
 
