@@ -20,6 +20,11 @@ export function paidMinutes(minutes: number, mode: string | undefined, rounding:
   return m;
 }
 
+/** What the "Lembur dibayar" box starts with on an open day: the taps' proposal, up to the company limit on a working day. */
+export function proposedPay(proposed: number, restDay: boolean, cap: number | null): number {
+  return cap != null && !restDay ? Math.min(proposed, cap) : proposed;
+}
+
 /** Short name of the rounding, for a hint under the table. */
 export function roundingText(mode: string | undefined, rounding: string | undefined): string {
   if (mode !== "flat") return "PP 35/2021: dibayar per menit, tanpa pembulatan.";

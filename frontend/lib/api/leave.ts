@@ -139,6 +139,15 @@ export interface HrLeaveList extends LeaveChoices {
   requests: Leave[];
 }
 
+// G34-2: waiting requests with what HR needs to decide on a phone. Mirrors backend/apps/leave/waiting.py.
+export interface WaitingLeave extends Leave {
+  info: {
+    balance: { year: number; left: number; over: boolean } | null;      // cuti tahunan only; left = if HR says yes
+    others:  { total: number; rows: { name: string; label: string; waiting: boolean }[] };
+  };
+}
+export interface WaitingLeaveList { total: number; sick_needs_hr: boolean; requests: WaitingLeave[] }
+
 export const LEAVE_STATUS_STYLE: Record<LeaveStatus, { bg: string; fg: string }> = {
   pending:   { bg: "var(--hazard-light)", fg: "var(--hazard-dark)" },
   approved:  { bg: "var(--workshop-lt)", fg: "var(--workshop)" },
@@ -243,6 +252,10 @@ export const hrLeaveApi = {
   },
   async list(status: LeaveTab, q = ""): Promise<HrLeaveList> {
     const { data } = await api.get("/api/hr/leave/", { params: q ? { status, q } : { status } });
+    return data;
+  },
+  async waiting(): Promise<WaitingLeaveList> {                                                     // G34-2
+    const { data } = await api.get("/api/hr/leave/waiting/");
     return data;
   },
   async record(employee: string, body: LeaveInput): Promise<Leave> {
