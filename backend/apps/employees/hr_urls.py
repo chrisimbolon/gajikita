@@ -24,6 +24,7 @@ from apps.payroll.final_pay_views import (FinalPayAttachView, FinalPayDetailView
 from apps.leave.hr_views import HrLeaveAttachmentView, HrLeaveBalanceView, HrLeaveDecideView, HrLeaveListView
 from apps.leave.hr_views import HrLeaveSettingsView                                      # G14-1
 from apps.leave.half_day import HalfDayCancelView, HalfDayView                             # G27-8
+from apps.leave.waiting import HrLeaveWaitingView                                          # G34-2
 
 from .hr_views import EmployeeDetailView, EmployeeListView, EmployeeLoginView, EmployeePinEmailView   # G31-1
 from .bulk_views import BulkAtasanView, BulkPhoneLoginView                                  # G25-0
@@ -127,6 +128,7 @@ urlpatterns = [
     # cuti & izin (G7)
     path("leave/",                             HrLeaveListView.as_view(),       name="hr-leave"),
     path("leave/<uuid:pk>/decide/",            HrLeaveDecideView.as_view(),     name="hr-leave-decide"),
+    path("leave/waiting/",                     HrLeaveWaitingView.as_view(),    name="hr-leave-waiting"),    # G34-2
     path("leave/settings/",                    HrLeaveSettingsView.as_view(),   name="hr-leave-settings"),   # G14-1
     path("leave/half-day/",                    HalfDayView.as_view(),           name="hr-leave-half-day"),   # G27-8
     path("leave/half-day/<uuid:pk>/cancel/",   HalfDayCancelView.as_view(),     name="hr-leave-half-day-cancel"),
