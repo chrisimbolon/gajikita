@@ -249,7 +249,7 @@ class BulkDecideView(APIView):
                 day.decision_note = note
                 day.decided_by, day.decided_at = request.user, now
                 if d["action"] == "approve":
-                    day.waive_late = d["waive_late"]
+                    day.waive_late = d["waive_late"] or day.waive_late     # G34-2: forgiven before stays so
                     # G11b: the cap is for normal working days; on a rest day every hour worked is overtime
                     rest_day = Status.DAY_OFF_WORK in r.tags
                     proposed = r.overtime_proposed_minutes or 0
