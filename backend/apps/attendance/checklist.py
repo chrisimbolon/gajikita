@@ -394,7 +394,7 @@ def build(org, month=None, now=None):
 
 
 def saran_for(org, start, end, cfg, traced):                                               # G21-3a
-    """Saran SeeGaji (s1-s3) for everyone in the period: a soft step, never blocking."""
+    """Saran SeeGaji (s1-s3, s5-s7) for everyone in the period: a soft step, never blocking."""
     from .attendance_log import rates_for
     from .suggestions import for_period
     return for_period(org, start, end, traced, lambda emp: rates_for(emp, cfg))
