@@ -260,6 +260,7 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
                 "late_permit_ok": permit_ok,
                 "hr_fixed": day is not None and (day.hr_in is not None or day.hr_out is not None),
                 "decision": day.decision if day is not None else "", "rejected": rejected,
+                "reason": day.decision_note if day is not None else "",                                  # G33-6
                 "leave_kind": leave[0] if leave else "", "leave_label": label,
                 "absent": absent, "unpaid_leave": bool(r.status == Status.LEAVE and leave and leave[0] in UNPAID_PAY_KINDS),
                 "exempt": r.status == Status.EXEMPT, "meal": meal, "breakfast": got_breakfast, "overtime": ot,

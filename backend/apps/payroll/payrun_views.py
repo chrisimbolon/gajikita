@@ -78,6 +78,12 @@ class SettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Paling lama 240 menit.")
         return v
 
+    def validate_ask_missing_out_minutes(self, v):                                     # G33-6
+        from apps.attendance.pulang_questions import EARLIEST_MINUTES, LATEST_MINUTES
+        if not EARLIEST_MINUTES <= v <= LATEST_MINUTES:
+            raise serializers.ValidationError(f"Isi {EARLIEST_MINUTES} sampai {LATEST_MINUTES} menit.")
+        return v
+
     def validate_overtime_daily_cap_minutes(self, v):                                  # G12g
         if v is not None and not 30 <= v <= 24 * 60:
             raise serializers.ValidationError("Isi 30 sampai 1440 menit, atau kosongkan untuk tanpa batas.")
