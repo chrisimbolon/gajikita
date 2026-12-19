@@ -76,9 +76,9 @@ class RuleTests(SimpleTestCase):
 
     def test_dl_until_the_period_ends(self):
         self.assertIsNone(V.dl_ask_problem(TODAY - timedelta(days=15), TODAY - timedelta(days=15), TODAY, True, "x",
-                                           period_end=date(2026, 10, 25)))
+                                           until=date(2026, 10, 25)))
         self.assertIn("sudah selesai", V.dl_ask_problem(date(2026, 9, 20), date(2026, 9, 20), TODAY, True, "x",
-                                                        period_end=date(2026, 9, 25)))
+                                                        until=date(2026, 9, 25)))
         self.assertIn("2 hari", V.dl_ask_problem(TODAY - timedelta(days=3), TODAY, TODAY, True, "x"))   # no period
 
 

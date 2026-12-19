@@ -78,6 +78,12 @@ class SettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Paling lama 240 menit.")
         return v
 
+    def validate_ask_days_after(self, v):                                              # G35-1
+        from apps.attendance.ask_deadline import MAX_DAYS
+        if v > MAX_DAYS:
+            raise serializers.ValidationError(f"Isi 0 sampai {MAX_DAYS} hari.")
+        return v
+
     def validate_ask_missing_out_minutes(self, v):                                     # G33-6
         from apps.attendance.pulang_questions import EARLIEST_MINUTES, LATEST_MINUTES
         if not EARLIEST_MINUTES <= v <= LATEST_MINUTES:
@@ -196,6 +202,7 @@ def _masa(run, cfg=None):
 
 
 def _run_summary(run, cfg=None):
+    from apps.attendance.ask_deadline import waiting_requests
     lines = list(run.lines.all())
     return {
         **_masa(run, cfg),                                                            # G16-5a
@@ -216,6 +223,9 @@ def _run_summary(run, cfg=None):
         # G13 part 2: what deleting the run would throw away (loan deductions come back by themselves)
         "typed_items": PayRunItem.objects.filter(line__run=run, loan__isnull=True).count(),
         "corrections": sum(1 for l in lines if l.override),
+        # G35-1: requests no atasan answered yet; a warning before locking, never a block
+        "waiting_requests": None if run.is_locked else waiting_requests(run.organization, run.period_start,
+                                                                        run.period_end),
     }
 
 
