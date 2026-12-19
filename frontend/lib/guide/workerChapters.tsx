@@ -43,7 +43,8 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
       <Steps>
         <li>Di halaman <L href="/absen">Absen</L>, tekan <b>Masuk</b> saat datang dan <b>Pulang</b> saat pulang. Pindah tempat kerja: <b>Pindah lokasi</b>.</li>
         <li>HP mengambil foto wajah dan lokasi. Tidak ada sinyal? Absen disimpan di HP dan terkirim sendiri nanti.</li>
-        <li>Lupa absen atau lupa finger? Pakai <b>Lupa finger</b>: pilih masuk / pulang, jamnya, dan alasannya. Atasan yang menyetujui.</li>
+        <li>Lupa absen atau lupa finger? Pakai <b>Lupa finger</b>: pilih masuk / pulang, jamnya, dan alasannya. Atasan yang menyetujui.
+          Batas tanggalnya tertulis di halaman itu.</li>
       </Steps>
     ),
   },
@@ -80,7 +81,7 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
         <li>Buka <L href="/absen/lembur">Lembur</L>. Ada rencana lembur dari atasan? Tekan <b>Ikut lembur</b> (atau <b>Batal ikut</b> selama belum diputuskan).</li>
         <li><b>Lembur saya</b> menunjukkan lembur Anda yang sudah dicatat.</li>
         <li><b>Tugas luar (DL)</b>: di halaman yang sama → <b>Ajukan tugas luar</b> → tanggal dan tugasnya. Atasan yang menyetujui.
-          Lupa mengajukan? Masih bisa sesudahnya, sampai akhir periode gaji tanggal itu.</li>
+          Lupa mengajukan? Masih bisa sesudahnya; batas tanggalnya tertulis di halaman itu.</li>
       </Steps>
     ),
   },

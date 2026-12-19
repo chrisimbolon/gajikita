@@ -32,6 +32,7 @@ const PAYROLL_SECTIONS: [string, string][] = [
   ["Uang makan & keterlambatan", "Uang makan dan sarapan, denda terlambat per menit dan toleransinya."],
   ["Terlambat lama & pulang cepat", "Potong ½ atau 1 hari, masing-masing dengan tanggal mulai berlaku."],
   ["Lembur sampai lewat tengah malam", "Besoknya masuk jam berapa (atau libur), menurut jam pulangnya."],
+  ["Batas pengajuan karyawan", "Berapa hari setelah periode selesai lupa finger dan tugas luar masih bisa diajukan dari HP."],
   ["Jam pulang belum ada", "SeeGaji bertanya ke HR bila jam pulang belum ada dan besoknya ada petunjuk. Seberapa awal tap pagi ditanya."],
   ["Tarif per satuan (kubikasi)", "Tarif per m³ / satuan, siapa yang mencatat di HP, siapa yang berhak menerima."],
   ["Pengajuan kasbon dari HP", "Buka / tutup, siapa yang memutuskan, batas sebulan, tanggal potong."],
