@@ -7,11 +7,11 @@ G25-3 (1 Des 2026) had the atasan create it. G25-3b (1 Des malam, Anthony's WA a
 only approves; final with the atasan, HR approves nothing; a DL day counts as a normal working day with no lembur.
 
   Worker (any employee with an atasan):
-    POST /api/worker/overtime/dl/                      {start_date, end_date, task}   ask (up to DL_LATE_DAYS after)
+    POST /api/worker/overtime/dl/                      {start_date, end_date, task}   ask (until ask_deadline.deadline)
     POST /api/worker/overtime/dl/<id>/withdraw/        take it back while it waits
   Atasan (for his own crew):
     POST /api/worker/overtime/dl/<id>/decide/          {decision: "approved" | "rejected", note}
-    POST /api/worker/overtime/dl/<id>/cancel/          undo his approval (a mistake), within 7 days, not locked
+    POST /api/worker/overtime/dl/<id>/cancel/          undo his approval (a mistake), until HR locks
   GET /api/worker/overtime/ carries "my_dl" (the worker's requests) and team.dl {waiting, recent} (the atasan's).
 
 Approving creates, per date, exactly HR's "Tandai tugas luar" (G17-3): a one-day "tidak wajib absen" with the reason
@@ -36,6 +36,7 @@ from apps.core.audit import record_audit
 from apps.core.models import AuditEntry
 
 from . import supervisor as V
+from .ask_deadline import deadline                                                  # G35-1
 from .models import AttendanceDay, AttendanceExemption, DutyRequest
 from .review_overtime import new_batch
 from .team_verify import _locked_ranges
@@ -83,11 +84,10 @@ def team_dl(me, org, crew, today):
     ids = [e.pk for e in crew]
     if not ids:
         return {"waiting": [], "recent": []}
-    earliest, _ = V.window(today)
     waiting = []
     for x in (DutyRequest.objects.filter(organization=org, employee_id__in=ids, status=DutyRequest.Status.PENDING)
               .select_related("employee").order_by("start", "created_at")[:100]):
-        why = V.dl_decide_problem(x.status, V.DL_ASK_APPROVED, x.start, today) or \
+        why = V.dl_decide_problem(x.status, V.DL_ASK_APPROVED) or \
             (LOCKED if _is_locked(org, x.employee_id, x.start, x.end) else None)
         waiting.append(_row(x, can_decide=why is None, why=why or ""))
     recent = []
@@ -95,7 +95,7 @@ def team_dl(me, org, crew, today):
               .exclude(status=DutyRequest.Status.PENDING).select_related("employee")
               .order_by("-start", "-created_at")[:60]):
         can_cancel = (x.status == DutyRequest.Status.APPROVED and x.decided_by_id == me.user_id
-                      and x.start >= earliest and not _is_locked(org, x.employee_id, x.start, x.end))
+                      and not _is_locked(org, x.employee_id, x.start, x.end))
         recent.append(_row(x, can_cancel=can_cancel))
     return {"waiting": waiting, "recent": recent}
 
@@ -129,10 +129,8 @@ class DLAskView(APIView):
         d = ser.validated_data
         start = d["start_date"]
         end = d.get("end_date") or start
-        from apps.payroll.models import PayrollSettings                                   # G25-5a
-        from apps.payroll.production import period_containing
-        period_end = period_containing(start, PayrollSettings.for_org(me.organization).period_start_day)[1]
-        problem = V.dl_ask_problem(start, end, today, bool(me.mandor_id), d["task"], period_end=period_end)
+        problem = V.dl_ask_problem(start, end, today, bool(me.mandor_id), d["task"],
+                                   until=deadline(me.organization, start))                 # G35-1
         if problem:
             return _bad(problem)
         org = me.organization
@@ -201,7 +199,7 @@ class DLDecideView(APIView):
                 return Response({"success": False, "message": "Pengajuan tidak ditemukan (bukan tim Anda)."},
                                 status=status.HTTP_404_NOT_FOUND)
             emp = x.employee
-            problem = V.dl_decide_problem(x.status, decision, x.start, today)
+            problem = V.dl_decide_problem(x.status, decision)
             if problem:
                 return _bad(problem)
             now = timezone.now()
@@ -266,9 +264,6 @@ class DLCancelView(APIView):
                                 status=status.HTTP_404_NOT_FOUND)
             if x.status != DutyRequest.Status.APPROVED:
                 return _bad("Hanya tugas luar yang sudah disetujui yang bisa dibatalkan.")
-            earliest, _ = V.window(today)
-            if x.start < earliest:
-                return _bad(f"Sudah lebih dari {V.SUSULAN_DAYS} hari. Hubungi HR untuk mengubahnya.")
             emp = x.employee
             if _is_locked(org, emp.pk, x.start, x.end):
                 return _bad(LOCKED)

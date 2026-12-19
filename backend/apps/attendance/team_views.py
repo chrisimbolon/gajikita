@@ -264,11 +264,13 @@ def home(me, brief=False):
             "join_note": why or "",
         })
 
+    from .ask_deadline import open_periods                                              # G35-1
     from .team_dl import my_dl_rows                                                     # G25-3b
     body = {"success": True, "employee": {"id": str(me.pk), "full_name": me.full_name},
             "atasan": me.mandor.full_name if me.mandor_id else None, "is_atasan": bool(crew),
             "plans": plan_cards,
             "my_dl": my_dl_rows(me, today),                                                   # G25-3b
+            "ask_open": open_periods(org, today),                                             # G35-1: for tugas luar
             "mine": [_mine(p, is_locked(p.order)) for p in rows if p.order_id not in open_ids]}
     if crew:
         crew_ids = [e.pk for e in crew]
