@@ -11,7 +11,7 @@ G25-5b-3 (5 Des 2026) — izin terlambat on the phone (/absen/terlambat). The ru
     POST /api/worker/late-permit/<id>/withdraw/      take it back while it waits
   Atasan (for his own crew):
     POST /api/worker/late-permit/<id>/decide/        {decision: "approved" | "rejected", note}
-    POST /api/worker/late-permit/<id>/cancel/        undo his own approval (a mistake) while the period is open
+    POST /api/worker/late-permit/<id>/cancel/        undo his own approval (a mistake) until HR locks the payroll
 
 Nothing is written on the attendance day: the payroll (payrun.collect_numbers) and Siap gajian? read the approved
 permits through approved_map(), so a cancelled permit simply stops counting and a recalculation is always right.
@@ -29,7 +29,6 @@ from rest_framework.views import APIView
 from apps.core.audit import record_audit
 
 from . import late_permit_rules as P
-from .forgot_tap import period_end
 from .models import LatePermitRequest
 from .team_dl import _is_locked
 from .team_views import LOCKED, NOT_ATASAN, _bad, _forbidden, _me_or_403, crew_of
@@ -73,18 +72,16 @@ def home(me, brief=False):
     mine = [_row(x, can_withdraw=x.status == P.PENDING)
             for x in LatePermitRequest.objects.filter(employee=me, date__gte=since).select_related("employee")
             .order_by("-date", "-created_at")[:60]]
-    waiting, recent, ends = [], [], {}
+    waiting, recent = [], []
     if ids:
         for x in waiting_qs.select_related("employee").order_by("date", "created_at")[:100]:
-            end = ends.setdefault(x.date, period_end(me.organization, x.date))
-            why = P.decide_problem(x.status, P.APPROVED, today, end) or \
+            why = P.decide_problem(x.status, P.APPROVED) or \
                 (LOCKED if _is_locked(me.organization, x.employee_id, x.date, x.date) else None)
             waiting.append(_row(x, can_decide=why is None, why=why or ""))
         for x in (LatePermitRequest.objects.filter(organization_id=me.organization_id, employee_id__in=ids,
                                                    date__gte=since).exclude(status=P.PENDING)
                   .select_related("employee").order_by("-date", "-created_at")[:60]):
-            end = ends.setdefault(x.date, period_end(me.organization, x.date))
-            can_cancel = (x.decided_by_id == me.user_id and P.cancel_problem(x.status, today, end) is None
+            can_cancel = (x.decided_by_id == me.user_id and P.cancel_problem(x.status) is None
                           and not _is_locked(me.organization, x.employee_id, x.date, x.date))
             recent.append(_row(x, can_cancel=can_cancel))
     return {"employee": _emp(me), "atasan": me.mandor.full_name if me.mandor_id else None, "is_atasan": bool(ids),
@@ -193,7 +190,7 @@ class LatePermitDecideView(APIView):
                 return Response({"success": False, "message": "Pengajuan tidak ditemukan (bukan tim Anda)."},
                                 status=status.HTTP_404_NOT_FOUND)
             emp = x.employee
-            problem = P.decide_problem(x.status, decision, today, period_end(org, x.date))
+            problem = P.decide_problem(x.status, decision)
             if problem:
                 return _bad(problem)
             if decision == P.APPROVED and _is_locked(org, emp.pk, x.date, x.date):
@@ -229,7 +226,7 @@ class LatePermitCancelView(APIView):
             if x is None or x.decided_by_id != request.user.id:
                 return Response({"success": False, "message": "Pengajuan tidak ditemukan."},
                                 status=status.HTTP_404_NOT_FOUND)
-            problem = P.cancel_problem(x.status, today, period_end(org, x.date))
+            problem = P.cancel_problem(x.status)
             if problem:
                 return _bad(problem)
             emp = x.employee

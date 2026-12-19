@@ -11,7 +11,7 @@ dihitung UL". Pure: plain values in, a message out (None = fine).
     The per-minute fine follows the company setting "Izin terlambat tetap didenda per menit" (default: yes, Q41);
     when it is off, the day counts as not late at all (no fine, tunjangan kehadiran kept).
   * Came later than the approved time: the permit does not apply, the normal rules do (predictable, no partial math).
-  * The atasan decides until the payroll period of that date ends; never on a locked payroll (the views check it).
+  * G35-1: the atasan decides (or undoes his approval) until HR locks the payroll (the views check it).
 """
 from datetime import datetime, timedelta
 
@@ -44,21 +44,17 @@ def ask_problem(d, until, today, has_atasan, reason, shift_start=None, shift_end
     return None
 
 
-def decide_problem(status, decision, today, period_end):
+def decide_problem(status, decision):
     if decision not in DECISIONS:
         return "Pilih Setujui atau Tolak."
     if status != PENDING:
         return "Pengajuan ini sudah diputuskan atau dibatalkan. Muat ulang halaman."
-    if today > period_end:
-        return f"Periode gaji tanggal itu sudah selesai ({period_end:%d-%m-%Y}). Hubungi HR untuk mencatatnya."
     return None
 
 
-def cancel_problem(status, today, period_end):
+def cancel_problem(status):
     if status != APPROVED:
         return "Hanya izin terlambat yang sudah disetujui yang bisa dibatalkan."
-    if today > period_end:
-        return f"Periode gaji tanggal itu sudah selesai ({period_end:%d-%m-%Y}). Hubungi HR untuk mengubahnya."
     return None
 
 
