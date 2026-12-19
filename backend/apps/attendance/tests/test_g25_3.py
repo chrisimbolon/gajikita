@@ -39,11 +39,10 @@ class DLRuleTests(SimpleTestCase):
         self.assertIn("terlalu panjang", V.dl_ask_problem(TODAY, TODAY, TODAY, True, "x" * (V.DL_REASON_MAX + 1)))
 
     def test_deciding(self):
-        self.assertIsNone(V.dl_decide_problem("pending", "approved", TODAY, TODAY))
-        self.assertIsNone(V.dl_decide_problem("pending", "rejected", TODAY - timedelta(days=7), TODAY))
-        self.assertIn("Setujui atau Tolak", V.dl_decide_problem("pending", "maybe", TODAY, TODAY))
-        self.assertIn("sudah diputuskan", V.dl_decide_problem("approved", "approved", TODAY, TODAY))
-        self.assertIn("7 hari", V.dl_decide_problem("pending", "approved", TODAY - timedelta(days=8), TODAY))
+        self.assertIsNone(V.dl_decide_problem("pending", "approved"))                # G35-1: no deadline of its own
+        self.assertIsNone(V.dl_decide_problem("pending", "rejected"))
+        self.assertIn("Setujui atau Tolak", V.dl_decide_problem("pending", "maybe"))
+        self.assertIn("sudah diputuskan", V.dl_decide_problem("approved", "approved"))
 
 
 class TeamDLTests(base.PayRunTests):

@@ -56,13 +56,11 @@ class RuleTests(SimpleTestCase):
         self.assertIn("sebelum jam pulang (17:00)", F.day_problem(F.IN, datetime(2026, 10, 22, 18), None, tout))
 
     def test_deciding_and_cancelling(self):
-        end = date(2026, 10, 31)
-        self.assertIsNone(F.decide_problem(F.PENDING, F.APPROVED, TODAY, end))
-        self.assertIn("Setujui atau Tolak", F.decide_problem(F.PENDING, "maybe", TODAY, end))
-        self.assertIn("sudah diputuskan", F.decide_problem(F.APPROVED, F.APPROVED, TODAY, end))
-        self.assertIn("sudah selesai", F.decide_problem(F.PENDING, F.APPROVED, TODAY, date(2026, 10, 25)))
-        self.assertIsNone(F.cancel_problem(F.APPROVED, TODAY, end))
-        self.assertIn("sudah disetujui", F.cancel_problem(F.REJECTED, TODAY, end))
+        self.assertIsNone(F.decide_problem(F.PENDING, F.APPROVED))                  # G35-1: no deadline of its own
+        self.assertIn("Setujui atau Tolak", F.decide_problem(F.PENDING, "maybe"))
+        self.assertIn("sudah diputuskan", F.decide_problem(F.APPROVED, F.APPROVED))
+        self.assertIsNone(F.cancel_problem(F.APPROVED))
+        self.assertIn("sudah disetujui", F.cancel_problem(F.REJECTED))
 
 
 class ForgotApiTests(base.PayRunTests):
@@ -165,7 +163,8 @@ class ForgotApiTests(base.PayRunTests):
         AttendanceDay.objects.filter(pk=self.day.pk).update(is_locked=True)
         self.assertIn("dikunci", self.ask().data["message"])
         AttendanceDay.objects.filter(pk=self.day.pk).update(is_locked=False)
-        PayrollSettings.objects.filter(organization=self.org).update(period_start_day=26)   # 26 Sep - 25 Okt: over
+        PayrollSettings.objects.filter(organization=self.org).update(period_start_day=26,
+                                                                                     ask_days_after=0)   # 25 Okt: over
         self.assertIn("sudah selesai", self.ask().data["message"])
 
 

@@ -52,10 +52,9 @@ class RuleTests(SimpleTestCase):
         self.assertEqual(engine.late_split(60, 0, P.adjust(60, rules, time(9, 30), came, True)[1]).halves, 0)
 
     def test_deciding(self):
-        end = date(2026, 10, 31)
-        self.assertIsNone(P.decide_problem(P.PENDING, P.APPROVED, TODAY, end))
-        self.assertIn("sudah selesai", P.decide_problem(P.PENDING, P.APPROVED, TODAY, date(2026, 10, 25)))
-        self.assertIn("sudah disetujui", P.cancel_problem(P.PENDING, TODAY, end))
+        self.assertIsNone(P.decide_problem(P.PENDING, P.APPROVED))                  # G35-1: no deadline of its own
+        self.assertIn("sudah diputuskan", P.decide_problem(P.REJECTED, P.APPROVED))
+        self.assertIn("sudah disetujui", P.cancel_problem(P.PENDING))
 
 
 class PayrollTests(telat.PayrollTests):
