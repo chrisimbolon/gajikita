@@ -57,7 +57,14 @@ export interface LeaveChoices {
 
 export interface AnnualBalance { year: number; entitled: number; used: number; left: number; from_date: string;
                                  collective?: number;     // G14-1: cuti bersama days counted in "used"
-                                 long_rest_year?: boolean; long_rest?: LongRestBalance }   // G14-2
+                                 long_rest_year?: boolean; long_rest?: LongRestBalance     // G14-2
+                                 // G36-1: "jar" = the company has its own rule: "left" is what can be taken today
+                                 mode?: "year" | "jar"; needs_opening?: boolean; over?: boolean;
+                                 jars?: { year: number; left: number; until: string }[];
+                                 booked?: number; debt?: number; next?: { date: string; days: number } | null }
+
+/** G36-1: what a cuti tahunan would do. problem = why it can't be asked; null answer = the dates can't be used. */
+export interface AnnualPreview { days: number; before: number | null; after: number | null; problem: string | null }
 
 // G14-2: istirahat panjang, 30 calendar days at every 5 years (UU 27/2026 Pasal 118 ayat 2 c)
 export interface LongRestBalance { on: boolean; from_date: string | null; next_date: string | null;
@@ -117,6 +124,7 @@ export interface MyLeave extends LeaveChoices {
   employee:    { id: string; full_name: string };
   approver:    string | null;
   annual:      AnnualBalance;
+  annual_coming?: string;               // G36-1: the company's rule that has not started yet, in one sentence
   requests:    Leave[];
   is_approver: boolean;
   to_approve:  Leave[];
@@ -219,6 +227,10 @@ export const workerLeaveApi = {
     const { data } = await api.post("/api/worker/leave/", toForm(body), { timeout: 30000 });
     return data;
   },
+  async preview(start: string, end: string, half: boolean): Promise<AnnualPreview | null> {             // G36-1
+    const { data } = await api.get("/api/worker/leave/preview/", { params: { start, end, half } });
+    return data.preview;
+  },
   async cancel(id: string): Promise<Leave> {
     const { data } = await api.post(`/api/worker/leave/${id}/cancel/`);
     return data.leave;
@@ -265,6 +277,10 @@ export const hrLeaveApi = {
   async decide(id: string, action: "approve" | "reject" | "cancel" | "mc", note = "", mc: LeaveMc = ""): Promise<Leave> {
     const { data } = await api.post(`/api/hr/leave/${id}/decide/`, { action, note, mc });     // G25-5b-1: mc
     return data.leave;
+  },
+  async preview(employee: string, start: string, end: string, half: boolean): Promise<AnnualPreview | null> {   // G36-1
+    const { data } = await api.get("/api/hr/leave/preview/", { params: { employee, start, end, half } });
+    return data.preview;
   },
   async balance(employeeId: string): Promise<AnnualBalance> {
     const { data } = await api.get(`/api/hr/leave/balance/${employeeId}/`);

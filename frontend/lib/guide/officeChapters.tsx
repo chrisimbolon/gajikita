@@ -133,6 +133,29 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
     ),
   },
   {
+    id: "cuti-tahunan", title: "Jatah cuti tahunan dan saldo awal",                                   // G36-1
+    lead: "12 hari sekaligus atau 1 hari setiap bulan, kapan sisanya hangus, dan sisa cuti saat aturan mulai.",
+    body: () => (
+      <>
+        <Steps>
+          <li>Buka <L href="/dashboard/cuti/pengaturan">Pengaturan cuti</L> → <b>Jatah cuti tahunan</b>. Pilih cara memberikan
+            cuti, sampai kapan sisanya berlaku, dan mulai kapan. Klik <b>Simpan aturan cuti</b>.</li>
+          <li>Isi <b>Saldo awal</b>: sisa cuti setiap orang pada hari sebelum aturan mulai. Bisa ditempel dari Excel. Semua mulai
+            dari nol? Klik <b>Semua mulai dari 0</b>, lalu simpan.</li>
+          <li>Selesai. Sesudah itu SeeGaji menghitung sendiri; karyawan melihat sisanya di HP.</li>
+        </Steps>
+        <ul style={{ paddingLeft: 20, lineHeight: 1.65 }}>
+          <li>Cuti yang paling dulu hangus selalu dipakai paling dulu.</li>
+          <li>Karyawan baru mendapat 12 hari setelah 12 bulan bekerja, lalu mengikuti aturan perusahaan.</li>
+          <li>Cuti untuk bulan depan boleh diajukan memakai hari yang baru masuk sebelum tanggal cutinya.</li>
+          <li>Saldo awal yang belum diisi bukan 0 dan bukan 12: orang itu belum bisa mengajukan cuti tahunan.</li>
+          <li>Aturan berganti di tahun lain? Pilih 1 Januari tahun itu. Cuti tahun sebelumnya tetap memakai aturan lama.</li>
+        </ul>
+        <Note>Tulis juga aturannya di Peraturan Perusahaan atau perjanjian kerja (UU No. 27/2026 Pasal 118 ayat 7).</Note>
+      </>
+    ),
+  },
+  {
     id: "atasan", title: "Atasan (SPV) dan persetujuan di HP",
     lead: "Sebagian keputusan harian dibuat atasan di HP-nya. HR yang mengatur siapa atasan siapa.",
     body: () => (

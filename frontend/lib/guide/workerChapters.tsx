@@ -68,6 +68,9 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
         <li>Hanya setengah hari? Untuk cuti tahunan dan izin tanpa upah, pilih <b>½ hari</b>, lalu <b>Pagi</b> (datang siang)
           atau <b>Siang</b> (pulang lebih awal), dan isi keterangannya. Tetap absen untuk setengah hari yang Anda masuk:
           tanpa tap sama sekali, setengah hari itu juga dipotong.</li>
+        {/* G36-1 */}
+        <li><b>Sisa cuti</b> tertulis di atas halaman itu. Setelah Anda memilih tanggal, terlihat juga sisanya kalau cuti itu
+          diambil. Ada tulisan <b>pakai sampai</b>? Sesudah tanggal itu sisa cuti dari tahun tersebut hangus.</li>
         <li>Sakit: lampirkan foto surat dokter bila ada.</li>
         <li>Lihat statusnya di halaman yang sama. Atasan Anda juga bisa menyetujui di HP-nya.</li>
       </Steps>
