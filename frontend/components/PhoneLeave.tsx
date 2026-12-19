@@ -41,7 +41,7 @@ function Card({ l, checksMc, step, setStep, busy, error, onDecide, onView }: {
       <ul className="decide-facts">
         {b && (
           <li style={b.over ? { color: "var(--danger)", fontWeight: 700 } : undefined}><CalendarOff size={16} />
-            {b.over ? `Melebihi jatah cuti ${b.year}` : <span>Sisa cuti {b.year} kalau disetujui: <b>{String(b.left).replace(".", ",")} hari</b></span>}</li>
+            {b.over ? "Melebihi sisa cutinya" : <span>Sisa cuti kalau disetujui: <b>{String(b.left).replace(".", ",")} hari</b></span>}</li>
         )}
         <li><Users size={16} />
           <span>{o.total === 0 ? "Tidak ada rekan lain yang cuti di tanggal itu" : (
