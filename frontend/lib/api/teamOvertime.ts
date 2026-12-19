@@ -6,6 +6,7 @@
 // manual log ("Catat dari log", up to 7 days after the work); that record counts as the worker's consent.
 // =============================================================================
 import api from "@/lib/api";
+import type { AskPeriod } from "@/lib/askDeadline";
 
 export type Consent = "yes" | "pending" | "no";
 export type PayAs = "overtime" | "incentive";            // Lab (jam lembur) / Pompa (insentif, bukan jam lembur)
@@ -65,6 +66,7 @@ export interface OvertimeHome {
   is_atasan: boolean;
   plans: PlanCard[];
   my_dl?: DLRequest[];                                                                   // G25-3b
+  ask_open?: AskPeriod[];                                                                // G35-1: for tugas luar
   mine: MyOvertime[];
   team?: {
     crew: CrewMember[]; today: string; earliest: string; latest: string; max_days: number; susulan_days: number;
