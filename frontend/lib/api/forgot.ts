@@ -5,6 +5,7 @@
 // "Lupa finger (disetujui atasan)" at that time, so the day is complete.
 // =============================================================================
 import api from "@/lib/api";
+import type { AskPeriod } from "@/lib/askDeadline";
 
 export type ForgotKind = "in" | "out";
 export type ForgotStatus = "pending" | "approved" | "rejected" | "cancelled";
@@ -28,6 +29,7 @@ export interface ForgotHome {
   employee: { id: string; full_name: string; employee_no: string };
   atasan: string | null; is_atasan: boolean; today: string;
   shift?: { start: string; end: string } | null;          // G25-5b-3: the time field starts at the shift's masuk / pulang
+  ask_open?: AskPeriod[];                                  // G35-1: the periods still open for asking
   mine: ForgotRow[];
   team: { waiting: ForgotRow[]; recent: ForgotRow[] };
   to_decide: number;
