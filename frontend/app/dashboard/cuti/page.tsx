@@ -14,6 +14,7 @@ import {
   AnnualBalance, CALENDAR_KINDS, HalfDayRow, HrLeaveList, Leave, LeaveKind, LeaveMc, LeaveTab, LEAVE_STATUS_STYLE,
   daysText, defaultEnd, hrLeaveApi, periodText,
 } from "@/lib/api/leave";
+import { AnnualEffect, JarLines, useAnnualPreview } from "@/components/AnnualLeft";              // G36-1
 import PhoneLeave from "@/components/PhoneLeave";                                          // G34-2
 import { dateTimeWIB, todayISO } from "@/lib/format";
 import { useView } from "@/lib/useView";                                                  // G34-2
@@ -96,6 +97,9 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
     if (employee) hrLeaveApi.balance(employee).then(setBalance).catch(() => {});
   }, [employee]);
 
+  const effect = useAnnualPreview((s, e, h) => hrLeaveApi.preview(employee, s, e, h), !!employee && kind === "annual",
+                                  start, isHalf ? start : end, isHalf, employee);                      // G36-1
+
   const save = async () => {
     setBusy(true);
     setErrors(null);
@@ -158,7 +162,8 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
           </select>
           {kind === "annual" && balance && (
             <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 4 }}>
-              {balance.long_rest_year ? `Tahun ${balance.year} ada istirahat panjang: tidak ada cuti tahunan (Pasal 118 ayat 4)`
+              {balance.mode === "jar" && (balance.entitled > 0 || balance.needs_opening) ? <JarLines a={balance} />   /* G36-1 */
+                : balance.long_rest_year ? `Tahun ${balance.year} ada istirahat panjang: tidak ada cuti tahunan (Pasal 118 ayat 4)`
                 : balance.entitled > 0 ? `Sisa cuti tahunan ${balance.year}: ${String(balance.left).replace(".", ",")} dari ${balance.entitled} hari`
                                        : `Belum berhak cuti tahunan (mulai ${periodText(balance.from_date, balance.from_date)})`}
             </div>
@@ -237,6 +242,7 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
             </label>
           )}
         </div>
+        {kind === "annual" && <AnnualEffect p={effect} start={start} />}
 
         <label style={{ display: "block", marginBottom: 12 }}>
           <div className="label">{isHalf ? "Alasan (wajib)" : "Keterangan"}</div>

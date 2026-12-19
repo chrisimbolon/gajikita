@@ -10,6 +10,7 @@
 import {
   Leave, LeaveHalf, LeaveInput, LeaveKind, LEAVE_STATUS_STYLE, MyLeave, daysText, periodText, shrinkPhoto, workerLeaveApi,
 } from "@/lib/api/leave";
+import { AnnualEffect, JarLines, useAnnualPreview } from "@/components/AnnualLeft";                     // G36-1
 import { errorMessage } from "@/lib/api/worker";
 import { tokenStorage } from "@/lib/auth";
 import { todayISO } from "@/lib/format";
@@ -134,6 +135,8 @@ export default function CutiPage() {
 
   const canHalf = !!data?.half_kinds?.includes(kind);                                            // G33-3
   const isHalf = canHalf && half;
+  const effect = useAnnualPreview(workerLeaveApi.preview, !!data && kind === "annual", start, isHalf ? start : end, isHalf,
+                                  (data?.requests ?? []).map((r) => r.id + r.status).join());                            // G36-1
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -199,11 +202,12 @@ export default function CutiPage() {
         <div style={{ fontSize: 23, fontWeight: 800, marginTop: 10 }}>Cuti & izin</div>
         <div style={{ fontSize: 13.5, color: "var(--on-dark-muted)" }}>{data.employee.full_name}</div>
         <div style={{ marginTop: 12, background: "rgba(255,255,255,0.10)", borderRadius: 10, padding: "10px 12px", fontSize: 14 }}>
-          {a.entitled > 0 ? (
+          {a.mode === "jar" && (a.entitled > 0 || a.needs_opening) ? <JarLines a={a} dark /> : a.entitled > 0 ? (   /* G36-1 */
             <>Sisa cuti tahunan {a.year}: <b style={{ color: "var(--marigold)", fontSize: 17 }}>{String(a.left).replace(".", ",")}</b> dari {a.entitled} hari</>
           ) : (
             <>Cuti tahunan mulai {periodText(a.from_date, a.from_date)} (setelah 12 bulan bekerja)</>
           )}
+          {data.annual_coming && <div style={{ marginTop: 4, fontSize: 13, color: "var(--on-dark-muted)" }}>{data.annual_coming}</div>}
         </div>
       </div>
 
@@ -316,6 +320,7 @@ export default function CutiPage() {
         </div>
 
         {rule && <div style={{ fontSize: 13, color: "var(--steel)", marginTop: -4, marginBottom: 12 }}>{rule.text}</div>}
+        {kind === "annual" && <AnnualEffect p={effect} start={start} />}
 
         <label style={{ display: "block", marginBottom: 12 }}>
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Keterangan{isHalf ? " (wajib)" : ""}</div>
@@ -338,7 +343,7 @@ export default function CutiPage() {
           </div>
         )}
 
-        <button className="btn-marigold" disabled={busy || (kind === "special" && !special) || (isHalf && (!part || reason.trim().length < 2))} onClick={submit}
+        <button className="btn-marigold" disabled={busy || (kind === "annual" && !!effect?.problem) || (kind === "special" && !special) || (isHalf && (!part || reason.trim().length < 2))} onClick={submit}
                 style={{ width: "100%", justifyContent: "center", padding: "16px 0", fontSize: 17, borderRadius: 14 }}>
           {busy ? <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /> : null} Kirim pengajuan
         </button>

@@ -4,6 +4,7 @@
 // Defaults follow UU No. 27 Tahun 2026; a company may choose otherwise, and the law shows next to each switch.
 // The same rules appear on Payroll -> Aturan perusahaan vs UU.
 // =============================================================================
+import AnnualLeaveSettings from "@/components/AnnualLeaveSettings";                          // G36-1
 import { readErrors } from "@/lib/api/hr";
 import { LeaveSettings, leaveSettingsApi } from "@/lib/api/leave";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
@@ -59,9 +60,11 @@ export default function LeaveSettingsPage() {
         <h1 className="display" style={{ fontSize: 28, textTransform: "none" }}>Pengaturan cuti</h1>
         <Link href="/dashboard/payroll/aturan-uu" style={{ fontSize: 13.5, fontWeight: 600 }}>Aturan perusahaan vs UU →</Link>
       </div>
-      <p style={{ color: "var(--steel)", fontSize: 14, marginTop: 0 }}>
+      <p style={{ color: "var(--steel)", fontSize: 14, margin: "0 0 14px" }}>
         Bawaan SeeGaji mengikuti UU No. 27 Tahun 2026. Perusahaan boleh memilih lain; SeeGaji mencatat siapa yang mengubah.
       </p>
+
+      <AnnualLeaveSettings />
 
       {!form && !message && <div style={{ padding: 24 }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>}
       {form && (
