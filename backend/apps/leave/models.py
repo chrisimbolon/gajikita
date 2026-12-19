@@ -181,3 +181,42 @@ class LeaveSettings(TenantScopedModel):
     def for_org(cls, organization):
         obj, _ = cls.objects.get_or_create(organization=organization)
         return obj
+
+
+class AnnualLeaveRule(TenantScopedModel):
+    """
+    G36-1 (19 Des 2026): how a company gives cuti tahunan, from a date on (annual.py). No row = as before: 12 days on
+    1 January, gone on 31 December. A new rule gets its own row and start, so earlier years keep the rule they had.
+    """
+    class Credit(models.TextChoices):
+        END   = "end",   "Akhir bulan"
+        START = "start", "Awal bulan"
+
+    start        = models.DateField(verbose_name="Mulai berlaku")
+    monthly      = models.BooleanField(default=False, verbose_name="1 hari setiap bulan")
+    credit       = models.CharField(max_length=5, choices=Credit.choices, default=Credit.END, verbose_name="Hari cuti masuk")
+    carry_months = models.PositiveSmallIntegerField(default=0, verbose_name="Sisa berlaku sampai (bulan setelah 31 Desember)")
+    updated_at   = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name        = "Aturan cuti tahunan"
+        verbose_name_plural = "Aturan cuti tahunan"
+        ordering            = ["start"]
+        constraints         = [models.UniqueConstraint(fields=["organization", "start"], name="leave_rule_once")]
+
+
+class AnnualLeaveOpening(TenantScopedModel):
+    """G36-1: saldo awal: the days a worker still had when the company's first rule started, per year they belong to."""
+    employee   = models.ForeignKey("employees.Employee", on_delete=models.CASCADE, related_name="annual_openings")
+    starts_on  = models.DateField(verbose_name="Dihitung untuk aturan mulai")      # another start = fill in again
+    jar_year   = models.PositiveSmallIntegerField(verbose_name="Cuti tahun")
+    days       = models.DecimalField(max_digits=4, decimal_places=1, default=0, verbose_name="Sisa (hari)")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name        = "Saldo awal cuti"
+        verbose_name_plural = "Saldo awal cuti"
+        constraints         = [models.UniqueConstraint(fields=["employee", "starts_on", "jar_year"],
+                                                       name="leave_opening_once")]
