@@ -13,7 +13,7 @@ G25-5b-2 (5 Des 2026) — lupa finger on the phone (/absen/finger). The rules ar
                                                   rules as the POST): the day's taps, "besok (Jum 6 Nov)", or why not
   Atasan (for his own crew):
     POST /api/worker/forgot/<id>/decide/          {decision: "approved" | "rejected", note}
-    POST /api/worker/forgot/<id>/cancel/          undo his own approval (a mistake) while the period is open
+    POST /api/worker/forgot/<id>/cancel/          undo his own approval (a mistake) until HR locks the payroll
 
 Approving adds ONE ClockEvent (source "forgot" = "Lupa finger (disetujui atasan)") at the time asked, on that day,
 so every screen and the payroll read it like any tap: the day is complete; a late time stays late. The tap is
@@ -34,6 +34,7 @@ from rest_framework.views import APIView
 from apps.core.audit import record_audit
 
 from . import forgot_rules as F
+from .ask_deadline import deadline, open_periods                                   # G35-1
 from .models import AttendanceDay, ClockEvent, ForgotTapRequest
 from .review import evaluate
 from .team_dl import _is_locked
@@ -46,12 +47,6 @@ NAMESPACE = uuid.UUID("6f1c2b0e-5b2a-4f7e-9c51-0a5b2f0d6e11")
 
 def _local(dt):
     return timezone.localtime(dt).replace(tzinfo=None) if dt else None
-
-
-def period_end(org, d):
-    from apps.payroll.models import PayrollSettings
-    from apps.payroll.production import period_containing
-    return period_containing(d, PayrollSettings.for_org(org).period_start_day)[1]
 
 
 def day_now(employee, d):
@@ -115,21 +110,19 @@ def home(me, brief=False):
             .order_by("-date", "-created_at")[:60]]
     waiting, recent = [], []
     if ids:
-        ends = {}
         for x in waiting_qs.select_related("employee").order_by("date", "created_at")[:100]:
-            end = ends.setdefault(x.date, period_end(me.organization, x.date))
-            why = F.decide_problem(x.status, F.APPROVED, today, end) or \
+            why = F.decide_problem(x.status, F.APPROVED) or \
                 (LOCKED if _is_locked(me.organization, x.employee_id, x.date, x.date) else None)
             waiting.append(_row(x, can_decide=why is None, why=why or ""))
         for x in (ForgotTapRequest.objects.filter(organization_id=me.organization_id, employee_id__in=ids,
                                                   date__gte=since).exclude(status=F.PENDING)
                   .select_related("employee").order_by("-date", "-created_at")[:60]):
-            end = ends.setdefault(x.date, period_end(me.organization, x.date))
-            can_cancel = (x.decided_by_id == me.user_id and F.cancel_problem(x.status, today, end) is None
+            can_cancel = (x.decided_by_id == me.user_id and F.cancel_problem(x.status) is None
                           and not _is_locked(me.organization, x.employee_id, x.date, x.date))
             recent.append(_row(x, can_cancel=can_cancel))
     return {"employee": _emp(me), "atasan": me.mandor.full_name if me.mandor_id else None, "is_atasan": bool(ids),
-            "today": today.isoformat(), "mine": mine, "team": {"waiting": waiting, "recent": recent},
+            "today": today.isoformat(), "ask_open": open_periods(me.organization, today),             # G35-1
+            "mine": mine, "team": {"waiting": waiting, "recent": recent},
             "to_decide": len([w for w in waiting if w["can_decide"]]),
             "shift": ({"start": f"{me.default_shift.start_time:%H:%M}", "end": f"{me.default_shift.end_time:%H:%M}"}
                       if me.default_shift_id else None)}                                       # G25-5b-3
@@ -172,7 +165,7 @@ class ForgotHomeView(APIView):
         first_in, last_out = day_now(me, d)                                  # G27-5: before the time is read
         at = tap_at(me, d, v["time"].replace(second=0, microsecond=0), kind, first_in)
         problem = F.ask_problem(kind, d, _local(at), _local(timezone.now()), today, bool(me.mandor_id), reason,
-                                period_end(org, d))
+                                deadline(org, d))
         if problem:
             return _bad(problem)
         if _is_locked(org, me.pk, d, d):
@@ -225,7 +218,7 @@ class ForgotCheckView(APIView):
         out["next_day"] = at.date() > d
         out["tap_day"] = F.day_label(at.date()) if out["next_day"] else ""
         out["problem"] = (F.ask_problem(kind, d, at, _local(timezone.now()), today, bool(me.mandor_id), None,
-                                        period_end(me.organization, d))
+                                        deadline(me.organization, d))
                           or (LOCKED if _is_locked(me.organization, me.pk, d, d) else None)
                           or (F.duplicate_text(kind) if ForgotTapRequest.objects.filter(               # G27-6b
                               employee=me, date=d, kind=kind, status__in=[F.PENDING, F.APPROVED]).exists() else None)
@@ -283,7 +276,7 @@ class ForgotDecideView(APIView):
                 return Response({"success": False, "message": "Pengajuan tidak ditemukan (bukan tim Anda)."},
                                 status=status.HTTP_404_NOT_FOUND)
             emp = x.employee
-            problem = F.decide_problem(x.status, decision, today, period_end(org, x.date))
+            problem = F.decide_problem(x.status, decision)
             if problem:
                 return _bad(problem)
             if decision == F.APPROVED:
@@ -335,7 +328,7 @@ class ForgotCancelView(APIView):
             if x is None or x.decided_by_id != request.user.id:
                 return Response({"success": False, "message": "Pengajuan tidak ditemukan."},
                                 status=status.HTTP_404_NOT_FOUND)
-            problem = F.cancel_problem(x.status, today, period_end(org, x.date))
+            problem = F.cancel_problem(x.status)
             if problem:
                 return _bad(problem)
             emp = x.employee

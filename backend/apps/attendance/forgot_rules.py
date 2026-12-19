@@ -8,8 +8,8 @@ phone and the API say the same thing and the rules are tested in seconds.
 
   * One request = ONE missing tap: masuk or pulang, at the time the worker says, with a reason.
   * Only for a day that has the other tap (a day with no tap at all is an absence: HR decides, not the phone).
-  * Asked and decided until the payroll period of that date ends (the same rule as a forgotten DL, G25-5a),
-    never for a time still to come, never on a locked payroll (checked by the views).
+  * G35-1: asked until the company's deadline (ask_deadline.py: the period's end + a company setting); decided and
+    undone until HR locks the payroll (checked by the views). Never for a time still to come.
   * Approved = a tap "Lupa finger (disetujui atasan)" at that time: the day is complete (no "tap sekali" ½ day, the
     tunjangan kehadiran is kept), and a late time is still late, exactly as if the finger had read it.
   * G27-5 (6 Des 2026): a "pulang" EARLIER than that day's masuk is the next morning (Arif, 5 Nov: masuk 08:13,
@@ -17,6 +17,8 @@ phone and the API say the same thing and the rules are tested in seconds.
     that next day's shift starts; the phone shows "besok (Jum 6 Nov)" before sending, the atasan sees it too.
 """
 from datetime import datetime, timedelta
+
+from .ask_deadline import closed_text
 
 IN, OUT = "in", "out"
 KINDS = {IN: "Masuk", OUT: "Pulang"}
@@ -48,9 +50,9 @@ def moment(d, t, kind, shift_start=None, shift_end=None, first_in=None):
     return at
 
 
-def ask_problem(kind, d, at, now, today, has_atasan, reason, period_end):
+def ask_problem(kind, d, at, now, today, has_atasan, reason, until):
     """The worker's "Ajukan lupa finger". at / now: local naive datetimes. reason None = not checked (G27-5: the
-    phone's check before sending)."""
+    phone's check before sending). until: the last day to ask (ask_deadline.deadline)."""
     if not has_atasan:
         return "Anda belum punya atasan di SeeGaji, jadi belum bisa mengajukan lupa finger. Minta HR mengaturnya."
     if kind not in KINDS:
@@ -59,9 +61,8 @@ def ask_problem(kind, d, at, now, today, has_atasan, reason, period_end):
         return "Tanggalnya belum lewat."
     if at > now:
         return "Jamnya belum lewat."
-    if today > period_end:
-        return (f"Periode gaji tanggal itu sudah selesai ({period_end:%d-%m-%Y}). Lupa finger paling lambat diajukan "
-                f"sampai akhir periodenya. Minta atasan Anda menghubungi HR.")
+    if today > until:
+        return closed_text(until)
     if reason is None:
         return None
     text = reason.strip()
@@ -101,21 +102,17 @@ def duplicate_text(kind):
     return f"Sudah ada pengajuan lupa finger {KINDS[kind].lower()} untuk tanggal itu."
 
 
-def decide_problem(status, decision, today, period_end):
-    """The atasan's Setujui / Tolak."""
+def decide_problem(status, decision):
+    """The atasan's Setujui / Tolak: no deadline of its own (G35-1), only a locked payroll stops it."""
     if decision not in DECISIONS:
         return "Pilih Setujui atau Tolak."
     if status != PENDING:
         return "Pengajuan ini sudah diputuskan atau dibatalkan. Muat ulang halaman."
-    if today > period_end:
-        return f"Periode gaji tanggal itu sudah selesai ({period_end:%d-%m-%Y}). Hubungi HR untuk mencatatnya."
     return None
 
 
-def cancel_problem(status, today, period_end):
+def cancel_problem(status):
     """The atasan undoes his own approval (a mistake)."""
     if status != APPROVED:
         return "Hanya lupa finger yang sudah disetujui yang bisa dibatalkan."
-    if today > period_end:
-        return f"Periode gaji tanggal itu sudah selesai ({period_end:%d-%m-%Y}). Hubungi HR untuk mengubahnya."
     return None
