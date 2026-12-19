@@ -40,6 +40,7 @@ export interface PayrollSettings {
   late_fine_per_minute:         string;
   late_tolerance_minutes:       number;
   single_tap_half_day?:         boolean;  // G17-1
+  ask_days_after?:              number;   // G35-1: lupa finger / tugas luar, days after the period
   ask_missing_out?:             boolean;  // G33-6: Saran SeeGaji asks about a missing pulang
   ask_missing_out_minutes?:     number;   // G33-6: ... a lone tap this long before the shift
   late_permit_fine?:            boolean;  // G25-5b-3: izin terlambat (disetujui atasan) tetap didenda per menit
@@ -111,6 +112,7 @@ export interface RunSummary {
   masa_frozen?:  boolean;                 // G16-5a: frozen when the payroll was locked
   masa_rule?:    string;
   corrections?:  number;
+  waiting_requests?: { total: number; text: string } | null;   // G35-1: no atasan answered yet (draft runs)
 }
 
 export interface RegisterColumn { code: string; label: string; side: "earnings" | "deductions" }
