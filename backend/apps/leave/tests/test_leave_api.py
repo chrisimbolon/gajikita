@@ -88,7 +88,8 @@ class LeaveApiTests(APITestCase):
         self.assertEqual(resp.data["leave"]["decided_by"], "Rudi Mandor")
 
         self.as_(self.budi)
-        self.assertEqual(self.client.get(MINE).data["annual"], {"year": 2026, "entitled": 12, "used": 6, "left": 6,
+        self.assertEqual(self.client.get(MINE).data["annual"], {"mode": "year", "over": False, "needs_opening": False,         # G36-1
+                                                                  "year": 2026, "entitled": 12, "used": 6, "left": 6,
                                                                 "collective": 0,          # G14-1
                                                                 "long_rest_year": False,  # G14-2
                                                                 "long_rest": {"on": True, "from_date": None,
