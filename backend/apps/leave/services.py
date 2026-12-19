@@ -17,7 +17,7 @@ from apps.core.audit import record_audit
 from apps.employees.models import Employee
 
 from . import rules
-from .models import HalfDayRequest, LeaveRequest, LeaveSettings
+from .models import AnnualLeaveRule, HalfDayRequest, LeaveRequest, LeaveSettings
 
 ACTIVE = (LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED)
 ATTACHMENT_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
@@ -60,13 +60,18 @@ def holiday_dates(employee, start, end):
     return out
 
 
+def leave_dates(employee, start, end):
+    """The dates a cuti takes: the worker's shift working days, minus Libur days (G14-1: a Libur / cuti bersama day is
+    not a leave day)."""
+    off = holiday_dates(employee, start, end) if end >= start else set()
+    return [d for d in rules.working_dates(start, end, working_days_of(employee)) if d not in off]
+
+
 def count_days(employee, start, end, kind=None):
-    """The worker's shift working days, minus Libur days (G14-1: a Libur / cuti bersama day is not a leave day).
-    G14-2: cuti melahirkan, istirahat keguguran and istirahat panjang are counted in calendar days."""
+    """How many days that is. G14-2: cuti melahirkan, istirahat keguguran and istirahat panjang count calendar days."""
     if kind in rules.CALENDAR_KINDS:
         return rules.calendar_days(start, end)
-    off = holiday_dates(employee, start, end) if end >= start else set()
-    return len([d for d in rules.working_dates(start, end, working_days_of(employee)) if d not in off])
+    return len(leave_dates(employee, start, end))
 
 
 def collective_dates(employee, year, cfg=None):
@@ -89,19 +94,31 @@ def collective_dates(employee, year, cfg=None):
     return sorted(out)
 
 
+def jars_from(employee):
+    """G36-1: from this date the company's rule counts cuti tahunan in jars (annual_book.py); None = it has no rule."""
+    return (AnnualLeaveRule.objects.filter(organization_id=employee.organization_id).order_by("start")
+            .values_list("start", flat=True).first())
+
+
+def _before_jars(rows, employee):
+    """G36-1: only the rows the old count still looks at (their dates are before the company's rule)."""
+    first = jars_from(employee)
+    return rows if first is None else rows.filter(date__lt=first)
+
+
 def half_days_used(employee, year):
     """
     G23-3 (Anthony, 27 Nov 2026, F9 d): a paid ½-day cuti HR set on a day ("½ hari cuti dibayar") takes ½ day of the
     year's cuti tahunan. A rejected day has no ½ day (the decision clears it). -> days (0.5 each).
     """
-    n = AttendanceDay.objects.filter(employee=employee, date__year=year, half_day_leave="paid").count()
-    return n / 2
+    return _before_jars(AttendanceDay.objects.filter(employee=employee, date__year=year, half_day_leave="paid"),
+                        employee).count() / 2
 
 
 def half_days_waiting(employee, year):
     """G33-3: ½ hari cuti asked on the phone and not decided yet: kept aside like any waiting request. -> days."""
-    return HalfDayRequest.objects.filter(employee=employee, date__year=year, kind=HalfDayRequest.Kind.PAID,
-                                         status=HalfDayRequest.Status.PENDING).count() / 2
+    return _before_jars(HalfDayRequest.objects.filter(employee=employee, date__year=year, kind=HalfDayRequest.Kind.PAID,
+                                                      status=HalfDayRequest.Status.PENDING), employee).count() / 2
 
 
 def half_day_in(employee, start, end):
@@ -118,11 +135,23 @@ def tidy_days(value):
     return int(value) if float(value).is_integer() else float(value)
 
 
+def _days_in_jars(employee, requests):
+    """G36-1: of these requests, the days from the start of the company's rule on: the jars count those."""
+    first = jars_from(employee)
+    if first is None:
+        return 0
+    from .annual_book import spread
+    return sum(len([d for d in spread(leave_dates(employee, l.start_date, l.end_date), l.days, l.end_date)
+                    if d >= first]) for l in requests.filter(end_date__gte=first))
+
+
 def annual_used(employee, year, exclude=None):
     qs = LeaveRequest.objects.filter(employee=employee, kind=rules.ANNUAL, status__in=ACTIVE, start_date__year=year)
     if exclude is not None:
         qs = qs.exclude(pk=exclude.pk)
-    return tidy_days((qs.aggregate(n=Sum("days"))["n"] or 0) + len(collective_dates(employee, year))   # G14-1
+    return tidy_days((qs.aggregate(n=Sum("days"))["n"] or 0) - _days_in_jars(employee, qs)             # G36-1
+                     + len([d for d in collective_dates(employee, year)                                # G14-1
+                            if jars_from(employee) is None or d < jars_from(employee)])                # G36-1
                      + half_days_used(employee, year)                                                   # G23-3
                      + half_days_waiting(employee, year))                                               # G33-3
 
@@ -173,18 +202,73 @@ def long_sick_note(employee, period_start, period_end):
     return rules.long_sick_text(first, min(rows[0][1], period_end))
 
 
-def annual_balance(employee, on_date):
+def annual_balance(employee, on_date, end=None):
     """What the phone and HR show: entitled days, used (pending + approved + cuti bersama if the company chose so)
-    and what is left this year."""
+    and what is left this year. G36-1: a company with a rule in force on that date: the jars (annual_book.py), where
+    "left" is what can still be taken on on_date. end: "over" looks at every day from on_date to end."""
+    from .annual_book import open_book                                                  # G36-1
+    book = open_book(employee, on_date)
+    if book is not None:
+        return book.balance(on_date, end)
     entitled = annual_entitled(employee, on_date)                                       # G14-2
     used = annual_used(employee, on_date.year)
     return {
+        "mode": "year", "over": used > entitled, "needs_opening": False,                   # G36-1
         "long_rest_year": took_long_rest(employee, on_date.year),                          # G14-2
         "long_rest": long_rest_balance(employee, on_date),
         "year": on_date.year, "entitled": entitled, "used": used, "left": tidy_days(max(0, entitled - used)),
         "collective": len(collective_dates(employee, on_date.year)),                            # G14-1
         "from_date": rules.one_year_after(employee.join_date).isoformat(),
     }
+
+
+def annual_left_at_exit(employee, end_date):
+    """G36-1: the days to pay out when he leaves (UU 27/2026 Pasal 232 ayat 4): what is really in the jars on his last
+    day. A cuti booked for after that day no longer takes anything."""
+    from .annual_book import open_book
+    book = open_book(employee, end_date)
+    return book.has(end_date) if book is not None else annual_balance(employee, end_date)["left"]
+
+
+def half_day_left(employee, d, without=None):
+    """G36-1: the cuti left for a ½ day on d; without = the ½ day request being decided, whose own ½ day is free."""
+    from .annual_book import open_book
+    book = open_book(employee, d)
+    if book is not None:
+        return book.free(d, without)
+    bal = annual_balance(employee, d)
+    own = 0.5 if without is not None else 0
+    return tidy_days(max(0, bal["entitled"] - bal["used"] + own))
+
+
+def annual_check(employee, start, end, half=False):
+    """
+    G36-1: what a cuti tahunan from start to end would do: {"days", "before": what can be taken on the first day,
+    "after": what is left on the last day when it is taken, "problem": why not, or None}. Both counts are asked when
+    it runs over the start of the company's rule. create_leave refuses with the same problem.
+    """
+    from .annual_book import num, open_book
+    dates = leave_dates(employee, start, end)
+    if not dates:
+        return {"days": 0, "before": None, "after": None, "problem": "Tanggal itu hari libur, tidak perlu cuti."}
+    n = 0.5 if half else 1
+    days, book = tidy_days(len(dates) * n), open_book(employee, dates[-1])
+    first = book.rules[0].start if book is not None else None
+    old = [d for d in dates if first is None or d < first]
+    new = [(d, n) for d in dates if first is not None and d >= first]
+    problem, before, after = None, None, None
+    if old:
+        before = tidy_days(max(0, annual_entitled(employee, old[0]) - annual_used(employee, old[0].year)))
+        after = tidy_days(max(0, before - len(old) * n))
+        if len(old) * n > before:
+            part = "" if not new else f" (untuk tanggal sebelum {first:%d-%m-%Y})"
+            problem = (f"Sisa cuti tahunan {num(before)} hari, pengajuan ini {num(len(old) * n)} hari{part}."
+                       if before > 0 else f"Belum ada sisa cuti tahunan{part}.")
+    if new:
+        problem = problem or book.problem(new, total=len(new) * n)
+        before = book.free(new[0][0]) if before is None else before
+        after = None if problem else book.after(new)
+    return {"days": days, "before": before, "after": None if problem else after, "problem": problem}
 
 
 def recount_leave(organization, start, end):
@@ -248,8 +332,11 @@ def create_leave(*, employee, kind, start, end, actor, special_reason="", reason
         Employee.objects.select_for_update().filter(pk=employee.pk).first()
         days = count_days(employee, start, end, kind) if end >= start else 0                  # G14-2: kind
         annual_left = 0
+        jars = None                                                                       # G36-1
         if kind == rules.ANNUAL and end >= start:
             annual_left = tidy_days(max(0, annual_entitled(employee, start) - annual_used(employee, start.year)))
+            if AnnualLeaveRule.objects.filter(organization=employee.organization, start__lte=end).exists():
+                jars, annual_left = annual_check(employee, start, end), days                # the jars decide below
         cfg = LeaveSettings.for_org(employee.organization)                               # G14-1
         errors = rules.check_request(kind=kind, special_reason=special_reason, start=start, end=end, days=days,
                                      annual_left=annual_left, today=today, by_worker=by_worker,
@@ -257,6 +344,8 @@ def create_leave(*, employee, kind, start, end, actor, special_reason="", reason
                                      reasons=rules.special_reasons(cfg.paternity_extra_days, cfg.menstrual_leave))
         if errors:
             raise LeaveError(errors)
+        if jars and jars["problem"]:                                                       # G36-1
+            raise LeaveError({"end_date": jars["problem"]})
         if kind == rules.SPECIAL and special_reason == rules.MENSTRUAL:                    # G14-1
             if employee.gender != "P":
                 raise LeaveError({"special_reason": "Cuti haid hanya untuk karyawan perempuan. "

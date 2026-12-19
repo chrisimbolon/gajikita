@@ -31,7 +31,7 @@ from apps.employees.models import Employee
 from . import half_day as H
 from . import rules
 from .models import HalfDayRequest, LeaveRequest, LeaveSettings
-from .services import ACTIVE, LOCKED, LeaveError, annual_balance, count_days, tidy_days
+from .services import ACTIVE, LOCKED, LeaveError, annual_balance, count_days, half_day_left
 
 S = HalfDayRequest.Status
 KIND_OF = {rules.ANNUAL: H.PAID, rules.UNPAID: H.UNPAID}                 # the phone's kind -> half_day_leave
@@ -73,8 +73,9 @@ def _locked(x_or_employee, d):
     return _is_locked(x_or_employee.organization, x_or_employee.pk, d, d)
 
 
-def _problem(employee, kind, d, reason, day, *, own=0):
-    """Why this ½ day can't be, with the rules HR's form uses. own: the ½ day this request already keeps aside."""
+def _problem(employee, kind, d, reason, day, *, deciding=None):
+    """Why this ½ day can't be, with the rules HR's form uses. deciding: the waiting request itself; the ½ day it
+    already keeps aside is free for it."""
     bal = annual_balance(employee, d)
     full = LeaveRequest.objects.filter(employee=employee, status__in=ACTIVE, start_date__lte=d, end_date__gte=d).first()
     why = H.problem(kind=kind, d=d, today=timezone.localdate(), joined=employee.join_date,
@@ -82,8 +83,8 @@ def _problem(employee, kind, d, reason, day, *, own=0):
                     full_leave=full.label.lower() if full else "",
                     half_already=bool(day is not None and day.half_day_leave), locked=_locked(employee, d),
                     overtime_open=False,                                    # the day stays undecided: lembur is asked later
-                    annual_left=tidy_days(max(0, bal["entitled"] - bal["used"] + own)), entitled=bal["entitled"],
-                    reason=reason)
+                    annual_left=half_day_left(employee, d, deciding), entitled=bal["entitled"],                # G36-1
+                    reason=reason, needs_opening=bal["needs_opening"])
     if why is None and day is not None and day.decision:
         why = "Hari itu sudah diputuskan HR. Hubungi HR."
     return why
@@ -151,7 +152,7 @@ def decide(x, *, action, actor, note=""):
                     raise LeaveError({"note": "Tulis alasan penolakan."})
                 _finish(x, S.REJECTED, actor, note, "ditolak")
                 return x
-            why = _problem(employee, x.kind, x.date, x.reason, day, own=0.5 if x.kind == H.PAID else 0)
+            why = _problem(employee, x.kind, x.date, x.reason, day, deciding=x.pk)
             if why:
                 raise LeaveError({"message": why})
             if day is None:

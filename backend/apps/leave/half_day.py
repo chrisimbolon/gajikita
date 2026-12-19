@@ -49,7 +49,7 @@ PREFIX = "½ hari: "
 
 
 def problem(*, kind, d, today, joined, left_on, working, full_leave, half_already, locked, overtime_open,
-            annual_left, entitled, reason):
+            annual_left, entitled, reason, needs_opening=False):
     """Pure: why this ½ day can't be recorded, or None. Every input is a plain value (tested without a database)."""
     if kind not in KINDS:
         return "Pilih: ½ hari cuti tahunan atau ½ hari izin tanpa upah."
@@ -70,6 +70,8 @@ def problem(*, kind, d, today, joined, left_on, working, full_leave, half_alread
     if overtime_open:
         return "Hari itu ada lembur yang belum diputuskan. Putuskan lembur dulu di Siap gajian?, lalu catat ½ hari."
     if kind == PAID:
+        if needs_opening:                                                                      # G36-1
+            return ("Saldo awal cuti tahunan belum diisi. HR mengisinya di Cuti & Izin → Pengaturan cuti.")
         if entitled <= 0:
             return "Belum berhak cuti tahunan. Pilih ½ hari izin tanpa upah."
         if annual_left < 0.5:
@@ -144,7 +146,7 @@ class HalfDayView(APIView):
                           full_leave=(full.get_kind_display().lower() if full else ""),
                           half_already=bool(day and day.half_day_leave), locked=bool(day and day.is_locked),
                           overtime_open=_overtime_open(day), annual_left=bal["left"], entitled=bal["entitled"],
-                          reason=reason)
+                          reason=reason, needs_opening=bal["needs_opening"])
             if why:
                 return Response({"success": False, "message": why}, status=status.HTTP_400_BAD_REQUEST)
             if day is None:
