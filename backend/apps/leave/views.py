@@ -22,11 +22,11 @@ from rest_framework.views import APIView
 
 from apps.attendance.views import NOT_AN_EMPLOYEE, _my_employee
 
-from . import half_request, rules
+from . import annual_book, half_request, rules
 from .models import HalfDayRequest, LeaveRequest, LeaveSettings
 from django.db.models import Sum
 
-from .services import (ACTIVE, LeaveError, annual_balance, can_approve_on_phone, create_leave, decide_leave,
+from .services import (ACTIVE, LeaveError, annual_balance, annual_check, can_approve_on_phone, create_leave, decide_leave,
                        sick_needs_hr)
 
 
@@ -133,6 +133,41 @@ class MyLeaveInputSerializer(LeaveInputSerializer):
     half = serializers.ChoiceField(choices=["", *HalfDayRequest.Part.values], required=False, default="")    # G33-3
 
 
+def coming_text(me):
+    """G36-1: "Mulai 01-01-2027: cuti tahunan bertambah 1 hari setiap akhir bulan." until the rule has started."""
+    r = annual_book.coming_rule(me.organization, timezone.localdate())
+    return annual_book.rule_text(r) if r else ""
+
+
+class PreviewInput(serializers.Serializer):
+    start = serializers.DateField()
+    end = serializers.DateField()
+    half = serializers.BooleanField(required=False, default=False)
+
+
+def preview(employee, params):
+    """G36-1: {"days", "before", "after", "problem"} for a cuti tahunan on these dates, or None (dates not usable)."""
+    ser = PreviewInput(data=params)
+    if not ser.is_valid():
+        return None
+    start, half = ser.validated_data["start"], ser.validated_data["half"]
+    end = start if half else ser.validated_data["end"]
+    if end < start or (end - start).days >= rules.MAX_RANGE_DAYS:
+        return None
+    return annual_check(employee, start, end, half=half)
+
+
+class MyLeavePreviewView(APIView):
+    """G36-1: GET /api/worker/leave/preview/?start=&end=&half=  my sisa cuti with and without this cuti (read only)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        me = _my_employee(request.user)
+        if me is None:
+            return Response({"success": False, "message": NOT_AN_EMPLOYEE}, status=status.HTTP_403_FORBIDDEN)
+        return Response({"success": True, "preview": preview(me, request.query_params)})
+
+
 class MyLeaveView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
@@ -155,6 +190,7 @@ class MyLeaveView(APIView):
             "employee": {"id": str(me.id), "full_name": me.full_name},
             "approver": me.mandor.full_name if me.mandor_id else None,
             "annual": annual_balance(me, timezone.localdate()),
+            "annual_coming": coming_text(me),                                                # G36-1
             **choices_payload(me.organization, me),
             "requests": H.merged(rows(mine), H.payloads(half.filter(employee=me)[:30]))[:30],
             "is_approver": me.crew.exists(),

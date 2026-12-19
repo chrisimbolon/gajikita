@@ -37,9 +37,9 @@ def _off_between(org, start, end):
     return sorted(out, key=lambda r: (r[5], r[1], r[3]))                               # approved first, then by name
 
 
-def _balance(employee, on_date):
-    b = annual_balance(employee, on_date)
-    return {"year": b["year"], "left": b["left"], "over": b["used"] > b["entitled"]}
+def _balance(employee, start, end):
+    b = annual_balance(employee, start, end)                                                             # G36-1: end
+    return {"year": b["year"], "left": b["left"], "over": b["over"] or b["needs_opening"]}
 
 
 def waiting_rows(org):
@@ -58,7 +58,7 @@ def waiting_rows(org):
             if emp_id != emp.pk and emp_id not in seen and first <= end and last >= start:
                 seen.add(emp_id)
                 others.append({"name": name, "label": label, "waiting": is_waiting})
-        r["info"] = {"balance": _balance(emp, start) if r["kind"] == rules.ANNUAL else None,
+        r["info"] = {"balance": _balance(emp, start, end) if r["kind"] == rules.ANNUAL else None,
                      "others": {"total": len(others), "rows": others[:OTHERS_LIMIT]}}
     return rows
 
