@@ -23,6 +23,8 @@ from apps.payroll.final_pay_views import (FinalPayAttachView, FinalPayDetailView
                                           FinalPayPreviewView, FinalPayView)
 from apps.leave.hr_views import HrLeaveAttachmentView, HrLeaveBalanceView, HrLeaveDecideView, HrLeaveListView
 from apps.leave.hr_views import HrLeaveSettingsView                                      # G14-1
+from apps.leave.annual_views import (AnnualOpeningView, AnnualRuleCancelView, AnnualRuleSaveView, AnnualRulesView,   # G36-1
+                                     HrLeavePreviewView)
 from apps.leave.half_day import HalfDayCancelView, HalfDayView                             # G27-8
 from apps.leave.waiting import HrLeaveWaitingView                                          # G34-2
 
@@ -130,6 +132,11 @@ urlpatterns = [
     path("leave/<uuid:pk>/decide/",            HrLeaveDecideView.as_view(),     name="hr-leave-decide"),
     path("leave/waiting/",                     HrLeaveWaitingView.as_view(),    name="hr-leave-waiting"),    # G34-2
     path("leave/settings/",                    HrLeaveSettingsView.as_view(),   name="hr-leave-settings"),   # G14-1
+    path("leave/annual/",                      AnnualRulesView.as_view(),       name="hr-leave-annual"),     # G36-1
+    path("leave/annual/rule/",                 AnnualRuleSaveView.as_view(),    name="hr-leave-annual-rule"),
+    path("leave/annual/rule/cancel/",          AnnualRuleCancelView.as_view(),  name="hr-leave-annual-rule-cancel"),
+    path("leave/annual/opening/",              AnnualOpeningView.as_view(),     name="hr-leave-annual-opening"),
+    path("leave/preview/",                     HrLeavePreviewView.as_view(),    name="hr-leave-preview"),    # G36-1
     path("leave/half-day/",                    HalfDayView.as_view(),           name="hr-leave-half-day"),   # G27-8
     path("leave/half-day/<uuid:pk>/cancel/",   HalfDayCancelView.as_view(),     name="hr-leave-half-day-cancel"),
     path("leave/<uuid:pk>/attachment/",        HrLeaveAttachmentView.as_view(), name="hr-leave-attachment"),

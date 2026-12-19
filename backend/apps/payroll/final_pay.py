@@ -289,9 +289,9 @@ def upah_for(employee, cfg, end_date):
 
 
 def leave_left(employee, end_date):
-    from apps.leave.services import annual_balance
+    from apps.leave.services import annual_left_at_exit                    # G36-1
     try:
-        return D(annual_balance(employee, end_date)["left"])
+        return D(str(annual_left_at_exit(employee, end_date)))
     except Exception:                       # no leave data yet: HR types it
         return ZERO
 

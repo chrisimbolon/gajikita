@@ -476,7 +476,7 @@ def apply(org, user, emp, d, v):
         why = H.problem(kind=HALF_OF[kind], d=d, today=timezone.localdate(), joined=emp.join_date,
                         left_on=getattr(emp, "end_date", None), working=True, full_leave="", half_already=False,
                         locked=False, overtime_open=False, annual_left=bal["left"], entitled=bal["entitled"],
-                        reason=reason)
+                        reason=reason, needs_opening=bal["needs_opening"])                             # G36-1
         if why:
             raise Refused(why)
         day.half_day_leave, day.waive_late = HALF_OF[kind], True

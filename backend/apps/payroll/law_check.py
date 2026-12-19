@@ -148,7 +148,16 @@ def separation_row(months, changed=""):
                "Pasal 233", link=SETTINGS_LINK, changed=changed)
 
 
-def annual_leave_row(days=12):
+def annual_leave_row(days=12, rule=None, changed=""):
+    """rule G36-1: the company's own rule in force today (leave/annual.py Rule), None = SeeGaji's default."""
+    if rule is not None:
+        gives = "1 hari setiap bulan (12 hari setahun)" if rule.monthly else f"{days} hari setiap 1 Januari"
+        stays = (f"sisa berlaku sampai {rule.carry_months} bulan setelah akhir tahun" if rule.carry_months
+                 else "sisa hangus di akhir tahun")
+        return Row("annual_leave", OK, "Cuti tahunan", f"{days} hari setelah 12 bulan bekerja, lalu {gives}; {stays}",
+                   "Paling sedikit 12 hari kerja setelah 12 bulan bekerja terus-menerus; pelaksanaannya harus tertulis "
+                   "di perjanjian kerja, Peraturan Perusahaan, atau PKB", "Pasal 118 ayat 5 dan 7", link=LEAVE_LINK,
+                   changed=changed)
     return Row("annual_leave", OK, "Cuti tahunan", f"{days} hari kerja setelah 12 bulan bekerja",
                "Paling sedikit 12 hari kerja setelah 12 bulan bekerja terus-menerus", "Pasal 118 ayat 5",
                link="/dashboard/cuti", link_text="Lihat")
@@ -256,6 +265,8 @@ def build(org, today):
                                                   bpjs_wage__isnull=False)])
     in_jp = active.filter(bpjs_tk_enrolled=True, jp_enrolled=True).count()
     from apps.leave import rules as leave_rules                                               # G14-2
+    from apps.leave.annual import rule_on                                                     # G36-1
+    from apps.leave.annual_book import company_rules
     from apps.leave.models import LeaveRequest
     rests = list(LeaveRequest.objects.filter(organization=org, kind=leave_rules.LONG_REST,
                                              status__in=(LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED))
@@ -282,7 +293,8 @@ def build(org, today):
         overtime_order_row(cfg.overtime_source, _last_change(org, "overtime_source")),               # G17-E1
         overtime_length_row(last_run.name if last_run else "", too_long),                            # G17-E3
         separation_row(cfg.separation_pay_months, _last_change(org, "separation_pay_months")),       # G16-4
-        annual_leave_row(),
+        annual_leave_row(rule=rule_on(company_rules(org), today),                              # G36-1
+                         changed=_last_change(org, "monthly", "leave.annual_rule")),
         collective_row(leave.collective_leave_reduces_annual,
                        _last_change(org, "collective_leave_reduces_annual", "leave.settings")),
         paternity_row(leave.paternity_extra_days, _last_change(org, "paternity_extra_days", "leave.settings")),
