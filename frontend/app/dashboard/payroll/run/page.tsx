@@ -286,7 +286,8 @@ export default function PayRunPage() {
     if (locked) {
       note = window.prompt("Alasan membuka kunci payroll ini:") ?? "";
       if (!note.trim()) return;
-    } else if (!window.confirm(`Kunci ${run.name}? Absensi ${periodLabel(run.period_start, run.period_end)} ikut dikunci dan tidak bisa diubah.`)) {
+    } else if (!window.confirm(`Kunci ${run.name}? Absensi ${periodLabel(run.period_start, run.period_end)} ikut dikunci dan tidak bisa diubah.`
+      + (run.waiting_requests?.total ? `\n\nMasih menunggu atasan: ${run.waiting_requests.text}. Setelah dikunci tidak bisa disetujui lagi.` : ""))) {
       return;
     }
     setBusy(true);
@@ -422,6 +423,12 @@ export default function PayRunPage() {
           <div style={{ fontSize: 12.5, marginTop: 2 }}>
             Klik barisnya. Biasanya absensi yang salah terbaca (terlambat atau tidak hadir), atau potongan lebih besar dari gaji.
           </div>
+        </div>
+      )}
+      {!!run.waiting_requests?.total && (                                                     /* G35-1 */
+        <div style={{ background: "var(--hazard-light)", color: "var(--hazard-dark)", borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 12 }}>
+          <AlertTriangle size={14} style={{ verticalAlign: "-2px" }} /> <b>Masih menunggu atasan: {run.waiting_requests.text}.</b>{" "}
+          Ingatkan atasannya sebelum mengunci; setelah dikunci tidak bisa disetujui lagi. Sudah disetujui? Tekan Hitung ulang.
         </div>
       )}
       {run.warnings > 0 && (

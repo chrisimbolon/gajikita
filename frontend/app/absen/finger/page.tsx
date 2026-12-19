@@ -1,11 +1,12 @@
 "use client";
 // =============================================================================
 // /absen/finger — lupa finger on the phone (G25-5b-2, 5 Des 2026). Mirrors backend/apps/attendance/forgot_tap.py.
-// The worker asks for one missing tap (masuk or pulang, the time, a reason) until the payroll period of that date
-// ends; his atasan approves or refuses here too. Approved = a tap at that time: the day is complete.
+// The worker asks for one missing tap (masuk or pulang, the time, a reason) until the company's deadline (G35-1,
+// AskUntil); his atasan approves or refuses here too. Approved = a tap at that time: the day is complete.
 // G27-5: a pulang earlier than that day's masuk is the next morning (lembur past midnight); the page asks the server
 // (/check/) what the time means and shows "besok (Jum 6 Nov)" or why not, before anything is sent.
 // =============================================================================
+import AskUntil from "@/components/AskUntil";                                             // G35-1
 import { ForgotCheck, ForgotHome, ForgotKind, ForgotRow, forgotApi } from "@/lib/api/forgot";
 import { periodText } from "@/lib/api/leave";
 import { errorMessage } from "@/lib/api/worker";
@@ -181,9 +182,9 @@ export default function FingerPage() {
         ) : (
           <>
             <div style={small}>
-              Untuk satu tap yang terlewat (masuk atau pulang). Diajukan ke atasan Anda ({home.atasan}), paling lambat sampai
-              akhir periode gaji tanggal itu. Disetujui = hari itu lengkap.
+              Untuk satu tap yang terlewat (masuk atau pulang). Diajukan ke atasan Anda ({home.atasan}). Disetujui = hari itu lengkap.
             </div>
+            <AskUntil periods={home.ask_open} />
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
               {(["in", "out"] as ForgotKind[]).map((k) => (
                 <button key={k} className={kind === k ? "btn-rust" : "btn-ghost"} onClick={() => setKind(k)} style={{ padding: "10px 0" }}>

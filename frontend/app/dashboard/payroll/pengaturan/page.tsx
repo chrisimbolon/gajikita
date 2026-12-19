@@ -7,6 +7,8 @@
 import { Employee, hrApi, readErrors } from "@/lib/api/hr";                                  // G26-2: Employee, hrApi
 import { DKCB_NIGHT_RULES, LatePartRule, LateRuleVersion, MASA_LABELS, MasaConfirmNeeded, MasaMode, NightRule,
          PayrollSettings, PieceRateRow, Pph21Readiness, payrollApi } from "@/lib/api/payroll";
+import { lastAskDay, periodOf, shortDay } from "@/lib/askDeadline";                      // G35-1
+import { todayISO } from "@/lib/format";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import KasbonSettings from "@/components/KasbonSettings";                                    // G29-3
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
@@ -112,6 +114,20 @@ function LateRulesEditor({ value, onChange }: { value: LateRuleVersion[]; onChan
         Contoh: mulai tanggal 26, terlambat 61 menit atau lebih (lebih dari 1 jam) = ½ hari. Hari-hari sebelum tanggal mulai tetap
         memakai aturan lama. Payroll yang sudah dikunci tidak ikut berubah; payroll draft ikut setelah Hitung ulang.
       </div>
+    </div>
+  );
+}
+
+/** G35-1: the rule with this company's own dates, while HR types. */
+function AskExample({ startDay, payDay, days }: { startDay: number; payDay: number; days: number }) {
+  if (!(startDay >= 1 && startDay <= 31 && payDay >= 1 && payDay <= 31 && days >= 0 && days <= 31)) return <div />;
+  const p = periodOf(todayISO(), startDay);
+  const { until, capped } = lastAskDay(p.end, payDay, days);
+  return (
+    <div style={{ fontSize: 13.5, background: "var(--paper-2)", borderRadius: 10, padding: "10px 12px", alignSelf: "start" }}>
+      Periode {shortDay(p.start)} – {shortDay(p.end)}: karyawan bisa mengajukan sampai <b>{shortDay(until)}</b>
+      {capped ? " (sehari sebelum gajian)" : ""}.
+      <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 3 }}>Atasan masih bisa memutuskan sampai payroll dikunci.</div>
     </div>
   );
 }
@@ -436,6 +452,13 @@ export default function PayrollSettingsPage() {
           </div>
           {err("night_ot_rules")}
         </div>
+      </Section>
+
+      {/* G35-1 */}
+      <Section title="Batas pengajuan karyawan"
+               hint="Lupa finger dan tugas luar untuk hari yang sudah lewat, diajukan dari HP. Payroll yang sudah dikunci selalu menutup pengajuan.">
+        {number("ask_days_after", "Masih bisa diajukan (hari setelah periode selesai)", "0 = hanya sampai hari terakhir periode.")}
+        <AskExample startDay={Number(form.period_start_day)} payDay={Number(form.pay_day)} days={Number(form.ask_days_after ?? 0)} />
       </Section>
 
       {/* G33-6 */}
