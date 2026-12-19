@@ -3,8 +3,9 @@
 // === frontend/components/MyDL.tsx ===
 // Tugas luar (DL), the worker's side (/absen/lembur). G25-3b (1 Des 2026, Anthony): the worker asks, his atasan
 // approves (final). Mirrors backend/apps/attendance/team_dl.py (DLAskView, DLWithdrawView, my_dl_rows).
-// Up to 2 days after a forgotten DL; "Batal" while it waits.
+// A forgotten DL: until the company's deadline (G35-1, AskUntil); "Batal" while it waits.
 // =============================================================================
+import AskUntil from "@/components/AskUntil";                                             // G35-1
 import { periodText } from "@/lib/api/leave";
 import { OvertimeHome, teamOvertimeApi } from "@/lib/api/teamOvertime";
 import { errorMessage } from "@/lib/api/worker";
@@ -67,7 +68,8 @@ export default function MyDL({ home, onDone }: { home: OvertimeHome; onDone: Don
           <label style={{ display: "block", marginTop: 10 }}><div style={label}>Tugasnya</div>
             <input className="input" value={task} maxLength={188} placeholder="mis. Belanja alat TMS, Standby di office BSP"
                    style={field} onChange={(e) => setTask(e.target.value)} /></label>
-          <div style={{ ...small, marginTop: 6 }}>Lupa mengajukan? Masih bisa sesudahnya, sampai akhir periode gaji tanggal itu.</div>
+          <div style={{ ...small, marginTop: 6 }}>Lupa mengajukan? Masih bisa sesudahnya.</div>
+          <AskUntil periods={home.ask_open} />
           <button className="btn-marigold" disabled={busy || !task.trim()} onClick={ask}
                   style={{ width: "100%", justifyContent: "center", padding: "12px 0", fontSize: 15, borderRadius: 12, marginTop: 10,
                            display: "flex", alignItems: "center", gap: 6 }}>
