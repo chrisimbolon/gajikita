@@ -127,6 +127,7 @@ textarea {
   border: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;   /* G36-5: a wide button keeps its text in the middle */
   gap: 7px;
   transition: background 0.15s ease;
 }
@@ -151,6 +152,7 @@ textarea {
   border: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;   /* G36-5: a wide button keeps its text in the middle */
   gap: 8px;
   transition: filter 0.15s ease;
 }
