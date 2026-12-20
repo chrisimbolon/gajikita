@@ -1,7 +1,7 @@
 "use client";
 // =============================================================================
 // === frontend/components/TeamDL.tsx ===
-// Tugas luar (DL), the atasan's side (/absen/lembur). G25-3b (1 Des 2026, Anthony): the worker asks, the atasan
+// Tugas luar (DL), the atasan's side (/absen/tugas-luar, G36-2; was on /absen/lembur). G25-3b (1 Des 2026, Anthony): the worker asks, the atasan
 // only approves; final with him, HR approves nothing. Mirrors backend/apps/attendance/team_dl.py (team_dl).
 // Approved = a full normal working day, no late fine, no lembur. "Batalkan" undoes his own approval (7 days).
 // =============================================================================
@@ -38,7 +38,7 @@ export default function TeamDL({ home, onDone }: { home: OvertimeHome; onDone: D
   };
   return (
     <div>
-      <div style={{ fontSize: 13, fontWeight: 700, margin: "16px 0 2px" }}>Tugas luar (DL) dari tim</div>
+      <div style={{ fontSize: 13, fontWeight: 700, margin: "0 0 2px" }}>Tugas luar (DL) dari tim</div>
       <div style={small}>Karyawan mengajukan di HP-nya, Anda yang memutuskan. Disetujui = hari kerja normal, tanpa lembur.</div>
       {dl.waiting.length === 0 && <div style={{ ...small, marginTop: 6 }}>Tidak ada pengajuan yang menunggu.</div>}
       {dl.waiting.map((r) => (
