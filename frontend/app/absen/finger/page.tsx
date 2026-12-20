@@ -5,6 +5,8 @@
 // AskUntil); his atasan approves or refuses here too. Approved = a tap at that time: the day is complete.
 // G27-5: a pulang earlier than that day's masuk is the next morning (lembur past midnight); the page asks the server
 // (/check/) what the time means and shows "besok (Jum 6 Nov)" or why not, before anything is sent.
+// G36-6: a day whose machine file isn't in yet is a calm grey "wait", not a red "no tap at all"; both point to Tugas
+// luar, which needs no tap.
 // =============================================================================
 import AskUntil from "@/components/AskUntil";                                             // G35-1
 import { ForgotCheck, ForgotHome, ForgotKind, ForgotRow, forgotApi } from "@/lib/api/forgot";
@@ -201,17 +203,26 @@ export default function FingerPage() {
             {isToday && <div style={{ ...small, marginTop: 6 }}>Untuk hari ini, hanya jam yang sudah lewat.</div>}
             {chk && (                                                                                  /* G27-5 */
               <div style={{ marginTop: 8 }}>
+                {chk.no_data ? (                                                                        /* G36-6 */
+                  <div style={{ background: "var(--paper-2)", borderRadius: 8, padding: "10px 12px", fontSize: 13.5 }}>{chk.problem}</div>
+                ) : (
                 <div style={small}>
                   Tap tercatat hari itu: masuk {chk.first_in ?? "–"} · pulang {chk.last_out ?? "–"}
                   {chk.last_out_day ? ` (${chk.last_out_day})` : ""}
                 </div>
+                )}
                 {chk.next_day && !chk.problem && (
                   <div style={{ marginTop: 6, background: "#FFF4D6", color: "#6A4400", borderRadius: 8, padding: "8px 10px",
                                 fontSize: 14, fontWeight: 700 }}>
                     Pulang {shown} · besok ({chk.tap_day}), lewat tengah malam.
                   </div>
                 )}
-                {chk.problem && <div style={{ marginTop: 6, color: "var(--danger)", fontSize: 13.5, fontWeight: 600 }}>{chk.problem}</div>}
+                {chk.problem && !chk.no_data && <div style={{ marginTop: 6, color: "var(--danger)", fontSize: 13.5, fontWeight: 600 }}>{chk.problem}</div>}
+                {(chk.no_data || chk.no_tap) && (                                                       /* G36-6 */
+                  <div style={{ fontSize: 13.5, marginTop: 8 }}>
+                    Tugas kantor di luar hari itu? <Link href={`/absen/tugas-luar?date=${date}`} style={{ fontWeight: 700 }}>Ajukan Tugas luar</Link>
+                  </div>
+                )}
               </div>
             )}
             <label style={{ display: "block", marginTop: 10 }}><div style={label}>Alasan</div>
