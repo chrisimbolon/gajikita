@@ -7,7 +7,7 @@ import api from "@/lib/api";
 import type { HrNote } from "@/lib/api/attendance";
 
 export type DayKind = "present" | "late" | "absent" | "unpaid" | "leave" | "sick" | "event" | "exempt" | "off"
-  | "pending" | "outside";
+  | "pending" | "nodata" | "outside";
 export type ChipTone = "blue" | "green" | "amber" | "red" | "violet" | "indigo" | "sky" | "slate";
 
 export interface RkChip { key: string; label: string; tone: ChipTone; strong?: string }   // G27-4: part of label to emphasise
@@ -69,6 +69,7 @@ export interface Ringkasan {
     meals: number; breakfasts: number; review_days: number; hr_fixed_days: number;
   };
   kinds: Record<DayKind, string>;
+  machine_gap?: { until_text: string; days_text: string; days: number } | null;    // G36-3: days without a machine file yet
   days: RkDay[];
   attention: RkAttention[];
   suggestions: RkSuggestion[];                                                    // G21-3a
