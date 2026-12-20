@@ -1,7 +1,7 @@
 "use client";
 // =============================================================================
 // === frontend/components/MyDL.tsx ===
-// Tugas luar (DL), the worker's side (/absen/lembur). G25-3b (1 Des 2026, Anthony): the worker asks, his atasan
+// Tugas luar (DL), the worker's side (/absen/tugas-luar, G36-2; was on /absen/lembur). G25-3b (1 Des 2026, Anthony): the worker asks, his atasan
 // approves (final). Mirrors backend/apps/attendance/team_dl.py (DLAskView, DLWithdrawView, my_dl_rows).
 // A forgotten DL: until the company's deadline (G35-1, AskUntil); "Batal" while it waits.
 // =============================================================================
@@ -21,11 +21,12 @@ const label: React.CSSProperties = { fontSize: 13, fontWeight: 600, marginBottom
 const linkBtn: React.CSSProperties = { background: "none", border: "none", color: "var(--steel)", fontSize: 13, padding: 0 };
 const COLOR: Record<string, string> = { approved: "#2E7D4F", rejected: "var(--danger)", cancelled: "var(--steel)", pending: "#9A6700" };
 
-export default function MyDL({ home, onDone }: { home: OvertimeHome; onDone: Done }) {
+/** date (G36-2): opened from a day on the home calendar: the form is open with that day filled in. */
+export default function MyDL({ home, onDone, date }: { home: OvertimeHome; onDone: Done; date?: string | null }) {
   const rows = home.my_dl ?? [];
-  const [open, setOpen] = useState(false);
-  const [start, setStart] = useState(todayISO());
-  const [end, setEnd] = useState(todayISO());
+  const [open, setOpen] = useState(!!date && !!home.atasan);
+  const [start, setStart] = useState(date ?? todayISO());
+  const [end, setEnd] = useState(date ?? todayISO());
   const [task, setTask] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,10 +42,10 @@ export default function MyDL({ home, onDone }: { home: OvertimeHome; onDone: Don
   return (
     <div className="card" style={{ padding: 16, marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div className="label" style={{ margin: 0 }}>Tugas luar (DL) saya</div>
+        <div className="label" style={{ margin: 0 }}>Pengajuan saya</div>
         {!open && home.atasan && (
           <button className="btn-ghost" onClick={() => setOpen(true)}
-                  style={{ padding: "6px 12px", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>
+                  style={{ padding: "6px 12px", fontSize: 13, display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
             <Briefcase size={14} /> Ajukan tugas luar</button>
         )}
       </div>
