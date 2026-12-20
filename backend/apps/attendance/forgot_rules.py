@@ -15,6 +15,8 @@ phone and the API say the same thing and the rules are tested in seconds.
   * G27-5 (6 Des 2026): a "pulang" EARLIER than that day's masuk is the next morning (Arif, 5 Nov: masuk 08:13,
     pengecoran, pulang 02:30 = 6 Nov 02:30), on any shift. Only when it is under 24 hours after masuk and before
     that next day's shift starts; the phone shows "besok (Jum 6 Nov)" before sending, the atasan sees it too.
+  * G36-6 (20 Des 2026): a day without taps AFTER the last machine file is not "no tap at all", only not known yet:
+    no_data_text() says until which day the data goes and to wait, never "minta atasan Anda menghubungi HR".
 """
 from datetime import datetime, timedelta
 
@@ -95,6 +97,12 @@ def day_problem(kind, at, first_in, last_out, next_start=None):
             return (f"Pulang {at:%H:%M} besok ({day_label(at.date())}) sudah lewat jam masuk shift berikutnya "
                     f"({next_start:%H:%M}). Periksa jamnya.")
     return None
+
+
+def no_data_text(covered):
+    """G36-6: covered = the last day his machine's data goes to (coverage.py)."""
+    return (f"Data mesin finger baru sampai {covered.day} {MON[covered.month - 1]}. Tunggu data berikutnya, "
+            "lalu ajukan lagi.")
 
 
 def duplicate_text(kind):
