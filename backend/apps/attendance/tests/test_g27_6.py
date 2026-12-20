@@ -10,8 +10,9 @@ from datetime import date, datetime
 from django.test import SimpleTestCase
 
 from apps.attendance import my_days as M
-from apps.attendance.models import AttendanceDay, ClockEvent
+from apps.attendance.models import AttendanceDay, ClockEvent, DutyRequest
 from apps.attendance.tests import test_g25_5b2 as base
+from apps.payroll.models import PayrollSettings
 from apps.payroll.tests.test_payrun import at
 
 URL = "/api/worker/my-days/"
@@ -86,6 +87,24 @@ class MyDaysApiTests(base.ForgotApiTests):
         self.assertEqual(self.ask(at="17:00").status_code, 201)                          # sent: waiting, no button
         day = {x["date"]: x for x in self.get()["days"]}["2026-10-22"]
         self.assertEqual((day["fix"], day["forgot"]["status"]), (None, "pending"))
+
+    def test_a_day_can_be_asked_as_tugas_luar(self):                                      # G36-2
+        see = lambda: {x["date"]: x for x in self.get()["days"]}["2026-10-22"]
+        self.assertEqual((see()["ask_duty"], see()["duty"]), (True, None))
+        r = self.client.post("/api/worker/overtime/dl/", {"start_date": "2026-10-22", "end_date": "2026-10-22",
+                                                          "task": "Belanja alat"}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual((see()["ask_duty"], see()["duty"]["status"], see()["duty"]["task"]), (False, "pending", "Belanja alat"))
+        DutyRequest.objects.update(status="rejected")                                     # refused: said so, offered again
+        self.assertEqual((see()["ask_duty"], see()["duty"]["status"]), (True, "rejected"))
+        self.assertFalse(any(x["ask_duty"] for x in self.get(self.citra)["days"]))        # no atasan
+
+    def test_the_buttons_stay_until_the_companys_last_day_for_asking(self):               # G36-2
+        PayrollSettings.objects.filter(organization=self.org).update(period_start_day=26, pay_day=5, ask_days_after=0)
+        day = lambda: {x["date"]: x for x in self.get(month="2026-10")["days"]}["2026-10-22"]     # 26 Sep - 25 Okt, today 26 Okt
+        self.assertEqual((day()["fix"], day()["ask_duty"]), (None, False))
+        PayrollSettings.objects.filter(organization=self.org).update(ask_days_after=3)
+        self.assertEqual((day()["fix"], day()["ask_duty"]), ("out", True))
 
     def test_the_calendar_comes_with_its_legend(self):                                    # G33-5
         d = self.get()

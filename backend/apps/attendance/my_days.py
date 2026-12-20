@@ -16,8 +16,11 @@ sees in Rekap Absensi, and fixes a missing tap from the day itself.
     day the last file was imported AND not after the last day that file has taps for.
     G27-6b: a day HR has already corrected (Ubah jam) or decided is known, so it is never grey.
   * A TP / TM day offers "Ajukan lupa finger" (date and masuk / pulang filled in) only while the lupa finger rules
-    allow it: the current, unlocked period (the 25th cut-off), a day already past, an atasan to send it to, and no
-    request for it already waiting or approved. A closed period is read-only.
+    allow it: an unlocked period whose last day for asking has not passed (G35-1, the company's own number of days), a
+    day already past, an atasan to send it to, and no request for it already waiting or approved. A closed period is
+    read-only.
+  * G36-2: a T / PC / TP / TM / A day may have been tugas luar: the day itself offers "Ajukan tugas luar" on the same
+    terms, and shows what the atasan answered.
 """
 from datetime import date as Date, timedelta
 
@@ -27,7 +30,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import AttendanceDay, ClockEvent, ForgotTapRequest
+from .ask_deadline import deadline                                                          # G36-2
+from .models import AttendanceDay, ClockEvent, DutyRequest, ForgotTapRequest
 from .rekap_codes import LEGEND
 
 MON = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
@@ -36,6 +40,7 @@ BACK_PERIODS = 12                                  # how far back the arrows go
 GREY_CODES = {"A", "TP", "TM", ""}                 # what a late machine file can make look wrong
 PRESENT_CODES = {"H", "T", "PC", "LK", "DL"}
 FIX = {"TP": "out", "TM": "in"}
+DUTY_CODES = {"T", "PC", "TP", "TM", "A"}          # G36-2: days that tugas luar could explain
 OPEN = ("pending", "approved")
 NO_DATA = "Belum ada data mesin"
 WORKER_WORDS = {"DL": "Tugas luar / tidak wajib absen (dihitung hadir)"}            # G33-5
@@ -91,6 +96,18 @@ def shape_days(cells, today, covered, can_fix, requests, counted, hr_days=frozen
     return out
 
 
+def add_duty(days, duties, can_ask):
+    """G36-2: tugas luar on each day. duties: [(start, end, {"status", "status_text", "task"})], the newest last.
+    "duty" = the latest answer for that day; "ask_duty" = the button. Pure."""
+    for x in days:
+        d = Date.fromisoformat(x["date"])
+        x["duty"] = next((info for start, end, info in reversed(duties) if start <= d <= end), None)
+        x["ask_duty"] = bool(can_ask and x["code"] in DUTY_CODES and not x["future"]
+                             and (x["duty"] is None or x["duty"]["status"] not in OPEN)
+                             and (x["forgot"] is None or x["forgot"]["status"] not in OPEN))
+    return days
+
+
 def summary(days, annual_left):
     return {
         "present": sum(1 for x in days if x["code"] in PRESENT_CODES),
@@ -134,7 +151,7 @@ def build(me, month=None):
     covered = covered_until(_local(last).date() if last else None, last_day)
 
     locked = bool(_locked_ranges(org, start, end))
-    is_open = end >= today and not locked
+    is_open = today <= deadline(org, end) and not locked                  # G36-2: was end >= today, G35-1's days forgotten
     can_fix = is_open and bool(me.mandor_id)
     status_text = dict(ForgotTapRequest.Status.choices)
     requests = {}                                                         # the latest lupa finger per (date, kind)
@@ -152,6 +169,10 @@ def build(me, month=None):
         k = (Date.fromisoformat(x["date"]), FIX.get(x["code"]))
         if x["forgot"] is None and k in requests:
             x["forgot"] = requests[k]
+    duty_text = dict(DutyRequest.Status.choices)                          # G36-2
+    add_duty(days, [(r.start, r.end, {"status": r.status, "status_text": duty_text[r.status], "task": r.task})
+                    for r in DutyRequest.objects.filter(employee=me, start__lte=end, end__gte=start)
+                    .exclude(status=DutyRequest.Status.CANCELLED).order_by("created_at")], can_fix)
 
     try:
         annual_left = annual_balance(me, min(today, end))["left"]
