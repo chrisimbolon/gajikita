@@ -6,7 +6,7 @@
 // date and masuk / pulang already filled in. Hours only: never rupiah (backend attendance/my_days.py).
 // =============================================================================
 import { MyDay, MyDays as Data, myDaysApi } from "@/lib/api/myDays";
-import { ChevronLeft, ChevronRight, Fingerprint, Loader2 } from "lucide-react";
+import { Briefcase, ChevronLeft, ChevronRight, Fingerprint, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
 
@@ -39,9 +39,10 @@ const nextName = (iso: string) => {                          // the morning afte
   const t = new Date(y, m - 1, d + 1);
   return `${DOW[(t.getDay() + 6) % 7]} ${t.getDate()} ${MON[t.getMonth()]}`;
 };
-const importText = (iso: string) => {
-  const t = new Date(iso);
-  return `${DOW[(t.getDay() + 6) % 7]} ${t.getDate()} ${MON[t.getMonth()]}, ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+/** "2026-12-15" -> "Sel 15 Des" (G36-1d: the last day with machine data, not the moment HR imported the file). */
+const untilText = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${DOW[(new Date(y, m - 1, d).getDay() + 6) % 7]} ${d} ${MON[m - 1]}`;
 };
 
 const chip: CSSProperties = { borderRadius: 999, padding: "4px 10px", fontSize: 12.5, fontWeight: 700, background: "#F1F4F7",
@@ -140,9 +141,9 @@ export default function MyDays() {
           <ChevronRight size={18} />
         </button>
       </div>
-      {data.machine.last_import && (
+      {data.machine.covered_until && (
         <div style={{ fontSize: 12, color: "var(--steel)", textAlign: "center", marginTop: 4 }}>
-          Data mesin finger terakhir: {importText(data.machine.last_import)}
+          Data mesin finger sampai {untilText(data.machine.covered_until)}
         </div>
       )}
 
@@ -218,6 +219,18 @@ export default function MyDays() {
             <Link href={`/absen/finger?date=${day.date}&kind=${day.fix}`} className="btn-marigold"
                   style={{ marginTop: 10, width: "100%", justifyContent: "center", textDecoration: "none", padding: "12px 0", fontSize: 15 }}>
               <Fingerprint size={18} /> Ajukan lupa finger {day.fix === "out" ? "pulang" : "masuk"}
+            </Link>
+          )}
+          {day.duty && (                                                              /* G36-2 */
+            <div style={{ color: day.duty.status === "rejected" ? "#A33025" : day.duty.status === "approved" ? "#2E7D4F" : "#7A4A00", fontWeight: 600 }}>
+              Tugas luar ({day.duty.task}): {day.duty.status === "pending" ? `menunggu ${data.atasan ?? "atasan"}` : day.duty.status_text.toLowerCase()}
+            </div>
+          )}
+          {day.ask_duty && (
+            <Link href={`/absen/tugas-luar?date=${day.date}`} className="btn-ghost"
+                  style={{ marginTop: 10, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+                           textDecoration: "none", padding: "11px 0", fontSize: 15 }}>
+              <Briefcase size={17} /> Tugas luar? Ajukan di sini
             </Link>
           )}
           {!day.fix && !day.forgot && (day.code === "TP" || day.code === "TM") && (
