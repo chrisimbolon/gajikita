@@ -44,7 +44,7 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
         <li>Di halaman <L href="/absen">Absen</L>, tekan <b>Masuk</b> saat datang dan <b>Pulang</b> saat pulang. Pindah tempat kerja: <b>Pindah lokasi</b>.</li>
         <li>HP mengambil foto wajah dan lokasi. Tidak ada sinyal? Absen disimpan di HP dan terkirim sendiri nanti.</li>
         <li>Lupa absen atau lupa finger? Pakai <b>Lupa finger</b>: pilih masuk / pulang, jamnya, dan alasannya. Atasan yang menyetujui.
-          Batas tanggalnya tertulis di halaman itu.</li>
+          Batas tanggalnya tertulis di halaman itu. Data mesin finger untuk hari itu belum masuk? Tunggu dulu, lalu ajukan lagi.</li>
       </Steps>
     ),
   },

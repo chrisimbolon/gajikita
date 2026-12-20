@@ -23,6 +23,8 @@ export interface ForgotRow {
 export interface ForgotCheck {
   date: string; first_in: string | null; last_out: string | null; last_out_day: string;
   next_day: boolean; tap_day: string; problem: string | null;
+  no_data?: boolean;                                       // G36-6: that day's machine file isn't in yet: wait
+  no_tap?: boolean;                                        // G36-6: the file is in, and there is no tap at all
 }
 
 export interface ForgotHome {
