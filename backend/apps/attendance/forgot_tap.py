@@ -10,7 +10,9 @@ G25-5b-2 (5 Des 2026) — lupa finger on the phone (/absen/finger). The rules ar
     POST /api/worker/forgot/                      {date, kind: "in" | "out", time: "HH:MM", reason}
     POST /api/worker/forgot/<id>/withdraw/        take it back while it waits
     GET  /api/worker/forgot/check/?date=&kind=&time=   G27-5: what the asked time means before sending (the same
-                                                  rules as the POST): the day's taps, "besok (Jum 6 Nov)", or why not
+                                                  rules as the POST): the day's taps, "besok (Jum 6 Nov)", or why not.
+                                                  G36-6: no_data = the machine file of that day isn't in yet;
+                                                  no_tap = the file is in and there is really no tap
   Atasan (for his own crew):
     POST /api/worker/forgot/<id>/decide/          {decision: "approved" | "rejected", note}
     POST /api/worker/forgot/<id>/cancel/          undo his own approval (a mistake) until HR locks the payroll
@@ -35,6 +37,7 @@ from apps.core.audit import record_audit
 
 from . import forgot_rules as F
 from .ask_deadline import deadline, open_periods                                   # G35-1
+from .coverage import covered_by_worker                                         # G36-6
 from .models import AttendanceDay, ClockEvent, ForgotTapRequest
 from .review import evaluate
 from .team_dl import _is_locked
@@ -83,6 +86,20 @@ def when(x):
     tap = _local(x.occurred_at)
     nxt = bool(tap and tap.date() > x.date)
     return {"next_day": nxt, "tap_day": F.day_label(tap.date()) if nxt else ""}
+
+
+def no_data(me, d, first_in, last_out, today):
+    """G36-6: the text when a day has no tap only because the machine file isn't in yet, else None. Not for a day to
+    come, a day HR decided, or a period that is closed or locked: those have their own answer."""
+    if first_in is not None or last_out is not None or d > today or not me.mandor_id:
+        return None
+    covered = covered_by_worker(me.organization, [me.pk], today)[me.pk]
+    if covered is None or d <= covered or today > deadline(me.organization, d):
+        return None
+    if _is_locked(me.organization, me.pk, d, d) \
+            or AttendanceDay.objects.filter(employee=me, date=d).exclude(decision="").exists():
+        return None
+    return F.no_data_text(covered)
 
 
 def _emp(e):
@@ -164,8 +181,8 @@ class ForgotHomeView(APIView):
         today = timezone.localdate()
         first_in, last_out = day_now(me, d)                                  # G27-5: before the time is read
         at = tap_at(me, d, v["time"].replace(second=0, microsecond=0), kind, first_in)
-        problem = F.ask_problem(kind, d, _local(at), _local(timezone.now()), today, bool(me.mandor_id), reason,
-                                deadline(org, d))
+        problem = no_data(me, d, first_in, last_out, today) or F.ask_problem(                     # G36-6
+            kind, d, _local(at), _local(timezone.now()), today, bool(me.mandor_id), reason, deadline(org, d))
         if problem:
             return _bad(problem)
         if _is_locked(org, me.pk, d, d):
@@ -211,7 +228,11 @@ class ForgotCheckView(APIView):
         out = {"date": d.isoformat(), "first_in": f"{first_in:%H:%M}" if first_in else None,
                "last_out": f"{last_out:%H:%M}" if last_out else None,
                "last_out_day": (F.day_label(last_out.date()) if last_out and last_out.date() > d else ""),
-               "next_day": False, "tap_day": "", "problem": None}
+               "next_day": False, "tap_day": "", "problem": None, "no_data": False, "no_tap": False}
+        wait = no_data(me, d, first_in, last_out, today)                                       # G36-6: whatever the time
+        if wait:
+            out["problem"], out["no_data"] = wait, True
+            return Response(out)
         if t is None:
             return Response(out)
         at = _local(tap_at(me, d, t, kind, first_in))
@@ -223,6 +244,7 @@ class ForgotCheckView(APIView):
                           or (F.duplicate_text(kind) if ForgotTapRequest.objects.filter(               # G27-6b
                               employee=me, date=d, kind=kind, status__in=[F.PENDING, F.APPROVED]).exists() else None)
                           or F.day_problem(kind, at, first_in, last_out, next_start(me, d)))
+        out["no_tap"] = first_in is None and last_out is None and out["problem"] == F.day_problem(kind, at, None, None)
         return Response(out)
 
 
