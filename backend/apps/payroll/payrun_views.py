@@ -203,6 +203,7 @@ def _masa(run, cfg=None):
 
 def _run_summary(run, cfg=None):
     from apps.attendance.ask_deadline import waiting_requests
+    from apps.attendance.coverage import gap                                                   # G36-3
     lines = list(run.lines.all())
     return {
         **_masa(run, cfg),                                                            # G16-5a
@@ -226,6 +227,8 @@ def _run_summary(run, cfg=None):
         # G35-1: requests no atasan answered yet; a warning before locking, never a block
         "waiting_requests": None if run.is_locked else waiting_requests(run.organization, run.period_start,
                                                                         run.period_end),
+        # G36-3: days counted as absent only because the machine file isn't in yet; also a warning, never a block
+        "machine_gap": None if run.is_locked else gap(run.organization, run.period_start, run.period_end),
     }
 
 
@@ -277,6 +280,17 @@ class RunListView(APIView):
         except PayrollError as err:
             return _error(str(err))
         return Response({"success": True, "run": _run_summary(run)}, status=status.HTTP_201_CREATED)
+
+
+class MachineGapView(APIView):
+    """G36-3: GET ?month=YYYY-MM, asked by the Payroll page before it makes a run: is the machine file complete?"""
+    permission_classes = [IsCompanyHR]
+
+    def get(self, request):
+        from apps.attendance.coverage import gap
+        from apps.attendance.review_bulk import _period
+        _, start, end = _period(request.hr_org, request.query_params.get("month"))
+        return Response({"success": True, "machine_gap": gap(request.hr_org, start, end)})
 
 
 class RunDetailView(APIView):
