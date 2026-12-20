@@ -287,7 +287,8 @@ export default function PayRunPage() {
       note = window.prompt("Alasan membuka kunci payroll ini:") ?? "";
       if (!note.trim()) return;
     } else if (!window.confirm(`Kunci ${run.name}? Absensi ${periodLabel(run.period_start, run.period_end)} ikut dikunci dan tidak bisa diubah.`
-      + (run.waiting_requests?.total ? `\n\nMasih menunggu atasan: ${run.waiting_requests.text}. Setelah dikunci tidak bisa disetujui lagi.` : ""))) {
+      + (run.waiting_requests?.total ? `\n\nMasih menunggu atasan: ${run.waiting_requests.text}. Setelah dikunci tidak bisa disetujui lagi.` : "")
+      + (run.machine_gap ? `\n\nData mesin finger baru sampai ${run.machine_gap.until_text}: ${run.machine_gap.days_text} (${run.machine_gap.people} karyawan) terpotong sebagai tidak hadir atau ½ hari.` : ""))) {   // G36-3
       return;
     }
     setBusy(true);
@@ -429,6 +430,14 @@ export default function PayRunPage() {
         <div style={{ background: "var(--hazard-light)", color: "var(--hazard-dark)", borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 12 }}>
           <AlertTriangle size={14} style={{ verticalAlign: "-2px" }} /> <b>Masih menunggu atasan: {run.waiting_requests.text}.</b>{" "}
           Ingatkan atasannya sebelum mengunci; setelah dikunci tidak bisa disetujui lagi. Sudah disetujui? Tekan Hitung ulang.
+        </div>
+      )}
+      {run.machine_gap && (                                                                  /* G36-3 */
+        <div style={{ background: "var(--danger-light)", color: "var(--danger)", borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 12 }}>
+          <AlertTriangle size={14} style={{ verticalAlign: "-2px" }} /> <b>Data mesin finger baru sampai {run.machine_gap.until_text}.</b>{" "}
+          {run.machine_gap.days_text} belum ada datanya, jadi {run.machine_gap.people} karyawan dihitung tidak hadir atau ½ hari.
+          Impor file mesin terbaru di <Link href="/dashboard/absensi/tinjau" style={{ color: "inherit", fontWeight: 700 }}>Perlu Tinjau</Link>, lalu
+          tekan Hitung ulang di sini.
         </div>
       )}
       {run.warnings > 0 && (

@@ -29,6 +29,10 @@ export default function PayrollPage() {
     setBusy(true);
     setError(null);
     try {
+      const gap = await payrollApi.machineGap(month).catch(() => null);                        // G36-3: a warning only
+      if (gap && !window.confirm(`Data mesin finger baru sampai ${gap.until_text}.\n\nKalau dihitung sekarang, ${gap.days_text} `
+          + `(${gap.people} karyawan) terpotong sebagai tidak hadir atau ½ hari. Lebih baik impor file mesin terbaru dulu.\n\n`
+          + "Tetap hitung? Bisa dihitung ulang nanti.")) { setBusy(false); return; }
       const run = await payrollApi.createRun(month);
       window.location.href = `/dashboard/payroll/run?id=${run.id}`;
     } catch (err) {

@@ -42,9 +42,10 @@ const KIND_STYLE: Record<DayKind, { bg: string; fg: string; ring?: string }> = {
   exempt:  { bg: "#E7F1FB", fg: "#173A57" },
   off:     { bg: "#F7F8FA", fg: "#8A97A5" },
   pending: { bg: "#FFFFFF", fg: "#A3AFBB" },
+  nodata:  { bg: "#ECEFF3", fg: "#5B6B7B" },                                              // G36-3
   outside: { bg: "#FFFFFF", fg: "#C3CBD4" },
 };
-const KIND_ORDER: DayKind[] = ["present", "late", "absent", "unpaid", "leave", "sick", "event", "exempt", "off"];
+const KIND_ORDER: DayKind[] = ["present", "late", "absent", "unpaid", "leave", "sick", "event", "exempt", "nodata", "off"];
 
 const TONE: Record<ChipTone, { bg: string; fg: string }> = {
   blue:   { bg: "#E4EEFB", fg: "#123E78" },
@@ -684,6 +685,15 @@ export default function RingkasanPage() {
           {/* money */}
           <div>
             <Money data={data} />
+            {data.machine_gap && (                                                                  // G36-3
+              <div style={{ marginTop: 10, background: "#ECEFF3", border: `1px solid #D5DCE4`, color: "#36424F", borderRadius: 12,
+                            padding: "9px 12px", fontSize: 13.5 }}>
+                <Info size={14} style={{ verticalAlign: "-2px" }} /> <b>Data mesin finger sampai {data.machine_gap.until_text}.</b>{" "}
+                {data.machine_gap.days_text} belum dinilai ({data.machine_gap.days} hari kerja).{" "}
+                {data.run && !data.run.locked ? <>Slip di atas bisa memotong hari itu: impor file mesin terbaru, lalu <b>Hitung ulang</b>.</>
+                  : !data.run && "Belum ada potongan untuk hari itu."}
+              </div>
+            )}
             <NoticeBar notice={notice} />
             <SlipCheck data={data} busy={recalcing} onRecalc={() => recalc("")} />
           </div>
@@ -799,7 +809,7 @@ export default function RingkasanPage() {
                 {data.days.map((d) => {
                   const on = d.date === picked;
                   const r = Number(d.rupiah);
-                  const quiet = d.kind === "off" || d.kind === "outside" || d.kind === "pending";
+                  const quiet = d.kind === "off" || d.kind === "outside" || d.kind === "pending" || d.kind === "nodata";
                   return (
                     <button key={d.date} id={`rk-${d.date}`} type="button" onClick={() => { setPicked(d.date); setEdit(false); }}
                             style={{ display: "grid", gridTemplateColumns: "60px minmax(0, 1fr) 92px", alignItems: "start", gap: "4px 12px",
