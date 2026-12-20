@@ -4,6 +4,8 @@
 // Only for the employees HR named as operator of a rate "Diisi lewat: Produksi" (Pengaturan payroll). Per jenis:
 // enter date, person, quantity (No. DO / note optional); the last 40 days by date, with "Hapus" while the payroll
 // of that date is open. Quantities only: no rupiah on this page.
+// G36-4 (20 Des 2026): "Sudah dicatat" starts folded (the latest day in one line); unfolded, every day is one line
+// with its total and number of people, the newest one open.
 // =============================================================================
 import ProductionDayGrid from "@/components/ProductionDayGrid";                            // G26-3
 import ProductionEntryForm from "@/components/ProductionEntryForm";
@@ -11,13 +13,19 @@ import { periodText } from "@/lib/api/leave";
 import { DayBody, EntryBody, OperatorHome, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
 import { errorMessage } from "@/lib/api/worker";
 import { tokenStorage } from "@/lib/auth";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 interface Notice { tone: "ok" | "error"; text: string }
 const small: React.CSSProperties = { fontSize: 13, color: "var(--steel)" };
 const linkBtn: React.CSSProperties = { background: "none", border: "none", color: "var(--danger)", fontSize: 13, padding: 0 };
+const foldBtn: React.CSSProperties = { display: "flex", width: "100%", alignItems: "center", gap: 8, background: "none", border: "none",
+                                       padding: "10px 0", margin: 0, font: "inherit", color: "inherit", textAlign: "left", cursor: "pointer" };
+
+function Arrow({ open }: { open: boolean }) {                                                // G36-4
+  return <ChevronDown size={18} aria-hidden="true" style={{ flexShrink: 0, color: "var(--steel)", transform: open ? "rotate(180deg)" : undefined }} />;
+}
 
 export default function ProduksiPage() {
   const [home, setHome] = useState<OperatorHome | null>(null);
@@ -25,6 +33,8 @@ export default function ProduksiPage() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [mode, setMode] = useState<"day" | "one">("day");                                  // G26-3
+  const [listOpen, setListOpen] = useState(false);                                         // G36-4: "Sudah dicatat"
+  const [dayOpen, setDayOpen] = useState<Record<string, boolean>>({});                     // jenis + date -> his choice
 
   const load = useCallback(async () => {
     try { setHome(await productionApi.home()); }
@@ -137,14 +147,32 @@ export default function ProduksiPage() {
           </div>
 
           <div className="card" style={{ padding: 16 }}>
-            <div className="label" style={{ marginBottom: 2 }}>Sudah dicatat (40 hari terakhir)</div>
-            {days.length === 0 && <div style={{ ...small, marginTop: 6 }}>Belum ada.</div>}
-            {days.map((d) => (
-              <div key={d.date} style={{ marginTop: 10 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 14 }}>
-                  <span>{periodText(d.date, d.date)}</span><span>{qtyText(d.total)} {jenis.unit}</span>
-                </div>
-                {d.items.map((x) => (
+            <button type="button" onClick={() => setListOpen(!listOpen)} aria-expanded={listOpen} aria-controls="sudah-dicatat"
+                    style={{ ...foldBtn, padding: 0 }}>                                      {/* G36-4 */}
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span className="label" style={{ display: "block", marginBottom: 2 }}>Sudah dicatat (40 hari terakhir)</span>
+                <span style={small}>
+                  {days.length === 0 ? "Belum ada."
+                    : <>{days.length} hari · terakhir {periodText(days[0].date, days[0].date)}: {qtyText(days[0].total)} {jenis.unit}</>}
+                </span>
+              </span>
+              <Arrow open={listOpen} />
+            </button>
+            <div id="sudah-dicatat" hidden={!listOpen}>
+            {days.map((d, i) => {
+              const key = `${jenis.code} ${d.date}`;
+              const open = dayOpen[key] ?? i === 0;
+              const people = new Set(d.items.map((x) => x.employee.id)).size;
+              return (
+              <div key={d.date} style={{ borderTop: "1px solid var(--line)", marginTop: i === 0 ? 12 : 0 }}>
+                <button type="button" onClick={() => setDayOpen({ ...dayOpen, [key]: !open })} aria-expanded={open} style={foldBtn}>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>
+                    <b>{periodText(d.date, d.date)}</b> <span style={small}>· {people} orang</span>
+                  </span>
+                  <b style={{ fontSize: 14, whiteSpace: "nowrap" }}>{qtyText(d.total)} {jenis.unit}</b>
+                  <Arrow open={open} />
+                </button>
+                {open && d.items.map((x) => (
                   <div key={x.id} style={{ padding: "8px 0", borderTop: "1px solid var(--line)", display: "flex", justifyContent: "space-between", gap: 8 }}>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>{x.employee.full_name}</div>
@@ -161,7 +189,9 @@ export default function ProduksiPage() {
                   </div>
                 ))}
               </div>
-            ))}
+              );
+            })}
+            </div>
           </div>
         </>
       )}
