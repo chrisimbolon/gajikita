@@ -18,7 +18,7 @@ import {
 } from "@/lib/attendance";
 import { tokenStorage } from "@/lib/auth";
 import { workerLeaveApi } from "@/lib/api/leave";
-import { CalendarOff, ChevronRight, Clock, CloudOff, Fingerprint, Loader2, LogIn, LogOut, MapPin, Navigation, Repeat, Timer, Truck } from "lucide-react";
+import { Briefcase, CalendarOff, ChevronRight, Clock, CloudOff, Fingerprint, Loader2, LogIn, LogOut, MapPin, Navigation, Repeat, Timer, Truck } from "lucide-react";
 import { forgotApi } from "@/lib/api/forgot";                                              // G25-5b-2
 import MyDays from "@/components/MyDays";                                                  // G27-6
 import { latePermitApi } from "@/lib/api/latePermit";                                      // G25-5b-3
@@ -64,6 +64,7 @@ export default function AbsenPage() {
   const flushing = useRef(false);
   const [leaveWaiting, setLeaveWaiting] = useState(0);     // site manager: crew leave requests waiting (G7)
   const [otAnswer, setOtAnswer] = useState(0);             // G25-1: lembur waiting for me (G25-1b: + rencana, decisions)
+  const [dlWaiting, setDlWaiting] = useState(0);           // G36-2: tugas luar of my crew waiting for me
   const [operatorOf, setOperatorOf] = useState(0);         // G26-2: the Produksi jenis I fill in
   const [forgotWaiting, setForgotWaiting] = useState(0);   // G25-5b-2: lupa finger of my crew waiting for me
   const [permitWaiting, setPermitWaiting] = useState(0);   // G25-5b-3: izin terlambat of my crew waiting for me
@@ -75,7 +76,10 @@ export default function AbsenPage() {
     forgotApi.brief().then(setForgotWaiting).catch(() => { /* no signal: no badge */ });               // G25-5b-2
     latePermitApi.brief().then(setPermitWaiting).catch(() => { /* no signal: no badge */ });           // G25-5b-3
     kasbonApi.brief().then(setKasbon).catch(() => { /* no signal: no card */ });                       // G29-2
-    teamOvertimeApi.brief().then((b) => setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0) + (b.to_verify ?? 0) + (b.to_dl ?? 0)))   // G25-3b
+    teamOvertimeApi.brief().then((b) => {
+      setOtAnswer(b.to_answer + (b.to_join ?? 0) + (b.to_decide ?? 0) + (b.to_verify ?? 0));
+      setDlWaiting(b.to_dl ?? 0);                                                                    // G36-2: its own card
+    })
       .catch(() => { /* no signal: no badge */ });
     productionApi.brief().then(setOperatorOf).catch(() => { /* no signal: no card */ });              // G26-2
   }, []);
@@ -328,11 +332,26 @@ export default function AbsenPage() {
         <Timer size={20} style={{ color: "var(--midnight)" }} />
         <div style={{ flexGrow: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>Lembur</div>
-          <div style={{ fontSize: 13, color: "var(--steel)" }}>Lembur dan tugas luar (DL)</div>
+          <div style={{ fontSize: 13, color: "var(--steel)" }}>Rencana lembur dan lembur Anda</div>
         </div>
         {otAnswer > 0 && (
           <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999, padding: "2px 10px",
                          fontWeight: 800, fontSize: 13 }}>{otAnswer} menunggu Anda</span>
+        )}
+        <ChevronRight size={18} style={{ color: "var(--steel)" }} />
+      </Link>
+
+      {/* tugas luar (G36-2): its own card, it used to hide inside Lembur */}
+      <Link href="/absen/tugas-luar" className="card" style={{ padding: "14px 16px", marginBottom: 10, display: "flex", alignItems: "center",
+                                                          gap: 12, textDecoration: "none", color: "var(--ink)" }}>
+        <Briefcase size={20} style={{ color: "var(--midnight)" }} />
+        <div style={{ flexGrow: 1 }}>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>Tugas luar (DL)</div>
+          <div style={{ fontSize: 13, color: "var(--steel)" }}>Dinas di luar: belanja alat, antar dokumen</div>
+        </div>
+        {dlWaiting > 0 && (
+          <span style={{ background: "var(--marigold)", color: "var(--midnight)", borderRadius: 999, padding: "2px 10px",
+                         fontWeight: 800, fontSize: 13 }}>{dlWaiting} perlu disetujui</span>
         )}
         <ChevronRight size={18} style={{ color: "var(--steel)" }} />
       </Link>
