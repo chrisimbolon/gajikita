@@ -78,13 +78,22 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
   },
   {
     id: "lembur", title: "Lembur",
-    lead: "Rencana lembur dari atasan, lembur Anda, dan tugas luar.",
+    lead: "Rencana lembur dari atasan, dan lembur Anda.",
     body: () => (
       <Steps>
         <li>Buka <L href="/absen/lembur">Lembur</L>. Ada rencana lembur dari atasan? Tekan <b>Ikut lembur</b> (atau <b>Batal ikut</b> selama belum diputuskan).</li>
         <li><b>Lembur saya</b> menunjukkan lembur Anda yang sudah dicatat.</li>
-        <li><b>Tugas luar (DL)</b>: di halaman yang sama → <b>Ajukan tugas luar</b> → tanggal dan tugasnya. Atasan yang menyetujui.
-          Lupa mengajukan? Masih bisa sesudahnya; batas tanggalnya tertulis di halaman itu.</li>
+      </Steps>
+    ),
+  },
+  {
+    id: "tugas-luar", title: "Tugas luar (DL)",                                                          // G36-2
+    lead: "Bekerja di luar: belanja alat, antar dokumen. Dihitung hadir penuh bila atasan setuju.",
+    body: () => (
+      <Steps>
+        <li>Buka <L href="/absen/tugas-luar">Tugas luar (DL)</L> → <b>Ajukan tugas luar</b> → tanggal dan tugasnya → <b>Kirim ke atasan</b>.</li>
+        <li>Atau dari kalender: tekan harinya (mis. yang tertulis <b>T</b> atau <b>A</b>), lalu <b>Tugas luar? Ajukan di sini</b>.</li>
+        <li>Lupa mengajukan? Masih bisa sesudahnya; batas tanggalnya tertulis di halaman itu.</li>
       </Steps>
     ),
   },
@@ -113,7 +122,7 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
           <li><L href="/absen/lembur">Lembur</L> → <b>Tim saya</b>: buat <b>Rencana lembur</b>; tim Anda klik <b>Ikut lembur</b> di HP-nya,
             lalu Anda <b>Setujui</b> atau <b>Tolak</b>. Lembur yang tidak direncanakan: <b>Catat dari log</b>.</li>
           <li><b>Verifikasi lembur</b> (di halaman yang sama): pilih jam lembur yang dibayar untuk setiap orang. Jam yang dikurangi wajib diberi alasan.</li>
-          <li><b>Tugas luar (DL) dari tim</b>: Setujui atau Tolak. Disetujui = hari itu dihitung hadir penuh.</li>
+          <li><L href="/absen/tugas-luar">Tugas luar (DL)</L>: pengajuan tim Anda. Setujui atau Tolak. Disetujui = hari itu dihitung hadir penuh.</li>
           <li><L href="/absen/finger">Lupa finger</L> dan <L href="/absen/terlambat">Izin terlambat</L>: permintaan tim Anda ada di halaman itu.</li>
           <li><L href="/absen/cuti">Cuti &amp; izin</L>: pengajuan tim Anda juga tampil di sana.</li>
           <li><L href="/absen/kasbon">Kasbon</L>: bila perusahaan memakai persetujuan atasan, pengajuan tim tampil di <b>Perlu keputusan Anda</b>.

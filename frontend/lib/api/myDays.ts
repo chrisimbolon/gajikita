@@ -18,6 +18,8 @@ export interface MyDay {
   today: boolean; future: boolean; no_data: boolean;
   forgot: MyDayForgot | null;   // the lupa finger for this day's missing tap
   fix: "in" | "out" | null;     // "Ajukan lupa finger" is offered
+  duty?: { status: "pending" | "approved" | "rejected"; status_text: string; task: string } | null;      // G36-2: tugas luar
+  ask_duty?: boolean;           // "Ajukan tugas luar" is offered
 }
 
 export interface MyDays {
