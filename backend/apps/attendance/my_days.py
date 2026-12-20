@@ -22,7 +22,7 @@ sees in Rekap Absensi, and fixes a missing tap from the day itself.
   * G36-2: a T / PC / TP / TM / A day may have been tugas luar: the day itself offers "Ajukan tugas luar" on the same
     terms, and shows what the atasan answered.
 """
-from datetime import date as Date, timedelta
+from datetime import date as Date
 
 from django.db.models import Q
 from django.utils import timezone
@@ -30,6 +30,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .coverage import covered_by_worker, covered_until  # noqa: F401  (G36-3: one rule for the phone and HR)
 from .ask_deadline import deadline                                                          # G36-2
 from .models import AttendanceDay, ClockEvent, DutyRequest, ForgotTapRequest
 from .rekap_codes import LEGEND
@@ -55,15 +56,6 @@ def period_label(start, end):
     if start.year == end.year:
         return f"{start.day} {MON[start.month - 1]} – {end.day} {MON[end.month - 1]} {end.year}"
     return f"{start.day} {MON[start.month - 1]} {start.year} – {end.day} {MON[end.month - 1]} {end.year}"
-
-
-def covered_until(last_import, last_tap_day):
-    """The last day the machine data can be trusted for: before the import day, and not past the file's last day.
-    None = no machine file ever (taps come from the phone only): nothing is grey."""
-    if last_import is None:
-        return None
-    limit = last_import - timedelta(days=1)
-    return min(limit, last_tap_day) if last_tap_day else limit
 
 
 def shape_days(cells, today, covered, can_fix, requests, counted, hr_days=frozenset()):
@@ -147,8 +139,7 @@ def build(me, month=None):
 
     machine = ClockEvent.objects.filter(organization=org, source=ClockEvent.Source.FINGERPRINT)
     last = machine.order_by("-received_at").values_list("received_at", flat=True).first()
-    last_day = machine.order_by("-day__date").values_list("day__date", flat=True).first()
-    covered = covered_until(_local(last).date() if last else None, last_day)
+    covered = covered_by_worker(org, [me.id], today)[me.id]                # G36-3
 
     locked = bool(_locked_ranges(org, start, end))
     is_open = today <= deadline(org, end) and not locked                  # G36-2: was end >= today, G35-1's days forgotten

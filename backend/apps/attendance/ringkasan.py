@@ -36,6 +36,7 @@ from rest_framework.views import APIView
 from apps.organizations.permissions import IsCompanyHR
 
 from . import attendance_log as log
+from .coverage import covered_by_worker, not_judged, span_text                                  # G36-3
 
 ZERO = Decimal("0")
 DOW = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
@@ -58,7 +59,7 @@ GROUPS = {"wage": "Upah harian", "overtime": "Lembur", "meal": "Uang makan",
 KINDS = {
     "present": "Hadir", "late": "Terlambat / ½ hari", "absent": "Tanpa keterangan", "unpaid": "Tidak dibayar",
     "leave": "Cuti / izin dibayar", "sick": "Sakit", "event": "Kejadian", "exempt": "Tidak wajib absen",
-    "off": "Libur", "pending": "Belum terjadi", "outside": "Di luar masa kerja",
+    "off": "Libur", "pending": "Belum terjadi", "nodata": "Belum ada data mesin", "outside": "Di luar masa kerja",
 }
 
 
@@ -355,8 +356,16 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
     return chips, money, why
 
 
-def build_days(emp, trace, cells, rates, cfg, notes, price_for, dismissed=frozenset()):
-    """Every day of the period, in order. Pure apart from price_for(t) (overtime pricing, no queries)."""
+def wait_for_file(row, until):
+    """G36-3: a day after the machine data ends is not judged: no colour of absence, no rupiah, nothing to look at."""
+    return {**row, "kind": "nodata", "code": "?", "status": "no_data", "status_label": KINDS["nodata"],
+            "chips": [], "money": [], "rupiah": _r(ZERO), "review": False, "conflicts": [],
+            "why": [f"Data mesin finger baru sampai {until}. Hari ini belum dinilai; tunggu file mesin berikutnya."]}
+
+
+def build_days(emp, trace, cells, rates, cfg, notes, price_for, dismissed=frozenset(), covered=None, today=None):
+    """Every day of the period, in order. Pure apart from price_for(t) (overtime pricing, no queries).
+    covered (G36-3): the last day this worker's machine data goes to; None = every day is judged."""
     by_date = {t["date"].isoformat(): t for t in trace}
     rows = {}
     for tab, fn in (("late", log.late_days), ("early", log.early_days), ("absent", log.absent_days)):
@@ -406,6 +415,8 @@ def build_days(emp, trace, cells, rates, cfg, notes, price_for, dismissed=frozen
             "hr_note": notes.get((emp.id, d)) if t else None,
             "chips": chips, "money": money, "rupiah": _r(total), "why": why, "conflicts": conflicts,
         })
+        if t is not None and not_judged(t, covered, today):                                     # G36-3
+            out[-1] = wait_for_file(out[-1], span_text(covered, covered))
     return out
 
 
@@ -532,7 +543,10 @@ def load(org, employee_id, month=None, now=None):
         day_shift = (day.shift if day is not None and day.shift_id else None) or shift
         return price_overtime(emp, day_shift, minutes, not t["working"], cfg)
 
-    day_rows = build_days(emp, trace, cells, rates, cfg, notes, price_for, _conflict_dismissed(org))
+    today = timezone.localdate(now)                                                             # G36-3
+    covered = covered_by_worker(org, [emp.id], today)[emp.id]
+    day_rows = build_days(emp, trace, cells, rates, cfg, notes, price_for, _conflict_dismissed(org), covered, today)
+    waiting = {t["date"]: t for t in trace if not_judged(t, covered, today)}
     from . import suggestions as saran                                                          # G21-3a
     from .pulang_questions import extras                                                       # G33-6
     from .suggestion_actions import dismissed_for, filled_times, moved_taps                    # G21-3b
@@ -573,7 +587,12 @@ def load(org, employee_id, month=None, now=None):
                  "calculated_at": timezone.localtime(run.calculated_at).isoformat() if run.calculated_at else None}
                 if run else None),
         "money": _missing(money_block(emp, nums, line, day_rows, rates), run),
-        "totals": totals(nums, day_rows, cfg, rates),
+        "totals": {**totals(nums, day_rows, cfg, rates),                                         # G36-3: not judged yet
+                   "absent_days": nums["absent_days"] - sum(1 for t in waiting.values() if t["absent"]),
+                   "half_days": (nums["half_days"] + nums["permit_half_days"] + nums["long_halves"]
+                                 - sum(1 for t in waiting.values() if t["one_tap"]))},
+        "machine_gap": ({"until_text": span_text(covered, covered), "days_text": span_text(min(waiting), max(waiting)),
+                         "days": len(waiting)} if waiting else None),                           # G36-3
         "kinds": KINDS,
         "days": day_rows,
         "attention": attention(day_rows),
