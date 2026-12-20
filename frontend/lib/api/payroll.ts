@@ -88,6 +88,9 @@ export class MasaConfirmNeeded extends Error {
   }
 }
 
+/** G36-3: days that count as absent or ½ day only because the machine file isn't in yet (attendance/coverage.py). */
+export interface MachineGap { until: string; first: string; last: string; until_text: string; days_text: string; people: number }
+
 export interface RunSummary {
   id:            string;
   name:          string;
@@ -113,6 +116,7 @@ export interface RunSummary {
   masa_rule?:    string;
   corrections?:  number;
   waiting_requests?: { total: number; text: string } | null;   // G35-1: no atasan answered yet (draft runs)
+  machine_gap?: MachineGap | null;                             // G36-3 (draft runs)
 }
 
 export interface RegisterColumn { code: string; label: string; side: "earnings" | "deductions" }
@@ -305,6 +309,10 @@ export const payrollApi = {
   async runs(): Promise<RunSummary[]> {
     const { data } = await api.get("/api/hr/payroll/runs/");
     return data.runs;
+  },
+  async machineGap(month: string): Promise<MachineGap | null> {                                        // G36-3
+    const { data } = await api.get("/api/hr/payroll/machine-gap/", { params: { month }, timeout: 60000 });
+    return data.machine_gap;
   },
   async createRun(month: string): Promise<RunSummary> {
     const { data } = await api.post("/api/hr/payroll/runs/", { month }, { timeout: 120000 });
