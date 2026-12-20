@@ -7,7 +7,7 @@ from apps.attendance.hr_views import DailyView, DayDetailView, DecideView, FixTi
 from apps.payroll.views import OvertimeMonthView
 from apps.attendance.dashboard import SummaryView
 from apps.attendance.phone_home import PhoneHomeView                                      # G34-1
-from apps.payroll.payrun_views import (ItemDeleteView, LineDetailView, LineItemsView, RunDetailView, RunListView,
+from apps.payroll.payrun_views import (MachineGapView, ItemDeleteView, LineDetailView, LineItemsView, RunDetailView, RunListView,
                                        RunLockView, RunRecalculateView, SettingsView)
 from apps.payroll.payrun_views import LineRecalculateView                                  # G21-2
 from apps.payroll.slip_views import SlipsView, TransfersView
@@ -155,6 +155,7 @@ urlpatterns = [
     path("payroll/kasbon/",                                      HrKasbonListView.as_view(),   name="hr-payroll-kasbon"),       # G29-1
     path("payroll/kasbon/<uuid:pk>/decide/",                     HrKasbonDecideView.as_view(), name="hr-payroll-kasbon-decide"),
     path("payroll/kasbon/<uuid:pk>/pay/",                        HrKasbonPayView.as_view(),    name="hr-payroll-kasbon-pay"),
+    path("payroll/machine-gap/",                                 MachineGapView.as_view(),     name="hr-payroll-machine-gap"),   # G36-3
     path("payroll/runs/",                                        RunListView.as_view(),        name="hr-payroll-runs"),
     path("payroll/runs/<uuid:pk>/",                              RunDetailView.as_view(),      name="hr-payroll-run"),
     path("payroll/runs/<uuid:pk>/recalculate/",                  RunRecalculateView.as_view(), name="hr-payroll-recalc"),
