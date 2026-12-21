@@ -63,3 +63,36 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         return self.email
+
+
+class AccountLink(models.Model):
+    """
+    G37-1 (21 Des 2026): a one-time link sent by e-mail to an office user: an invitation ("Buat password saya") or,
+    from G37-2, the confirmation of a new e-mail address. Only the SHA-256 of the token is stored; the token itself
+    travels once, in the e-mail. A link is open while not used, not voided and not expired; making a new one of the
+    same kind for the same person voids the older ones. Kept after use (who invited whom, when).
+    """
+    class Purpose(models.TextChoices):
+        INVITE = "invite", "Undangan"
+        EMAIL  = "email",  "Konfirmasi email baru"
+
+    id           = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user         = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name="account_links")
+    organization = models.ForeignKey("organizations.Organization", null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="+")
+    purpose      = models.CharField(max_length=10, choices=Purpose.choices)
+    token_hash   = models.CharField(max_length=64, unique=True)
+    new_email    = models.EmailField(blank=True, default="")
+    created_by   = models.ForeignKey(CustomUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at   = models.DateTimeField(auto_now_add=True)
+    expires_at   = models.DateTimeField()
+    used_at      = models.DateTimeField(null=True, blank=True)
+    voided_at    = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name        = "Tautan akun"
+        verbose_name_plural = "Tautan akun"
+        indexes             = [models.Index(fields=["user", "purpose"], name="acctlink_user_purpose")]
+
+    def __str__(self):
+        return f"{self.get_purpose_display()} {self.user}"
