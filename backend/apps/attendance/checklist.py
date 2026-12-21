@@ -352,6 +352,8 @@ def build(org, month=None, now=None):
     forgot = _forgot_rows(org, start, end)
     from .late_permit import period_rows as _permit_rows                                    # G25-5b-3
     late_permits = _permit_rows(org, start, end)
+    from .team_dl import period_rows as _duty_rows                                          # G36-8
+    duty = _duty_rows(org, start, end)
     run = PayRun.objects.filter(organization=org, period_end__year=end.year, period_end__month=end.month).first()
     from .attendance_log import period_traces                                               # G21-3a: traced once
     _, traced = period_traces(org, start, end, now)
@@ -374,6 +376,7 @@ def build(org, month=None, now=None):
         "leave_open": leave_open,                                                                         # G25-5b-1
         "forgot": forgot,                                                                                 # G25-5b-2
         "late_permits": late_permits,                                                                     # G25-5b-3
+        "duty": duty,                                                                                     # G36-8: tugas luar
         "overtime": {"open_days": sum(len(p["days"]) for p in ot_rows), "people": ot_rows,
                      "proposed": sum(p["proposed"] for p in ot_rows), "decided_days": ot_decided,
                      "atasan": by_atasan,                                                                 # G25-2
