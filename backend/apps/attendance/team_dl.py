@@ -100,6 +100,22 @@ def team_dl(me, org, crew, today):
     return {"waiting": waiting, "recent": recent}
 
 
+def period_rows(org, start, end):
+    """G36-8 (21 Des 2026): for Siap gajian?'s "Pengajuan dari HP karyawan": every tugas luar asked from the phone that is
+    waiting or approved and touches the period, like lupa finger and izin terlambat. `days` = its days inside the period
+    (HR thinks in days; one request can hold several). Tugas luar HR marked itself is not a phone request: not here."""
+    rows = []
+    for x in (DutyRequest.objects.filter(organization=org, start__lte=end, end__gte=start,
+                                         status__in=[DutyRequest.Status.PENDING, DutyRequest.Status.APPROVED])
+              .select_related("employee").order_by("start", "employee__full_name", "created_at")[:300]):
+        rows.append(_row(x, atasan=x.decided_by_name, days=(min(x.end, end) - max(x.start, start)).days + 1))
+    approved = [r for r in rows if r["status"] == DutyRequest.Status.APPROVED]
+    waiting = [r for r in rows if r["status"] == DutyRequest.Status.PENDING]
+    return {"approved": len(approved), "waiting": len(waiting),
+            "approved_days": sum(r["days"] for r in approved), "waiting_days": sum(r["days"] for r in waiting),
+            "rows": rows}
+
+
 def waiting_count(org, crew):
     ids = [e.pk for e in crew]
     if not ids:
