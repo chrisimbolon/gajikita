@@ -6,12 +6,14 @@
 // "Bulan ini" changes this month's deduction (0 = skip this month). Locked payrolls never change.
 // G17-9 (18 Nov 2026): three kinds like HR's book (pinjaman baru / yang sudah berjalan / kasbon), the plan in words
 // ("8× Rp 300.000 + 1× Rp 100.000, lunas Mei 2027"), and "Mulai dipotong" starts at the open draft payroll.
+// G37-K (21 Des 2026): "Unduh Excel" — the approved kasbon / pinjaman of a period, for finance (KasbonExport).
 // =============================================================================
 import { Employee, hrApi, readErrors } from "@/lib/api/hr";
 import { Loan, LoanOpenRun, LoanRun, loanApi as payrollApi } from "@/lib/api/payroll";
 import { rupiah } from "@/lib/format";
 import KasbonRequests from "@/components/KasbonRequests";                                   // G29-3
-import { ArrowLeft, Ban, Loader2, Pencil, Plus, X } from "lucide-react";
+import KasbonExport from "@/components/KasbonExport";                                       // G37-K
+import { ArrowLeft, Ban, Download, Loader2, Pencil, Plus, X } from "lucide-react";
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -45,6 +47,7 @@ export default function PinjamanPage() {
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [exporting, setExporting] = useState(false);                                  // G37-K
   const [people, setPeople] = useState<Employee[]>([]);
   const [form, setForm] = useState(emptyForm(thisMonth()));
   const [runs, setRuns] = useState<LoanRun[]>([]);
@@ -121,6 +124,10 @@ export default function PinjamanPage() {
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13.5 }}>
             <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Tampilkan yang lunas / dibatalkan
           </label>
+          <button className="btn-ghost" onClick={() => setExporting(!exporting)} aria-expanded={exporting}
+                  style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Download size={15} /> Unduh Excel
+          </button>
           <button className="btn-rust" onClick={() => { if (!adding) setForm(emptyForm(openRun?.month ?? thisMonth())); setEdit(null); setAdding(!adding); }}
                   style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <Plus size={15} /> Pinjaman baru
@@ -129,6 +136,7 @@ export default function PinjamanPage() {
       </div>
 
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
+      {exporting && <KasbonExport onClose={() => setExporting(false)} />}
       <KasbonRequests onChanged={load} />{/* G29-3: pengajuan dari HP; a hand-over adds a kasbon below */}
       {done && (
         <div className="card" style={{ padding: "10px 14px", marginBottom: 12, background: "var(--workshop-lt)", color: "var(--workshop)", fontWeight: 700, display: "flex" }}>

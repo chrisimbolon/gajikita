@@ -4,6 +4,8 @@
 // The worker asks (amount, keperluan; a cicilan only when the company allows it); (his atasan,) HR decides; HR
 // hands the money over and only then it is deducted from his pay. He sees his own kasbon only, never his pay.
 // An atasan (company setting "atasan dulu, lalu HR") decides his crew's requests here too.
+// G37-K (21 Des 2026): after the company's last day of the period ("Batas pengajuan dari HP") the form is closed
+// until the next period starts; the server refuses too (kasbon_rules.deadline_problem).
 // =============================================================================
 import { periodText } from "@/lib/api/leave";
 import { KASBON_COLOR, KasbonHome, KasbonKind, KasbonRow, WAITING, installmentFor, kasbonAmount, kasbonApi, kasbonNews } from "@/lib/api/kasbon";
@@ -137,11 +139,24 @@ export default function KasbonPage() {
         <div className="label" style={{ marginBottom: 2 }}>Ajukan kasbon</div>
         {!home.enabled ? (
           <div style={small}>Pengajuan kasbon dari HP belum dibuka perusahaan. Untuk kasbon, hubungi HR.</div>
+        ) : home.ask?.closed ? (                                      /* G37-K: this period's asking days are over */
+          <>
+            <div role="status" style={{ background: "var(--hazard-light)", border: "1px solid #F1D29A", color: "var(--hazard-dark)",
+                                        borderRadius: 12, padding: "12px 14px", fontSize: 14, marginTop: 8 }}>
+              <b>Batas pengajuan periode ini sudah lewat (tanggal {home.rules.ask_until_day}).</b><br />
+              Bisa ajukan lagi mulai <b>{home.ask.reopens_text}</b>. Perlu cepat? Hubungi HR.
+            </div>
+            <button className="btn-marigold" disabled
+                    style={{ width: "100%", justifyContent: "center", padding: "12px 0", fontSize: 15, borderRadius: 12, marginTop: 12 }}>
+              Ajukan kasbon
+            </button>
+          </>
         ) : (
           <>
             <div style={small}>
               Diputuskan oleh {who}. Dipotong dari gaji setelah uangnya Anda terima
               {home.rules.cutoff_day ? ` (lewat tanggal ${home.rules.cutoff_day}: dipotong gaji bulan berikutnya)` : ""}.
+              {home.ask?.until_text && <> Ajukan paling lambat <b>{home.ask.until_text}</b>.</>}{/* G37-K */}
             </div>
             {home.rules.installment && (
               <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
