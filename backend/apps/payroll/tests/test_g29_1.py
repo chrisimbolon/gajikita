@@ -33,7 +33,7 @@ class KasbonRuleTests(SimpleTestCase):
                      "cutoff_day": "20", "installment": True, "max_months": 6})
         self.assertEqual(r.as_json(), {"enabled": True, "approver": "atasan_hr", "limit": {"kind": "pct", "value": "50"},
                                        "cutoff_day": 20, "installment": True, "max_months": 6,
-                                       "above_limit": "special"})                                   # G29-4
+                                       "above_limit": "special", "ask_until_day": None})            # G29-4, G37-K
         for bad in ({"enabled": "ya"}, {"approver": "bos"}, {"limit": {"kind": "pct", "value": "150"}},
                     {"limit": {"kind": "rp", "value": "500"}}, {"limit": {"kind": "rp", "value": "12,5"}},
                     {"cutoff_day": 32}, {"max_months": 1}, [1]):
