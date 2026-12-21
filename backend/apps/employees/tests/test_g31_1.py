@@ -58,7 +58,7 @@ class PinEmailTests(HrTestCase):
         self.assertEqual(msg.to, ["feny@example.com"])
         self.assertIn("PT Bangun Wira Indah", msg.subject)
         self.assertIn("081277771234", msg.body)
-        self.assertIn("/absen/masuk", msg.body)
+        self.assertIn("/karyawan", msg.body)                                         # G36-7
         pin = self._pin_in(msg)
         self.assertIn(pin, msg.alternatives[0][0])                                   # the HTML part too
         self.emp.refresh_from_db()

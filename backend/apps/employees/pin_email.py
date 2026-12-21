@@ -66,7 +66,7 @@ def _when(dt):
 
 def _message(employee, pin, expires_at):
     org = employee.organization.name
-    url = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/absen/masuk"
+    url = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/karyawan"                         # G36-7 (was /absen/masuk)
     lines = [
         f"Halo {employee.full_name},",
         "",
