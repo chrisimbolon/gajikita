@@ -22,7 +22,7 @@ export default function TugasLuarPage() {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   useEffect(() => {
-    if (!tokenStorage.getAccess()) { window.location.href = "/absen/masuk"; return; }
+    if (!tokenStorage.getAccess()) { window.location.href = "/karyawan"; return; }
     const d = new URLSearchParams(window.location.search).get("date");
     teamOvertimeApi.home()
       .then((h) => { setDate(d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null); setHome(h); })

@@ -129,7 +129,7 @@ export default function CutiPage() {
   }, []);
 
   useEffect(() => {
-    if (!tokenStorage.getAccess()) { window.location.href = "/absen/masuk"; return; }
+    if (!tokenStorage.getAccess()) { window.location.href = "/karyawan"; return; }
     load();
   }, [load]);
 

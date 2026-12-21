@@ -1,4 +1,4 @@
-// The worker's phone pages (/absen, /absen/masuk, /absen/pin): one narrow
+// The worker's phone pages (/absen, /absen/pin, and the login /karyawan, G36-7): one narrow
 // column, big touch targets, no office sidebar.
 export default function AbsenLayout({ children }: { children: React.ReactNode }) {
   return (

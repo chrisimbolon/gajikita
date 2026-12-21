@@ -16,7 +16,7 @@ export default function ChangePinPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!tokenStorage.getAccess()) window.location.href = "/absen/masuk";
+    if (!tokenStorage.getAccess()) window.location.href = "/karyawan";
   }, []);
 
   const submit = async (e: React.FormEvent) => {

@@ -105,7 +105,7 @@ export default function FingerPage() {
     catch (err) { setNotice({ tone: "error", text: errorMessage(err, "Data tidak bisa dimuat. Periksa sinyal.") }); }
   }, []);
   useEffect(() => {
-    if (!tokenStorage.getAccess()) { window.location.href = "/absen/masuk"; return; }
+    if (!tokenStorage.getAccess()) { window.location.href = "/karyawan"; return; }
     load();
   }, [load]);
 

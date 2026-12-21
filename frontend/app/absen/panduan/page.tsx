@@ -19,7 +19,7 @@ export default function WorkerPanduanPage() {
   const [isAtasan, setIsAtasan] = useState(false);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    if (!tokenStorage.getAccess()) { window.location.href = "/absen/masuk"; return; }
+    if (!tokenStorage.getAccess()) { window.location.href = "/karyawan"; return; }
     let live = true;
     Promise.allSettled([kasbonApi.home(), teamOvertimeApi.brief()]).then(([k, b]) => {
       if (!live) return;

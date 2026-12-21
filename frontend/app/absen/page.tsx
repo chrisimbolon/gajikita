@@ -130,7 +130,7 @@ export default function AbsenPage() {
   }, [refresh]);
 
   useEffect(() => {
-    if (!tokenStorage.getAccess()) { window.location.href = "/absen/masuk"; return; }
+    if (!tokenStorage.getAccess()) { window.location.href = "/karyawan"; return; }
     setPending(loadQueue());
     refresh().then(flush);
     const onOnline = () => { flush(); };
@@ -212,7 +212,7 @@ export default function AbsenPage() {
   const logout = () => {
     if (pending.length && !window.confirm("Masih ada absen yang belum terkirim. Tetap keluar?")) return;
     workerApi.logout();
-    window.location.href = "/absen/masuk";
+    window.location.href = "/karyawan";
   };
 
   // ── what to show ──
