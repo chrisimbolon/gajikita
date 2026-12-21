@@ -15,6 +15,7 @@ answered yet is a company setting with a safe default, so his answers later are 
         "cutoff_day":  null,           # cashed out after this day of the period's last month -> next month's pay
         "installment": false,          # may a worker ask for a cicilan (paid back over months) on the phone?
         "max_months":  12,             # the longest cicilan he may ask for
+        "ask_until_day": null,         # G37-K: he may ask on his phone until this day of each period; null = any day
     }
 
 G29-4 (10 Des 2026, Anthony: "kasbon kecil itu 500k ... kasbon besar untuk permintaan dan approval khusus";
@@ -31,6 +32,12 @@ A request moves:  atasan -> hr -> approved -> paid      (or rejected / cancelled
     rejected   the atasan or HR said no (with the reason, shown on his phone)
     cancelled  he took it back while it was waiting
 The worker only ever sees his own kasbon (amount, status, the month it is deducted): never his pay.
+
+G37-K (21 Des 2026, Anthony: "karyawan ajukan pinjaman maximal tgl 10 ... cair tgl 15"; "bisa tmbhkn max
+pngajuan tgl 10 per periodenya, lbih dari itu, hanya hr yg bisa input"):
+    "ask_until_day": 10        # the phone takes requests from the period's first day until the 10th that falls in it;
+                               #   after that the phone is closed until the next period starts. HR can still record a
+                               #   loan any day (Pinjaman baru). Not the same as cutoff_day (which pay month deducts).
 """
 from calendar import monthrange
 from dataclasses import dataclass
@@ -55,6 +62,7 @@ DEFAULT_MAX_MONTHS = 12
 DAILY_DAYS = 25                                   # a daily worker's month for a "% of gaji pokok" limit
 
 DISABLED = "Pengajuan kasbon dari HP belum dibuka perusahaan. Hubungi HR."
+ASK_UNTIL_BAD = "Batas pengajuan dari HP: isi tanggal 1 sampai 31, atau kosongkan."              # G37-K
 
 
 class KasbonRuleError(ValueError):
@@ -71,12 +79,13 @@ class Rules:
     installment: bool = False
     max_months: int = DEFAULT_MAX_MONTHS
     above_limit: str = ABOVE_SPECIAL               # G29-4 (Anthony: "kasbon besar untuk approval khusus")
+    ask_until_day: int = None                      # G37-K: the last day of each period he may ask on his phone
 
     def as_json(self):
         return {"enabled": self.enabled, "approver": self.approver,
                 "limit": ({"kind": self.limit_kind, "value": str(self.limit_value)} if self.limit_kind else None),
                 "cutoff_day": self.cutoff_day, "installment": self.installment, "max_months": self.max_months,
-                "above_limit": self.above_limit}
+                "above_limit": self.above_limit, "ask_until_day": self.ask_until_day}
 
 
 def _bool(v, what):
@@ -140,7 +149,17 @@ def parse(raw):
     above = raw.get("above_limit") or ABOVE_SPECIAL                                    # G29-4
     if above not in (ABOVE_SPECIAL, ABOVE_BLOCK):
         raise KasbonRuleError("Di atas batas: pilih boleh diajukan (persetujuan khusus) atau tidak bisa diajukan.")
-    return Rules(enabled, approver, kind, value, cutoff, installment, max_months, above)
+    until = raw.get("ask_until_day")                                                   # G37-K
+    if until in (None, ""):
+        until = None
+    else:
+        try:
+            until = _int(until)
+        except (TypeError, ValueError):
+            raise KasbonRuleError(ASK_UNTIL_BAD)
+        if not 1 <= until <= 31:
+            raise KasbonRuleError(ASK_UNTIL_BAD)
+    return Rules(enabled, approver, kind, value, cutoff, installment, max_months, above, until)
 
 
 def parse_or_off(raw):
@@ -246,6 +265,56 @@ def pay_month(d, start_day, cutoff_day=None):
         if d > cut:
             month = add_months(month, 1)
     return month
+
+
+def period_of(d, start_day):
+    """G37-K: (first day, last day) of the payroll period holding d. Start day 26: 21 Des -> 26 Nov - 25 Des;
+    26 Des -> 26 Des - 25 Jan. Start day 1: the calendar month. Same sums as engine.period_for."""
+    end = period_end_of(d, start_day)
+    if start_day <= 1:
+        return date(end.year, end.month, 1), end
+    prev = add_months(date(end.year, end.month, 1), -1)
+    return _clamp(prev.year, prev.month, start_day), end
+
+
+def _short(d):
+    return f"{d.day} {_MONTHS[d.month - 1][:3]}"
+
+
+def ask_until(d, start_day, until_day):
+    """G37-K: the last day he may ask in the period holding d: the first day numbered `until_day` from the period's
+    first day (never after its last day), or None (no limit). Start 26, until 10: 21 Des -> 10 Des; 26 Des -> 10 Jan.
+    Start 26, until 28: 27 Nov -> 28 Nov. Start 1, until 10: 5 Des -> 10 Des. Until 31 in a short month -> its last day."""
+    if not until_day:
+        return None
+    start, end = period_of(d, start_day)
+    if until_day >= start.day:                                # still in the month the period starts in
+        cand = _clamp(start.year, start.month, until_day)
+    else:
+        cand = _clamp(end.year, end.month, until_day)
+    return min(cand, end)
+
+
+def ask_window(today, start_day, until_day):
+    """G37-K: what the phone shows. {"until", "until_text", "closed", "reopens", "reopens_text", "next_until_text"}."""
+    until = ask_until(today, start_day, until_day)
+    if until is None:
+        return {"until": None, "until_text": None, "closed": False, "reopens": None, "reopens_text": None,
+                "next_until_text": None}
+    _, end = period_of(today, start_day)
+    reopens = end + timedelta(days=1)
+    return {"until": until.isoformat(), "until_text": _short(until), "closed": today > until,
+            "reopens": reopens.isoformat(), "reopens_text": _short(reopens),
+            "next_until_text": _short(ask_until(reopens, start_day, until_day))}
+
+
+def deadline_problem(rules, today, start_day):
+    """G37-K: why the phone cannot take a request today (the period's asking days are over), or None."""
+    w = ask_window(today, start_day, rules.ask_until_day)
+    if not w["closed"]:
+        return None
+    return (f"Batas pengajuan periode ini sudah lewat (tanggal {rules.ask_until_day}). "
+            f"Bisa ajukan lagi mulai {w['reopens_text']}. Perlu cepat? Hubungi HR.")
 
 
 # ── what may happen ─────────────────────────────────────────────────────────────────────────────────────────────

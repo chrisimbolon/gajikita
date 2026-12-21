@@ -14,6 +14,8 @@ G29-1 (9 Des 2026) — pengajuan kasbon dari HP. The rules (and the settings) ar
     GET  /api/hr/payroll/kasbon/?show=open|all
     POST /api/hr/payroll/kasbon/<id>/decide/   {decision, note, pay?: {paid_on, via}}  approve (and hand over) / reject
     POST /api/hr/payroll/kasbon/<id>/pay/      {paid_on, via}                          "Dicairkan"
+    GET  /api/hr/payroll/kasbon/export/?month=YYYY-MM     G37-K: the Excel for finance (kasbon_export.py)
+    GET  /api/hr/payroll/kasbon/export/periods/           G37-K: the periods to pick, with how many rows each
   The settings ride on Payroll → Pengaturan (PayrollSettings.kasbon_requests, validated in payrun_views).
 
 Only "Dicairkan" touches the pay: it creates an ordinary EmployeeLoan (kasbon = deducted in full; cicilan = per
@@ -142,7 +144,9 @@ def worker_home(me, brief=False):
         "success": True, "employee": _emp(me), "enabled": rules.enabled,
         "rules": {"approver": rules.approver, "installment": rules.installment, "max_months": rules.max_months,
                   "cutoff_day": rules.cutoff_day, "atasan": me.mandor.full_name if _has_atasan(me, today) else None,
-                  "above_limit": rules.above_limit},                                                    # G29-4
+                  "above_limit": rules.above_limit,                                                     # G29-4
+                  "ask_until_day": rules.ask_until_day},                                                # G37-K
+        "ask": K.ask_window(today, cfg.period_start_day, rules.ask_until_day),                         # G37-K
         "month": L.month_text(month),
         "limit": _money(limit) if limit is not None else None,
         "left": _money(max(ZERO, limit - used)) if limit is not None else None,
@@ -181,7 +185,8 @@ class WorkerKasbonView(APIView):
             month = K.pay_month(today, cfg.period_start_day, rules.cutoff_day)
             used = kasbon_used(me, month, cfg.period_start_day, rules.cutoff_day)
             limit = _limit(me, rules)
-            problem = K.ask_problem(rules, kind, amount, months, reason, used, limit)
+            problem = ((K.deadline_problem(rules, today, cfg.period_start_day) if rules.enabled else None)   # G37-K
+                       or K.ask_problem(rules, kind, amount, months, reason, used, limit))
             above = K.over_limit(kind, amount, used, limit)                                         # G29-4
             if problem:
                 return _bad(problem, status.HTTP_403_FORBIDDEN if problem == K.DISABLED else status.HTTP_400_BAD_REQUEST)
