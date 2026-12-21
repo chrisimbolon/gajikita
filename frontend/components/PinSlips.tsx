@@ -21,7 +21,7 @@ function sheetHtml(result: BulkPhoneResult, host: string): string {
       <div class="no">${esc(d.employee_no)}</div>
       <div class="row">No. HP: <b class="mono">${esc(d.login_phone)}</b></div>
       <div class="row">PIN: <b class="mono pin">${esc(d.pin)}</b></div>
-      <div class="how">Buka <b>${esc(host)}/absen</b> di HP, masuk dengan No. HP dan PIN ini, lalu ganti PIN. Jangan berikan PIN ke orang lain.</div>
+      <div class="how">Buka <b>${esc(host)}/karyawan</b> di HP, login dengan No. HP dan PIN ini, lalu ganti PIN. Jangan berikan PIN ke orang lain.</div>
     </div>`).join("");
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>PIN login HP</title>
 <style>

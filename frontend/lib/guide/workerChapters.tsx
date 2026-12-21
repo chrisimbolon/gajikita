@@ -29,7 +29,7 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
     body: () => (
       <>
         <Steps>
-          <li>Buka alamat SeeGaji dari HR, isi <b>nomor HP</b> dan <b>PIN</b>.</li>
+          <li>Buka <b>seegaji.com/karyawan</b> (alamat dari HR), isi <b>nomor HP</b> dan <b>PIN</b>, lalu tekan <b>Login</b>.</li>
           <li>PIN pertama diberikan HR langsung, atau dikirim ke email Anda (berlaku 72 jam). Saat pertama masuk, Anda diminta membuat PIN sendiri.</li>
         </Steps>
         <Note><b>Jangan berikan PIN ke siapa pun</b>, termasuk teman kerja. Lupa PIN? Minta HR membuat PIN baru.</Note>

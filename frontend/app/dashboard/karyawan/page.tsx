@@ -699,7 +699,7 @@ function LoginBox({ employee, onSaved }: { employee: Employee; onSaved: (e: Empl
           <div style={{ fontSize: 13 }}>Berikan PIN ini ke {employee.full_name}. PIN hanya ditampilkan sekali:</div>
           <div className="mono" style={{ fontSize: 28, fontWeight: 700, letterSpacing: "0.2em", margin: "6px 0" }}>{pin}</div>
           <div style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
-            Karyawan membuka <b>/absen/masuk</b>, login dengan No. HP {employee.login_phone ?? phone} dan PIN ini, lalu wajib membuat PIN baru.
+            Karyawan membuka <b>{window.location.host}/karyawan</b>, login dengan No. HP {employee.login_phone ?? phone} dan PIN ini, lalu wajib membuat PIN baru.
           </div>
         </div>
       )}

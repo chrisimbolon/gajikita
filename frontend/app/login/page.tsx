@@ -54,6 +54,9 @@ export default function LoginPage() {
         <p style={{ textAlign: "center", fontSize: 13.5, color: "var(--steel)", marginTop: 20 }}>
           Belum punya akun? <Link href="/register" style={{ color: "var(--rust)", fontWeight: 600 }}>Daftarkan perusahaan Anda</Link>
         </p>
+        <p style={{ textAlign: "center", fontSize: 13.5, color: "var(--steel)", marginTop: 8 }}>
+          Karyawan? <Link href="/karyawan" style={{ color: "var(--rust)", fontWeight: 600 }}>Login dengan No. HP dan PIN</Link>
+        </p>
       </div>
     </div>
   );
