@@ -35,7 +35,7 @@ const PAYROLL_SECTIONS: [string, string][] = [
   ["Batas pengajuan karyawan", "Berapa hari setelah periode selesai lupa finger dan tugas luar masih bisa diajukan dari HP."],
   ["Jam pulang belum ada", "SeeGaji bertanya ke HR bila jam pulang belum ada dan besoknya ada petunjuk. Seberapa awal tap pagi ditanya."],
   ["Tarif per satuan (kubikasi)", "Tarif per m³ / satuan, siapa yang mencatat di HP, siapa yang berhak menerima."],
-  ["Pengajuan kasbon dari HP", "Buka / tutup, siapa yang memutuskan, batas sebulan, tanggal potong."],
+  ["Pengajuan kasbon dari HP", "Buka / tutup, siapa yang memutuskan, batas sebulan, batas pengajuan, tanggal potong."],
   ["BPJS Ketenagakerjaan & UMK", "Dasar iuran, JKK, UMK, batas upah JP."],
   ["Hak akhir", "Uang pisah dan usaha mikro / kecil, untuk Hitung hak akhir."],
   ["PPh 21", "PPh 21 di slip atau tidak, dan masa pajaknya."],
@@ -192,6 +192,8 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
             tanggal uang diserahkan, tunai / transfer. Kasbon langsung masuk payroll draft bulan potongnya.</li>
           <li><b>Setujui saja</b>: uangnya diserahkan nanti; klik <b>Cairkan</b> saat itu. Sebelum dicairkan, tidak ada yang dipotong.</li>
           <li><b>Tolak</b>: tulis alasannya; karyawan membacanya di HP.</li>
+          <li><b>Untuk finance</b>: klik <b>Unduh Excel</b>, pilih periode. Isinya yang disetujui / dicairkan di periode itu
+            (dan yang dicatat HR), dengan kolom tanda tangan. Tanpa gaji, NIK, atau nomor rekening.</li>
         </Steps>
         <Note>Pinjaman cicilan (jumlah besar) dicatat HR sendiri: <b>Pinjaman &amp; kasbon → Pinjaman baru</b>.
           Payroll memotong cicilannya setiap bulan dan slip menampilkan sisa pinjaman.</Note>

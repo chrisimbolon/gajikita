@@ -104,6 +104,7 @@ export function kasbonLines(k: KasbonRulesJson | null | undefined): string[] {
     const lim = k.limit.kind === "rp" ? rp(k.limit.value) : `${k.limit.value}% gaji pokok`;
     out.push(`Batas kasbon sebulan: ${lim}. Di atas batas: ${k.above_limit === "block" ? "tidak bisa diajukan" : "boleh diajukan, perlu persetujuan khusus"}.`);
   } else out.push("Tidak ada batas kasbon sebulan.");
+  if (k.ask_until_day) out.push(`Pengajuan dari HP sampai tanggal ${k.ask_until_day} tiap periode; sesudahnya hanya HR yang mencatat.`);   // G37-K
   out.push(k.cutoff_day ? `Uang yang diserahkan sampai tanggal ${k.cutoff_day} dipotong di gajian bulan itu; sesudahnya di gajian bulan berikutnya.`
                         : "Dipotong di payroll periode tanggal uangnya diserahkan.");
   out.push(k.installment ? `Pinjaman cicilan boleh diajukan dari HP (paling lama ${k.max_months} bulan).` : "Pinjaman cicilan dicatat HR, tidak lewat HP.");

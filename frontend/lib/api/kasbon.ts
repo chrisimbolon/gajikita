@@ -26,7 +26,10 @@ export interface KasbonHome {
   employee: { id: string; full_name: string; employee_no: string };
   enabled: boolean;
   rules: { approver: "hr" | "atasan_hr"; installment: boolean; max_months: number; cutoff_day: number | null;
-           atasan: string | null; above_limit?: "special" | "block" };          // G29-4
+           atasan: string | null; above_limit?: "special" | "block"; ask_until_day?: number | null };   // G29-4, G37-K
+  /** G37-K: the last day of this period he may ask ("10 Des"); closed = it has passed, open again `reopens_text`. */
+  ask?: { until: string | null; until_text: string | null; closed: boolean; reopens: string | null;
+          reopens_text: string | null; next_until_text: string | null };
   month: string;                 // the pay month a kasbon handed over today is deducted from
   limit: string | null;          // the most kasbon in that month (null = no limit)
   left: string | null;           // what he may still ask for
@@ -52,9 +55,11 @@ export interface KasbonRulesJson {
   installment: boolean;
   max_months: number;
   above_limit: "special" | "block";      // G29-4: over the limit = may ask (special approval) / cannot ask
+  ask_until_day: number | null;          // G37-K: the phone takes requests until this day of each period (null = any day)
 }
 export const KASBON_DEFAULTS: KasbonRulesJson = {
   enabled: false, approver: "hr", limit: null, cutoff_day: null, installment: false, max_months: 12, above_limit: "special",
+  ask_until_day: null,
 };
 export const kasbonRules = (v: Partial<KasbonRulesJson> | null | undefined): KasbonRulesJson => ({ ...KASBON_DEFAULTS, ...(v ?? {}) });
 
@@ -100,6 +105,26 @@ export function installmentFor(amount: number, months: number): number {
   if (!(amount > 0) || months <= 1) return amount;
   return Math.min(amount, Math.ceil(amount / months / 1000) * 1000);
 }
+
+// ── G37-K: "Unduh Excel" for finance (backend kasbon_export.py) ──
+export interface KasbonExportPeriod { month: string; label: string; count: number }
+
+export const kasbonExportApi = {
+  /** The current period and the five before it, each with how many rows its file has. */
+  async periods(): Promise<{ current: string; periods: KasbonExportPeriod[] }> {
+    const { data } = await api.get("/api/hr/payroll/kasbon/export/periods/");
+    return { current: data.current, periods: data.periods ?? [] };
+  },
+  /** Downloads Kasbon_Pinjaman_<Bulan>_<Tahun>.xlsx for the period ending in `month` ("YYYY-MM"). */
+  async download(month: string, filename: string): Promise<void> {
+    const { data } = await api.get("/api/hr/payroll/kasbon/export/", { params: { month }, responseType: "blob", timeout: 120000 });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(data as Blob);
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  },
+};
 
 export const kasbonApi = {
   async home(): Promise<KasbonHome> {

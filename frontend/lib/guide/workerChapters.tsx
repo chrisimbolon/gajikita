@@ -17,6 +17,7 @@ function kasbonWorkerLines(k: KasbonHome | null, loading: boolean): string[] | n
   if (!k.enabled) return ["Pengajuan kasbon dari HP belum dibuka perusahaan. Untuk kasbon, hubungi HR."];
   const out = [`Diputuskan oleh ${k.rules.approver === "atasan_hr" && k.rules.atasan ? `atasan Anda (${k.rules.atasan}), lalu HR` : "HR"}.`];
   if (k.limit) out.push(`Batas kasbon sebulan: ${rp(k.limit)}${k.rules.above_limit === "block" ? "." : ". Lebih dari itu boleh diajukan, perlu persetujuan khusus."}`);
+  if (k.rules.ask_until_day) out.push(`Ajukan dari HP paling lambat tanggal ${k.rules.ask_until_day} tiap periode. Sesudah itu, hubungi HR.`);   // G37-K
   if (k.rules.cutoff_day) out.push(`Uang yang diterima sampai tanggal ${k.rules.cutoff_day} dipotong di gajian bulan itu; sesudahnya di gajian berikutnya.`);
   if (!k.rules.installment) out.push("Pinjaman cicilan diajukan lewat HR.");
   return out;
