@@ -17,6 +17,7 @@ from apps.payroll.item_grid import ItemGridView                                 
 from apps.payroll.production import HrProductionDayView, HrProductionDeleteView, HrProductionView   # G26-2, G26-3
 from apps.payroll.loan_views import LoanDetailView, LoanListView                            # G13 part 2
 from apps.payroll.kasbon import HrKasbonDecideView, HrKasbonListView, HrKasbonPayView        # G29-1
+from apps.payroll.kasbon_export import KasbonExportPeriodsView, KasbonExportView                 # G37-K
 from apps.payroll.law_check import LawCheckView                                            # G18-1
 from apps.payroll.opening_views import OpeningImportView, OpeningListView                  # G16-2
 from apps.payroll.final_pay_views import (FinalPayAttachView, FinalPayDetailView,               # G16-4
@@ -155,6 +156,8 @@ urlpatterns = [
     path("payroll/kasbon/",                                      HrKasbonListView.as_view(),   name="hr-payroll-kasbon"),       # G29-1
     path("payroll/kasbon/<uuid:pk>/decide/",                     HrKasbonDecideView.as_view(), name="hr-payroll-kasbon-decide"),
     path("payroll/kasbon/<uuid:pk>/pay/",                        HrKasbonPayView.as_view(),    name="hr-payroll-kasbon-pay"),
+    path("payroll/kasbon/export/",                               KasbonExportView.as_view(),   name="hr-payroll-kasbon-export"),          # G37-K
+    path("payroll/kasbon/export/periods/",                       KasbonExportPeriodsView.as_view(), name="hr-payroll-kasbon-export-periods"),
     path("payroll/machine-gap/",                                 MachineGapView.as_view(),     name="hr-payroll-machine-gap"),   # G36-3
     path("payroll/runs/",                                        RunListView.as_view(),        name="hr-payroll-runs"),
     path("payroll/runs/<uuid:pk>/",                              RunDetailView.as_view(),      name="hr-payroll-run"),
