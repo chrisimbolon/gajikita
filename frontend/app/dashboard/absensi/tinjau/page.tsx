@@ -21,11 +21,12 @@ import { ringkasanHref } from "@/lib/api/ringkasan";                            
 import { eventApi } from "@/lib/api/events";
 import { exemptionApi } from "@/lib/api/exemptions";
 import { hrApi, readErrors } from "@/lib/api/hr";
-import { dmy, rupiah } from "@/lib/format";                                               // G25-5b-2: dmy
+import { rupiah } from "@/lib/format";
 import { hoursText, paidMinutes, parseHours, roundingText } from "@/lib/overtimeInput";
 import { AlertTriangle, ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
          ClipboardList, Loader2, Undo2, Wallet, X } from "lucide-react";
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
+import PhoneRequestsCard from "@/components/PhoneRequestsCard";                          // G36-8
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
@@ -439,53 +440,7 @@ export default function SiapGajianPage() {
             Buka Cuti & Izin <ArrowRight size={13} style={{ verticalAlign: "-2px" }} /></Link>
         </div>
       )}
-      {(data.forgot?.rows.length ?? 0) > 0 && (                                                       /* G25-5b-2 */
-        <details className="card" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 14 }}>
-          <summary style={{ cursor: "pointer" }}>
-            <b>Lupa finger</b> di periode ini: {data.forgot!.approved} disetujui atasan
-            {data.forgot!.waiting ? `, ${data.forgot!.waiting} menunggu atasan (sampai disetujui, hari itu dihitung tap sekali)` : ""}.
-            <span style={{ color: "var(--steel)" }}> Tap ditambahkan dengan sumber &quot;Lupa finger&quot;; HR tetap bisa mengoreksi jamnya di Absensi.</span>
-          </summary>
-          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8, fontSize: 13.5 }}>
-            <tbody>
-              {data.forgot!.rows.map((r) => (
-                <tr key={r.id} style={{ borderTop: "1px solid var(--line)" }}>
-                  <td style={{ padding: "6px 8px 6px 0", fontWeight: 600 }}>{r.employee.full_name}</td>
-                  <td style={{ padding: "6px 8px" }}>{dmy(r.date)}</td>
-                  <td style={{ padding: "6px 8px" }}>{r.kind_label} {r.time}</td>
-                  <td style={{ padding: "6px 8px", color: "var(--steel)" }}>{r.reason}</td>
-                  <td style={{ padding: "6px 0", color: r.status === "approved" ? "#2E7D4F" : "#9A6700" }}>
-                    {r.status_text}{r.atasan ? ` · ${r.atasan}` : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
-      )}
-      {(data.late_permits?.rows.length ?? 0) > 0 && (                                                 /* G25-5b-3 */
-        <details className="card" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 14 }}>
-          <summary style={{ cursor: "pointer" }}>
-            <b>Izin terlambat</b> di periode ini: {data.late_permits!.approved} disetujui atasan
-            {data.late_permits!.waiting ? `, ${data.late_permits!.waiting} menunggu atasan (belum dihitung)` : ""}.
-            <span style={{ color: "var(--steel)" }}> Datang sampai jam izin = tanpa potongan ½ / 1 hari
-              {data.rules.late_permit_fine === false ? " dan tanpa denda per menit" : "; denda per menit tetap"}.</span>
-          </summary>
-          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8, fontSize: 13.5 }}>
-            <tbody>
-              {data.late_permits!.rows.map((r) => (
-                <tr key={r.id} style={{ borderTop: "1px solid var(--line)" }}>
-                  <td style={{ padding: "6px 8px 6px 0", fontWeight: 600 }}>{r.employee.full_name}</td>
-                  <td style={{ padding: "6px 8px" }}>{dmy(r.date)}</td>
-                  <td style={{ padding: "6px 8px" }}>s/d {r.until}</td>
-                  <td style={{ padding: "6px 8px", color: "var(--steel)" }}>{r.reason}</td>
-                  <td style={{ padding: "6px 0", color: r.status === "approved" ? "#2E7D4F" : "#9A6700" }}>
-                    {r.status_text}{r.atasan ? ` · ${r.atasan}` : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
-      )}
+      <PhoneRequestsCard key={data.month} data={data} />                                        {/* G36-8: lupa finger, izin terlambat, tugas luar */}
 
       <Step n={++n} state={st.import} title="File mesin"
             summary={data.import.days ? <><b>{data.import.days} hari kerja</b> · {data.import.people} dari {data.import.employees} karyawan punya tap
