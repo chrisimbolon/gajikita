@@ -3,6 +3,7 @@
 // Pengaturan payroll → "Pengajuan kasbon dari HP" (G29-3, 9 Des 2026). Edits PayrollSettings.kasbon_requests;
 // the server checks it (backend kasbon_rules.parse) when the page is saved. Every value has a safe default, so
 // the company's answers later are only this form.
+// G37-K (21 Des 2026): "Batas pengajuan dari HP" (ask_until_day), next to the cut-off it must not be mixed up with.
 // =============================================================================
 import { KasbonRulesJson, kasbonRules } from "@/lib/api/kasbon";
 
@@ -59,6 +60,17 @@ export default function KasbonSettings({ value, onChange }: {
                 <option value="block">Di atas batas: tidak bisa diajukan</option>
               </select>
             )}
+          </label>
+          <label>{/* G37-K: the phone's last day; not the same as the cut-off below */}
+            <div className="label">Batas pengajuan dari HP</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13.5 }}>
+              sampai tanggal
+              <input className="input" inputMode="numeric" placeholder="kosong" style={{ width: 70 }}
+                     value={v.ask_until_day ?? ""}
+                     onChange={(e) => { const d = onlyDigits(e.target.value, 2); set({ ask_until_day: d ? Number(d) : null }); }} />
+              tiap periode
+            </div>
+            <div style={small}>Kosong = tidak ada batas. Lewat tanggal ini, hanya HR yang bisa mencatat kasbon / pinjaman.</div>
           </label>
           <label>
             <div className="label">Dicairkan setelah tanggal … masuk gaji bulan berikutnya</div>
