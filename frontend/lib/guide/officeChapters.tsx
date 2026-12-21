@@ -298,9 +298,12 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
       <>
         <Steps>
           <li><L href="/dashboard/pengguna">Pengaturan → Pengguna</L> (hanya Pemilik dan Admin) → isi nama, email, peran →{" "}
-            <b>Tambah &amp; buat password sementara</b>.</li>
-          <li>Peran: <b>Pemilik</b>, <b>Admin</b> dan <b>HR</b> bisa memakai semua halaman kantor; Pemilik dan Admin juga mengatur pengguna.</li>
-          <li><b>Password sementara diserahkan langsung, jangan lewat WhatsApp.</b> Saat pertama masuk, wajib diganti.</li>
+            <b>Kirim undangan</b>. Orangnya menerima email, membuat password sendiri (tautan sekali pakai, 72 jam), lalu login
+            dengan emailnya. Belum masuk? <b>Kirim ulang</b>; salah orang? <b>Batalkan</b>.</li>
+          <li>Peran: <b>Pemilik</b>, <b>Admin</b> dan <b>HR</b> bisa memakai semua halaman kantor; Pemilik dan Admin juga mengatur pengguna.
+            Satu perusahaan punya satu Pemilik; ia bisa <b>menyerahkan pemilik</b> kepada Admin yang aktif.</li>
+          <li>Tidak punya email? <b>Buat password sementara</b>: <b>serahkan langsung, jangan lewat WhatsApp.</b> Saat pertama masuk, wajib diganti.</li>
+          <li><b>Ubah</b> memperbaiki nama dan No. HP. Email login belum bisa diubah.</li>
           <li>Lupa password: Pemilik / Admin memakai <b>reset password</b> di Pengguna. Ganti sendiri: <b>Akun saya · ubah password</b> (kiri bawah).</li>
           <li>Orang kantor yang keluar: <b>nonaktifkan</b> di Pengguna, hari itu juga.</li>
         </Steps>
