@@ -70,7 +70,7 @@ function renew(area: Area, used: string | null | undefined): Promise<void> {
 function toLogin(area: Area) {
   tokenStorage.clear(area);
   const path = window.location.pathname;
-  if (area === "phone") { if (path !== "/absen/masuk") window.location.href = "/absen/masuk"; }
+  if (area === "phone") { if (path !== "/karyawan") window.location.href = "/karyawan"; }                // G36-7
   else if (path.startsWith("/dashboard") || path.startsWith("/cetak")) window.location.href = "/login";
 }
 
