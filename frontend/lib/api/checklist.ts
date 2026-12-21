@@ -4,7 +4,8 @@
 // Mirrors backend/apps/attendance/checklist.py.
 // =============================================================================
 import api from "@/lib/api";
-import type { ForgotRow } from "@/lib/api/forgot";                                          // G25-5b-2
+import type { ForgotRow } from "@/lib/api/forgot";
+import type { DLRequest } from "@/lib/api/teamOvertime";                                     // G36-8                                          // G25-5b-2
 import type { PermitRow } from "@/lib/api/latePermit";                                      // G25-5b-3
 
 export interface CkEmployee { id: string; employee_no: string; full_name: string }
@@ -56,6 +57,8 @@ export interface Checklist {
   leave_open?: { count: number; waiting_hr: number };                                        // G25-5b-1
   forgot?: { approved: number; waiting: number; rows: ForgotRow[] };                         // G25-5b-2: lupa finger
   late_permits?: { approved: number; waiting: number; rows: PermitRow[] };                   // G25-5b-3: izin terlambat
+  duty?: { approved: number; waiting: number; approved_days: number; waiting_days: number;   // G36-8: tugas luar
+           rows: (DLRequest & { atasan?: string; days: number })[] };
   missing: { days: number; cut_days: number; rupiah: number; people: CkMissingPerson[]; open?: number };      // G28-3: open
   late: { count: number; minutes: number; half_days: number; rupiah: number; people: CkLatePerson[]; open?: number };
   conflicts: { days: number; people: CkConflictPerson[] };                                  // G20-2
