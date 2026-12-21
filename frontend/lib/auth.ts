@@ -15,7 +15,7 @@ const KEYS: Record<Area, { access: string; refresh: string }> = {
 };
 
 export function areaOf(pathname: string): Area {
-  return pathname === "/absen" || pathname.startsWith("/absen/") ? "phone" : "office";
+  return pathname === "/absen" || pathname.startsWith("/absen/") || pathname === "/karyawan" ? "phone" : "office";   // G36-7
 }
 
 export function currentArea(): Area {
