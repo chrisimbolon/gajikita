@@ -3,11 +3,88 @@
 // /dashboard/akun — "Akun saya" (G22-1, 28 Nov 2026): who I am, and "Ubah password".
 // A temporary password (a new user, or one reset by the owner) is changed here first;
 // the layout keeps every other page closed until then. Changing it signs out every other device.
+// G37-2 (21 Des 2026): "Email login" — a new e-mail, confirmed with my password here and then a link sent to the
+// NEW address; it changes only when that link is pressed (the old one works until then). Can be cancelled.
 // =============================================================================
 import { useAuth } from "@/context/AuthContext";
 import { authApi } from "@/lib/api/auth";
-import { CheckCircle2, KeyRound, Loader2, ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { MyEmail, myEmailApi } from "@/lib/api/emailChange";
+import { CheckCircle2, KeyRound, Loader2, Mail, ShieldAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+
+const WHEN = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function EmailCard() {                                                                     // G37-2
+  const [mine, setMine] = useState<MyEmail | null>(null);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ email: "", password: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { myEmailApi.get().then(setMine).catch(() => undefined); }, []);
+  const run = async (f: () => Promise<MyEmail>, after?: () => void) => {
+    setBusy(true); setErrors({});
+    try { setMine(await f()); after?.(); }
+    catch (err) {
+      const e = err as { response?: { data?: { message?: string } } };
+      setErrors(e?.response?.data?.message ? { _: e.response.data.message } : fieldErrors(err));
+    }
+    finally { setBusy(false); }
+  };
+  if (!mine) return null;
+  const p = mine.pending;
+  return (
+    <div className="card" style={{ marginBottom: 14 }}>
+      <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)", display: "flex", alignItems: "center", gap: 8 }}>
+        <Mail size={17} /> Email login
+      </div>
+      <div style={{ fontSize: 14, margin: "4px 0 10px" }}>{mine.email}</div>
+      {p && (
+        <div style={{ background: "var(--hazard-light)", border: "1px solid #F1D29A", borderRadius: 10, padding: "10px 12px",
+                      fontSize: 13.5, color: "var(--hazard-dark)", marginBottom: 10 }}>
+          <b>Menunggu konfirmasi:</b> {p.new_email}<br />
+          Buka email di alamat itu dan tekan <b>Konfirmasi email baru</b> (berlaku sampai {WHEN.format(new Date(p.expires_at))}).
+          Sampai saat itu, login tetap dengan {mine.email}.
+          <div style={{ marginTop: 8 }}>
+            <button className="btn-ghost" disabled={busy} onClick={() => run(() => myEmailApi.cancel())}
+                    style={{ padding: "5px 10px", fontSize: 12.5 }}>Batalkan ganti email</button>
+          </div>
+        </div>
+      )}
+      {!open ? (
+        <button className="btn-ghost" onClick={() => setOpen(true)} style={{ fontSize: 13.5 }}>
+          {p ? "Ganti ke email lain" : "Ganti email login"}</button>
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault();
+                                 run(() => myEmailApi.request(form.email.trim(), form.password),
+                                     () => { setOpen(false); setForm({ email: "", password: "" }); }); }}>
+          <label style={{ display: "block", marginBottom: 10 }}>
+            <div className="label">Email baru</div>
+            <input className="input" type="email" autoComplete="email" value={form.email}
+                   onChange={(e) => setForm({ ...form, email: e.target.value })} style={{ width: "100%" }} />
+            {errors.new_email && <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 4 }}>{errors.new_email}</div>}
+          </label>
+          <label style={{ display: "block", marginBottom: 10 }}>
+            <div className="label">Password Anda</div>
+            <input className="input" type="password" autoComplete="current-password" value={form.password}
+                   onChange={(e) => setForm({ ...form, password: e.target.value })} style={{ width: "100%" }} />
+            {errors.password && <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 4 }}>{errors.password}</div>}
+          </label>
+          <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 10 }}>
+            SeeGaji mengirim tautan ke email baru. Email login baru berganti setelah tautan itu ditekan; password tetap sama.
+          </div>
+          {errors._ && <div style={{ color: "var(--danger)", fontSize: 13, marginBottom: 10 }}>{errors._}</div>}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="btn-rust" disabled={busy || !form.email.trim() || !form.password}>
+              {busy ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <Mail size={15} />} Kirim tautan konfirmasi
+            </button>
+            <button type="button" className="btn-ghost" onClick={() => { setOpen(false); setErrors({}); }}>Batal</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
 
 function fieldErrors(err: unknown): Record<string, string> {
   const e = err as { response?: { data?: { errors?: Record<string, string[]>; detail?: string } } };
@@ -69,6 +146,8 @@ export default function AccountPage() {
           </div>
         </div>
       )}
+
+      {!mustChange && <EmailCard />}
 
       <form className="card" onSubmit={save}>
         <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)", display: "flex", alignItems: "center", gap: 8 }}>
