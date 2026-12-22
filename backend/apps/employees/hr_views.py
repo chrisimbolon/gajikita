@@ -12,6 +12,13 @@ HR's Employees screen (G2b, 27 Oct 2026).
                                             The PIN is not returned to HR.
 
 Sites, shift and mandor can only point at things in HR's own company.
+
+G38-1 (22 Des 2026) — Staf HR (tanpa uang) uses the same four views through StaffEmployeeSerializer: an ALLOW-list of
+fields, so a field added to Employee later stays hidden from Staf HR until somebody adds it here on purpose. No
+wage, allowance, BPJS, PPh, bank, NIK, NPWP or PTKP; the e-mail only masked (it receives PINs, so only HR changes it);
+"pay_missing" tells HR that the wage is still empty. Staf HR adds a new person without a wage (HR fills it in);
+sending money fields is refused, not ignored. Staf HR cannot change their own record or send their own PIN.
+The PIN screen (login/) stays HR-only: a PIN shown on screen is a PIN somebody else has seen.
 """
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -20,7 +27,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, is_staff, own_problem   # G38-1
 from apps.sites.models import Shift, Site
 
 from .models import Employee
@@ -126,6 +133,54 @@ class EmployeeSerializer(serializers.ModelSerializer):
         return attrs
 
 
+# ── G38-1: what Staf HR sees and may change ──
+STAFF_FIELDS = [
+    "id", "employee_no", "full_name", "position", "gender", "join_date", "end_date", "employment_type",
+    "phone", "fingerprint_id", "probation_end_date", "sites", "default_site", "default_shift", "mandor",
+    "status", "login_phone", "must_change_pin", "has_login", "login_locked", "machine_ids", "created_at",
+    "attendance_exempt", "email", "pin_expires_at", "pay_missing",
+]
+STAFF_READ_ONLY = ["end_date", "status", "email"]          # leaving and the PIN e-mail are HR's
+
+
+class StaffEmployeeSerializer(EmployeeSerializer):
+    pay_missing = serializers.SerializerMethodField()
+    email = serializers.SerializerMethodField()
+
+    class Meta(EmployeeSerializer.Meta):
+        fields = STAFF_FIELDS
+        read_only_fields = EmployeeSerializer.Meta.read_only_fields + STAFF_READ_ONLY
+
+    def get_pay_missing(self, obj):
+        return not obj.base_rate
+
+    def get_email(self, obj):
+        from .pin_email import mask_email
+        return mask_email(obj.email) if obj.email else ""
+
+
+def _serializer(request):
+    return StaffEmployeeSerializer if is_staff(request) else EmployeeSerializer
+
+
+def _staff_writes(request):
+    """G38-1: a Staf HR sending anything outside the allow-list is refused, so nothing is quietly dropped."""
+    if not is_staff(request):
+        return None
+    allowed = set(STAFF_FIELDS) - set(STAFF_READ_ONLY) - {"id", "pay_missing", "created_at", "login_phone",
+                                                          "must_change_pin", "has_login", "login_locked",
+                                                          "machine_ids", "attendance_exempt", "pin_expires_at"}
+    extra = sorted(k for k in request.data.keys() if k not in allowed)
+    if not extra and own_problem(request, request.data.get("mandor")):
+        return Response({"success": False, "message": "Staf HR tidak bisa menjadikan dirinya atasan orang lain. Minta HR."},
+                        status=status.HTTP_403_FORBIDDEN)
+    if extra:
+        return Response({"success": False, "message": "Staf HR tidak bisa mengubah upah, bank, BPJS, pajak, email "
+                                                      "atau status keluar. Minta HR.", "fields": extra},
+                        status=status.HTTP_403_FORBIDDEN)
+    return None
+
+
 def _employees(org):
     return (Employee.objects.filter(organization=org)
             .select_related("default_site", "default_shift")
@@ -133,7 +188,7 @@ def _employees(org):
 
 
 class EmployeeListView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                                  # G38-1
 
     def get(self, request):
         qs = _employees(request.hr_org)
@@ -142,14 +197,21 @@ class EmployeeListView(APIView):
             qs = qs.filter(Q(full_name__icontains=q) | Q(employee_no__icontains=q) | Q(phone__icontains=q))
         if request.query_params.get("status") in (Employee.Status.ACTIVE, Employee.Status.RESIGNED):
             qs = qs.filter(status=request.query_params["status"])
-        data = EmployeeSerializer(qs.order_by("full_name"), many=True, context={"org": request.hr_org}).data
+        data = _serializer(request)(qs.order_by("full_name"), many=True, context={"org": request.hr_org}).data
         return Response({"success": True, "employees": data})
 
     def post(self, request):
-        ser = EmployeeSerializer(data=request.data, context={"org": request.hr_org})
+        refused = _staff_writes(request)                                                   # G38-1
+        if refused:
+            return refused
+        ser = _serializer(request)(data=request.data, context={"org": request.hr_org})
         ser.is_valid(raise_exception=True)
         emp = ser.save(organization=request.hr_org)
-        return Response({"success": True, "employee": EmployeeSerializer(emp, context={"org": request.hr_org}).data},
+        if is_staff(request):                                                               # G38-1: HR fills the wage
+            from apps.core.audit import record_audit
+            record_audit(organization=request.hr_org, actor=request.user, action="employee.add_by_staff", target=emp,
+                         summary=f"{emp.full_name} ({emp.employee_no}) ditambah Staf HR; upah belum diisi")
+        return Response({"success": True, "employee": _serializer(request)(emp, context={"org": request.hr_org}).data},
                         status=status.HTTP_201_CREATED)
 
 
@@ -172,30 +234,40 @@ def _days_follow_shift(emp, actor):
 
 
 class EmployeeDetailView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                                  # G38-1
 
     def get(self, request, pk):
         emp = get_object_or_404(_employees(request.hr_org), pk=pk)
-        return Response({"success": True, "employee": EmployeeSerializer(emp, context={"org": request.hr_org}).data})
+        return Response({"success": True, "employee": _serializer(request)(emp, context={"org": request.hr_org}).data})
 
     def patch(self, request, pk):
         emp = get_object_or_404(_employees(request.hr_org), pk=pk)
-        ser = EmployeeSerializer(emp, data=request.data, partial=True, context={"org": request.hr_org})
+        own = own_problem(request, emp.pk)                                                 # G38-1
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
+        refused = _staff_writes(request)
+        if refused:
+            return refused
+        ser = _serializer(request)(emp, data=request.data, partial=True, context={"org": request.hr_org})
         ser.is_valid(raise_exception=True)
         ser.save()
         emp.refresh_from_db()
         moved = _days_follow_shift(emp, request.user) if "default_shift" in ser.validated_data else 0
-        data = EmployeeSerializer(emp, context={"org": request.hr_org}).data
+        data = _serializer(request)(emp, context={"org": request.hr_org}).data
         data["shift_days_moved"] = moved                                                   # G17-5.1
         return Response({"success": True, "employee": data})
 
 
 class EmployeePinEmailView(APIView):
-    """G31-1: POST {phone?} -> a new temporary PIN goes to the karyawan's e-mail. All or nothing (pin_email.py)."""
-    permission_classes = [IsCompanyHR]
+    """G31-1: POST {phone?} -> a new temporary PIN goes to the karyawan's e-mail. All or nothing (pin_email.py).
+    G38-1: Staf HR too (the PIN goes to the saved e-mail, never on screen), but not for their own record."""
+    permission_classes = [IsCompanyStaff]
 
     def post(self, request, pk):
         emp = get_object_or_404(Employee.objects.select_related("organization"), pk=pk, organization=request.hr_org)
+        own = own_problem(request, emp.pk)
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         try:
             sent = send_pin_email(emp, request.data.get("phone") or "", request.user)
         except PinEmailError as err:
@@ -204,7 +276,7 @@ class EmployeePinEmailView(APIView):
         return Response({"success": True, "email": sent["email"], "expires_at": sent["expires_at"],
                          "hours": PIN_EMAIL_HOURS,
                          "message": f"PIN baru dikirim ke {sent['email']}. Berlaku {PIN_EMAIL_HOURS} jam.",
-                         "employee": EmployeeSerializer(emp, context={"org": request.hr_org}).data})
+                         "employee": _serializer(request)(emp, context={"org": request.hr_org}).data})
 
 
 class EmployeeLoginView(APIView):

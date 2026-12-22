@@ -25,7 +25,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import OWN, IsCompanyHR, IsCompanyStaff, own_problem   # G38-1
 
 from . import crew
 from .models import Employee
@@ -79,7 +79,7 @@ def _who(e):
 
 
 class BulkAtasanView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                       # G38-1: Staf HR too, never about themselves
 
     def post(self, request):
         org = request.hr_org
@@ -87,6 +87,10 @@ class BulkAtasanView(APIView):
         if error:
             return _bad(error, status.HTTP_404_NOT_FOUND if error == NOT_FOUND else status.HTTP_400_BAD_REQUEST)
         raw = request.data.get("atasan")
+        if own_problem(request, *ids):
+            return _bad(OWN, status.HTTP_403_FORBIDDEN)
+        if own_problem(request, raw):
+            return _bad("Staf HR tidak bisa menjadikan dirinya atasan orang lain. Minta HR.", status.HTTP_403_FORBIDDEN)
         atasan = None
         if raw not in (None, ""):
             try:

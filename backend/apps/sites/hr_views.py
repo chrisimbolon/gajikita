@@ -21,7 +21,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaffRead   # G38-1
 
 from .models import Shift, Site, SiteLocation
 
@@ -70,7 +70,7 @@ class PinSerializer(serializers.Serializer):
 
 
 class SiteListView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaffRead]                                     # G38-1: Staf HR too
 
     def get(self, request):
         sites = (Site.objects.filter(organization=request.hr_org)
@@ -164,7 +164,7 @@ class ShiftSerializer(serializers.ModelSerializer):
 
 
 class ShiftListView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaffRead]                                     # G38-1: Staf HR too
 
     def get(self, request):
         shifts = Shift.objects.filter(organization=request.hr_org).order_by("-is_active", "start_time", "name")
