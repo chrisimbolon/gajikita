@@ -6,7 +6,8 @@ import api from "@/lib/api";
 
 export type MemberRole = "owner" | "admin" | "hr";
 export type MemberAction = "deactivate" | "activate" | "reset_password" | "set_role"
-  | "resend_invite" | "edit" | "make_owner";                                             // G37-1
+  | "resend_invite" | "edit" | "make_owner"                                               // G37-1
+  | "change_email" | "cancel_email";                                                     // G37-2
 
 export interface Member {
   id: string;
@@ -18,6 +19,8 @@ export interface Member {
           must_change_password: boolean };
   /** G37-1: null = has a password; otherwise the invitation (open = the link still works). */
   invite?: { open: boolean; expires_at: string | null } | null;
+  /** G37-2: a new login e-mail waiting for its confirmation link (the old one works until then). */
+  email_change?: { new_email: string; expires_at: string } | null;
 }
 export interface InviteSent { email: string; expires_at: string }                         // G37-1
 
@@ -36,7 +39,8 @@ export const usersApi = {
     return data;
   },
   async act(id: string, action: MemberAction, role?: MemberRole, extra?: Record<string, string>):
-      Promise<{ member: Member; temp_password?: string; invite?: InviteSent; my_role?: MemberRole }> {
+      Promise<{ member: Member; temp_password?: string; invite?: InviteSent; my_role?: MemberRole;
+                email_change?: { new_email: string; expires_at: string } }> {
     const { data } = await api.patch(`/api/organizations/members/${id}/`, { action, role, ...(extra ?? {}) });
     return data;
   },

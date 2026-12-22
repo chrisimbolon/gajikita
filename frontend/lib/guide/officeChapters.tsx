@@ -305,7 +305,10 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li>Peran: <b>Pemilik</b>, <b>Admin</b> dan <b>HR</b> bisa memakai semua halaman kantor; Pemilik dan Admin juga mengatur pengguna.
             Satu perusahaan punya satu Pemilik; ia bisa <b>menyerahkan pemilik</b> kepada Admin yang aktif.</li>
           <li>Tidak punya email? <b>Buat password sementara</b>: <b>serahkan langsung, jangan lewat WhatsApp.</b> Saat pertama masuk, wajib diganti.</li>
-          <li><b>Ubah</b> memperbaiki nama dan No. HP. Email login belum bisa diubah.</li>
+          <li><b>Ubah</b> memperbaiki nama dan No. HP. <b>Ganti email</b>: SeeGaji mengirim tautan ke email baru; email login
+            berganti setelah orangnya menekan tautan itu (sampai saat itu email lama tetap dipakai), dan email lama menerima
+            pemberitahuan. Salah ketik email undangan? <b>Ganti email</b> mengirim undangan baru ke alamat yang benar.
+            Email sendiri: <b>Akun saya → Email login</b>.</li>
           <li>Lupa password: Pemilik / Admin memakai <b>reset password</b> di Pengguna. Ganti sendiri: <b>Akun saya · ubah password</b> (kiri bawah).</li>
           <li>Orang kantor yang keluar: <b>nonaktifkan</b> di Pengguna, hari itu juga.</li>
         </Steps>
