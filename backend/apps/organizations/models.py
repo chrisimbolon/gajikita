@@ -66,6 +66,10 @@ class OrganizationMembership(models.Model):
     role         = models.CharField(max_length=50, default="member", verbose_name="Peran")
     is_active    = models.BooleanField(default=True, verbose_name="Aktif")
     created_at   = models.DateTimeField(auto_now_add=True)
+    # G38-1: a Staf HR login is tied to that person's own employee record, so whatever is about themselves is decided
+    # by HR (organizations/permissions.py own_problem). Empty for owner / admin / hr.
+    employee     = models.ForeignKey("employees.Employee", null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="office_memberships", verbose_name="Data karyawan orang ini")
 
     class Meta:
         verbose_name        = "Organization Membership"
