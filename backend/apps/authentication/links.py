@@ -47,7 +47,7 @@ LINK_HOURS = 72
 RESEND_GAP_SECONDS = 60
 DEAD = ("Tautan ini sudah tidak berlaku (sudah dipakai, sudah lewat 72 jam, atau sudah diganti dengan yang baru). "
         "Minta Pemilik atau Admin perusahaan Anda mengirim undangan baru.")
-ROLE_LABELS = {"owner": "Pemilik", "admin": "Admin", "hr": "HR"}
+ROLE_LABELS = {"owner": "Pemilik", "admin": "Admin", "hr": "HR", "staff": "Staf HR"}          # G38-1
 
 
 class LinkError(Exception):
