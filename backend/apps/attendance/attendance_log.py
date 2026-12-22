@@ -30,7 +30,8 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
 ZERO = Decimal("0")
 
@@ -515,8 +516,8 @@ def build(org, month=None, now=None):
     }
 
 
-class AttendanceLogView(APIView):
-    permission_classes = [IsCompanyHR]
+class AttendanceLogView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def get(self, request):
         return Response(build(request.hr_org, request.query_params.get("month")))

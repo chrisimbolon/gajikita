@@ -28,7 +28,8 @@ from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff, own_problem
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 from apps.payroll.models import PayrollSettings
 from apps.sites.models import Site
 
@@ -323,8 +324,14 @@ def _create_numbered(org, user, fields, source=None):          # G25-1: source
     raise IntegrityError("SPL number")
 
 
-class SplListView(APIView):
-    permission_classes = [IsCompanyHR]
+def _own_spl(request, people, x=None):
+    """G38-2: a Staf HR does not order (or change an order of) overtime that names themselves."""
+    named = [e.pk for e in people] + ([p.employee_id for p in x.people.all()] if x is not None else [])
+    return own_problem(request, *named)
+
+
+class SplListView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get(self, request):
@@ -338,6 +345,9 @@ class SplListView(APIView):
         if isinstance(got, str):
             return _bad(got)
         fields, people = got
+        own = _own_spl(request, people)                                     # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         incentive = _incentive(ser.validated_data, people)                                     # G25-1
         if isinstance(incentive, str):
             return _bad(incentive)
@@ -359,8 +369,8 @@ class SplListView(APIView):
         return Response(body, status=status.HTTP_201_CREATED)
 
 
-class SplDetailView(APIView):
-    permission_classes = [IsCompanyHR]
+class SplDetailView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def patch(self, request, pk):
@@ -374,6 +384,9 @@ class SplDetailView(APIView):
         if isinstance(got, str):
             return _bad(got)
         fields, people = got
+        own = _own_spl(request, people, x)                                     # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         incentive = _incentive(ser.validated_data, people)                                     # G25-1
         if isinstance(incentive, str):
             return _bad(incentive)
@@ -398,14 +411,17 @@ class SplDetailView(APIView):
         return Response(body)
 
 
-class SplCancelView(APIView):
-    permission_classes = [IsCompanyHR]
+class SplCancelView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def post(self, request, pk):
         org = request.hr_org
         x = get_object_or_404(OvertimeOrder.objects.prefetch_related("people__employee"), pk=pk, organization=org)
         if x.status != OvertimeOrder.Status.ACTIVE:
             return _bad("SPL ini sudah dibatalkan.")
+        own = _own_spl(request, [], x)                                                         # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         problem = _locked(org, [(x.start_date, x.end_date)])
         if problem:
             return _bad(problem)
@@ -422,8 +438,8 @@ class SplCancelView(APIView):
         return Response(body)
 
 
-class SplAttachmentView(APIView):
-    permission_classes = [IsCompanyHR]
+class SplAttachmentView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def get(self, request, pk):
         x = get_object_or_404(OvertimeOrder, pk=pk, organization=request.hr_org)

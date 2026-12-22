@@ -43,7 +43,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.models import AuditEntry
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff, own_employee_id
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 from apps.core.audit import record_audit
 from apps.payroll.models import PayrollSettings
 from apps.payroll.overtime import WEEKDAY_MAX_MINUTES
@@ -123,8 +124,8 @@ def _period(org, month):
             "end": end.isoformat(), "prev": f"{py}-{pm:02d}", "next": f"{ny}-{nm:02d}"}, start, end
 
 
-class ReviewPeriodView(APIView):
-    permission_classes = [IsCompanyHR]
+class ReviewPeriodView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def get(self, request):
         p = request.query_params
@@ -202,8 +203,25 @@ class BulkSerializer(serializers.Serializer):
         return attrs
 
 
-class BulkDecideView(APIView):
-    permission_classes = [IsCompanyHR]
+def drop_own(request, todo):
+    """G38-2: a Staf HR never decides their own days, not even in a batch: those days are left for HR.
+    -> (the rest, how many were left out)."""
+    mine = own_employee_id(request)
+    if mine is None:
+        return todo, 0
+    kept = [(day, r) for day, r in todo if str(day.employee_id) != mine]
+    return kept, len(todo) - len(kept)
+
+
+def _with_own(response, own):
+    if own and isinstance(getattr(response, "data", None), dict):
+        response.data["own_skipped"] = own
+        response.data["own_message"] = f"{own} hari milik Anda sendiri dilewati; yang memutuskan HR."
+    return response
+
+
+class BulkDecideView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def post(self, request):
         ser = BulkSerializer(data=request.data)
@@ -212,6 +230,9 @@ class BulkDecideView(APIView):
         org, now = request.hr_org, timezone.now()
         if d["action"] in OVERTIME_ACTIONS:                                            # G17-6
             return _overtime(request, org, d, now)
+        return _with_own(*self._decide(request, org, d, now))
+
+    def _decide(self, request, org, d, now):
         if d.get("ids"):
             days = list(_days_qs(org).filter(id__in=d["ids"]))
             dates = [x.date for x in days] or [now.date()]
@@ -230,12 +251,13 @@ class BulkDecideView(APIView):
                                         d["has_note"])                              # G12f.3.1
             todo = [(day, r) for day, r, _ in found]
             skipped = 0
+        todo, own = drop_own(request, todo)                                             # G38-2
         if len(todo) > MAX_BULK:
             return Response({"success": False, "message": f"Maksimal {MAX_BULK} hari sekali proses. Saring dulu per jenis."},
-                            status=status.HTTP_400_BAD_REQUEST)
+                            status=status.HTTP_400_BAD_REQUEST), 0
 
         if d["action"] == "away":                                                       # G17-3
-            return _mark_away(request, org, todo, skipped, d["note"].strip())
+            return _mark_away(request, org, todo, skipped, d["note"].strip()), own
 
         cap = (d["overtime_max_minutes"] if "overtime_max_minutes" in d                  # G12g
                else PayrollSettings.for_org(org).overtime_daily_cap_minutes)
@@ -279,7 +301,7 @@ class BulkDecideView(APIView):
         overtime = sum(day.overtime_approved_minutes or 0 for day, _ in todo) if d["action"] == "approve" else 0
         return Response({"success": True, "decided": len(todo), "skipped": skipped, "overtime_minutes": overtime,
                          "cap_minutes": cap, "trimmed_count": len(trimmed), "trimmed": trimmed[:50],
-                         "over_legal_days": over, "batch": batch if todo else None})
+                         "over_legal_days": over, "batch": batch if todo else None}), own
 
 
 def _overtime(request, org, d, now):
@@ -296,10 +318,12 @@ def _overtime(request, org, d, now):
         found, _ = with_note_filter(org, days_for(org, start, end, now, d["state"], d["kind"], d["q"]), start, end,
                                     d["has_note"])
         todo = [(day, r) for day, r, _ in found]
+    todo, own = drop_own(request, todo)                                                 # G38-2
     if len(todo) > MAX_BULK:
         return Response({"success": False, "message": f"Maksimal {MAX_BULK} hari sekali proses. Saring dulu per jenis."},
                         status=status.HTTP_400_BAD_REQUEST)
-    return decide_overtime(request, org, d["action"], todo, d["overtime"], d["waive_late"], d["note"].strip())
+    return _with_own(decide_overtime(request, org, d["action"], todo, d["overtime"], d["waive_late"], d["note"].strip()),
+                     own)
 
 
 def _mark_away(request, org, todo, skipped, note):

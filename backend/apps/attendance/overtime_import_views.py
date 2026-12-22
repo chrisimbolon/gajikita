@@ -17,7 +17,8 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff, own_employee_id
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
 from . import overtime_import
 from .day_notes_views import MAX_BYTES, _bad
@@ -27,8 +28,8 @@ from .machines import AUTO
 from .overtime_sheet import read_overtime
 
 
-class OvertimeImportView(APIView):
-    permission_classes = [IsCompanyHR]
+class OvertimeImportView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
@@ -49,7 +50,14 @@ class OvertimeImportView(APIView):
             return _bad("File ini tidak punya Dept. di tiap orang, jadi mesinnya tidak bisa dipilih otomatis. "
                         "Pilih mesin asal ID di file ini.")
         p = overtime_import.plan(request.hr_org, of, machine)
+        mine = own_employee_id(request)                                                     # G38-2: left for HR
+        own = [x for x in p["people"] if str(x["employee"].id) == mine] if mine else []
+        if own:
+            p["people"] = [x for x in p["people"] if str(x["employee"].id) != mine]
         body = {"success": True, "file": f.name, **overtime_import.public(p)}
+        if own:
+            body["own_message"] = (f"Baris {own[0]['employee'].full_name} (Anda sendiri) dilewati; "
+                                   "lembur Anda diputuskan HR.")
         if str(request.data.get("commit")) in ("1", "true", "True"):
             confirmed = str(request.data.get("confirm_names", "")).lower() in ("1", "true", "yes")
             wrong = body["totals"]["name_mismatch"]

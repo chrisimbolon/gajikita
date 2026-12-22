@@ -38,7 +38,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import OWN, IsCompanyStaff, is_staff, own_employee_id
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
 from . import day_resolve as R
 
@@ -346,9 +347,10 @@ class _DryRun(Exception):
     pass
 
 
-def run(org, user, items, commit, filename=""):
+def run(org, user, items, commit, filename="", own_employee=None):
     """Apply every row (each in its own savepoint), read the days before / after from the payroll's own count, and
-    roll everything back unless commit. -> the answer's rows / people / counts."""
+    roll everything back unless commit. -> the answer's rows / people / counts.
+    G38-2: own_employee (a Staf HR's own employee id): their own rows are refused, HR decides those."""
     from apps.employees.models import Employee
 
     by_no = {key(e.employee_no): e for e in Employee.objects.filter(organization=org).select_related("default_shift")}
@@ -358,6 +360,8 @@ def run(org, user, items, commit, filename=""):
             it["emp"] = by_no.get(key(it["employee_no"]))
             if it["emp"] is None:
                 it["error"] = f"No. Karyawan «{it['employee_no']}» tidak ada di SeeGaji."
+            elif own_employee and str(it["emp"].id) == own_employee:                         # G38-2
+                it["error"] = OWN
     todo = sorted((it for it in items if not it["error"]), key=lambda it: (it["date"], it["row"]))
 
     def periods():
@@ -432,8 +436,8 @@ def _answer(items, before, after):
             "total_before": str(tb), "total_after": str(ta), "delta": str(ta - tb)}
 
 
-class HrNotesTemplateView(APIView):
-    permission_classes = [IsCompanyHR]
+class HrNotesTemplateView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def get(self, request):
         resp = HttpResponse(build_template(request.hr_org),
@@ -442,8 +446,8 @@ class HrNotesTemplateView(APIView):
         return resp
 
 
-class HrNotesImportView(APIView):
-    permission_classes = [IsCompanyHR]
+class HrNotesImportView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
@@ -467,5 +471,11 @@ class HrNotesImportView(APIView):
         if len(items) > MAX_ROWS:
             return Response({"success": False, "message": f"Maksimal {MAX_ROWS} baris per unggahan."},
                             status=status.HTTP_400_BAD_REQUEST)
-        result = run(request.hr_org, request.user, items, commit, f.name)
+        result = run(request.hr_org, request.user, items, commit, f.name, own_employee=own_employee_id(request))
+        if is_staff(request):             # G38-2: "before" / "after" here are rupiah (their names don't say so)
+            for x in result.get("rows", []) + result.get("people", []):
+                x.pop("before", None)
+                x.pop("after", None)
+            result.pop("total_before", None)
+            result.pop("total_after", None)
         return Response({"success": True, "file": f.name, "checksum": checksum, "saved": commit, **result})

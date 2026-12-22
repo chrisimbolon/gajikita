@@ -42,7 +42,8 @@ from rest_framework.views import APIView
 
 from apps.core.models import AuditEntry
 from apps.leave.half_request import approved_kind
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff, is_staff
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 from apps.payroll.models import PayrollSettings
 
 from .day_status import Status
@@ -190,6 +191,9 @@ def undo_batch(request, org, batch):
     entries = list(AuditEntry.objects.filter(organization=org, data__batch=batch).order_by("created_at"))
     if not entries:
         return Response({"success": False, "message": "Tidak ada yang bisa diurungkan."}, status=status.HTTP_404_NOT_FOUND)
+    if is_staff(request) and any(e.actor_id != request.user.pk for e in entries):            # G38-2
+        return Response({"success": False, "message": "Staf HR hanya bisa mengurungkan keputusan yang ia buat sendiri."},
+                        status=status.HTTP_403_FORBIDDEN)
     if AuditEntry.objects.filter(organization=org, action="attendance.undo", data__undo_of=batch).exists():
         return Response({"success": False, "message": "Sudah diurungkan."}, status=status.HTTP_400_BAD_REQUEST)
     day_label = AttendanceDay._meta.label_lower
@@ -246,8 +250,8 @@ def undo_batch(request, org, batch):
     return Response({"success": True, "undone": undone, "skipped": len(skipped), "skipped_list": skipped[:30]})
 
 
-class BulkUndoView(APIView):
-    permission_classes = [IsCompanyHR]
+class BulkUndoView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def post(self, request):
         batch = str(request.data.get("batch") or "")

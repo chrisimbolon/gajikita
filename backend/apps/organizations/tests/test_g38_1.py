@@ -27,7 +27,13 @@ HR = "/api/hr/"
 OPEN = {"hr-employees", "hr-employee", "hr-employee-pin-email", "hr-employees-bulk-atasan", "hr-fingerprint-import",
         "hr-fingerprint-link", "hr-employee-machine-ids", "hr-att-rekap", "hr-att-rekap-export", "hr-att-daily",
         "hr-att-day", "hr-att-selfie", "hr-leave", "hr-leave-decide", "hr-leave-waiting", "hr-leave-attachment",
-        "hr-leave-balance", "hr-leave-preview", "hr-leave-half-day", "hr-leave-half-day-cancel"}
+        "hr-leave-balance", "hr-leave-preview", "hr-leave-half-day", "hr-leave-half-day-cancel",
+        # G38-2: Perlu Tinjau, Catatan HR, Kejadian, Lembur, Log (answers without money: organizations/money.py)
+        "hr-att-checklist", "hr-att-checklist-dismiss", "hr-att-review", "hr-att-review-period", "hr-att-review-bulk",
+        "hr-att-review-undo", "hr-att-decide", "hr-att-fix", "hr-att-day-resolve", "hr-note-decisions",
+        "hr-note-decisions-apply", "hr-note-decisions-undo", "hr-att-overtime-import", "hr-day-notes-import",
+        "hr-day-notes-delete", "hr-att-hr-notes-template", "hr-att-hr-notes-import", "hr-events", "hr-event", "hr-spl",
+        "hr-spl-detail", "hr-spl-cancel", "hr-spl-attachment", "hr-att-log", "hr-overtime"}
 READ = {"hr-fp-machines", "hr-sites", "hr-shifts"}                     # Staf HR reads, HR changes
 # the made-up people's secrets: none of these may reach a Staf HR
 SECRETS = ["4321987", "4.321.987", "3765432", "3.765.432", "778899001122", "3201999988887777", "123456789012345",
@@ -135,7 +141,7 @@ class StaffHrTests(base.UsersTests):
         me = self.client.get(f"{HR}employees/{self.rina.pk}/").data["employee"]
         self.assertEqual((me["email"], me["pay_missing"]), ("r•••@gmail.com", False))
         day = self.client.get(f"{HR}attendance/days/{d}/").data["day"]
-        self.assertEqual((day["overtime_pay"], day["audit"], day["read_only"]), (None, [], True))
+        self.assertEqual((day.get("overtime_pay"), day["audit"], day["read_only"]), (None, [], False))   # G38-2: decides
 
     # ── what Staf HR does ──
     def test_adds_a_new_person_without_a_wage(self):

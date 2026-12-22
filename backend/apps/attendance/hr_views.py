@@ -32,7 +32,8 @@ from rest_framework.views import APIView
 from apps.core.audit import audit_payload, record_audit
 from apps.core.models import AuditEntry
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, is_staff   # G38-1
+from apps.organizations.permissions import IsCompanyStaff, is_staff, own_problem   # G38-1, G38-2
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
 from .day_status import STATUS_LABELS
 from .geofence import FLAG_LABELS
@@ -133,8 +134,8 @@ class DailyView(APIView):
         return Response({"success": True, "date": day.isoformat(), "counters": daily_counters(rows), "rows": rows})
 
 
-class ReviewQueueView(APIView):
-    permission_classes = [IsCompanyHR]
+class ReviewQueueView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def get(self, request):
         try:
@@ -181,7 +182,7 @@ def _day_detail(request, day):
     return data
 
 
-class DayDetailView(APIView):
+class DayDetailView(NoMoneyForStaff, APIView):                              # G38-2: no rupiah anywhere in the day
     permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request, pk):
@@ -190,7 +191,8 @@ class DayDetailView(APIView):
         if is_staff(request):                       # G38-1: no overtime pay, and no history (it can name rupiah)
             data["overtime_pay"] = None
             data["audit"] = []
-            data["read_only"] = True
+            # G38-2: Staf HR decides days too (Perlu Tinjau), except their own
+            data["read_only"] = bool(own_problem(request, day.employee_id))
         return Response({"success": True, "day": data})
 
 
@@ -219,13 +221,16 @@ class DecideSerializer(serializers.Serializer):
         return attrs
 
 
-class DecideView(APIView):
-    permission_classes = [IsCompanyHR]
+class DecideView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def post(self, request, pk):
         day = get_object_or_404(_days_qs(request.hr_org), pk=pk)
         if day.is_locked:
             return Response({"success": False, "message": LOCKED}, status=status.HTTP_400_BAD_REQUEST)
+        own = own_problem(request, day.employee_id)                                         # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         ser = DecideSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
@@ -281,9 +286,9 @@ class FixSerializer(serializers.Serializer):
         return attrs
 
 
-class FixTimesView(APIView):
+class FixTimesView(NoMoneyForStaff, APIView):
     """HR sets the real clock-in / clock-out (forgot to tap, wrong phone clock...). Approves the day too."""
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def post(self, request):
         ser = FixSerializer(data=request.data)
@@ -291,6 +296,9 @@ class FixTimesView(APIView):
         d = ser.validated_data
         emp = get_object_or_404(Employee.objects.select_related("default_shift"), pk=d["employee"],
                                 organization=request.hr_org)
+        own = own_problem(request, emp.pk)                                                  # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         tz = timezone.get_current_timezone()
         with transaction.atomic():
             day, _ = AttendanceDay.objects.select_for_update().get_or_create(

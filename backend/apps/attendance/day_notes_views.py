@@ -21,7 +21,8 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
 from . import day_notes_import
 from .day_notes import read_notes
@@ -39,8 +40,8 @@ def _bad(message, code=None):
     return Response(body, status=status.HTTP_400_BAD_REQUEST)
 
 
-class DayNotesImportView(APIView):
-    permission_classes = [IsCompanyHR]
+class DayNotesImportView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
@@ -88,8 +89,8 @@ class NotesDeleteSerializer(serializers.Serializer):
         return attrs
 
 
-class DayNotesDeleteView(APIView):
-    permission_classes = [IsCompanyHR]
+class DayNotesDeleteView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def post(self, request):
         ser = NotesDeleteSerializer(data=request.data)

@@ -53,7 +53,8 @@ from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff, own_problem
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
 RULE, TIMES, FORGIVE, AWAY, LEAVE, WRONG = "rule", "times", "forgive", "away", "leave", "wrong_tap"
 CHOICES = {
@@ -544,8 +545,8 @@ class ResolveInput(serializers.Serializer):
     dry_run = serializers.BooleanField(required=False, default=False)
 
 
-class DayResolveView(APIView):
-    permission_classes = [IsCompanyHR]
+class DayResolveView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def _employee(self, request, pk):
         return get_object_or_404(Employee.objects.select_related("default_shift"), pk=pk, organization=request.hr_org)
@@ -572,6 +573,9 @@ class DayResolveView(APIView):
         v = ser.validated_data
         org = request.hr_org
         emp = self._employee(request, v["employee"])
+        own = own_problem(request, emp.pk)                                                  # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         d = v["date"]
         before = effect(org, emp, d)
         after, notes = None, []

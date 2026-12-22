@@ -49,7 +49,8 @@ from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
 from apps.core.models import AuditEntry
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff, own_problem
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 from apps.payroll import engine as pay_engine                                          # G13-4: one rule
 from apps.payroll.models import PayrollSettings, PayRun
 
@@ -403,18 +404,22 @@ def saran_for(org, start, end, cfg, traced):                                    
     return for_period(org, start, end, traced, lambda emp: rates_for(emp, cfg))
 
 
-class ChecklistView(APIView):
-    permission_classes = [IsCompanyHR]
+class ChecklistView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def get(self, request):
         return Response(build(request.hr_org, request.query_params.get("month")))
 
 
-class ChecklistDismissView(APIView):
-    permission_classes = [IsCompanyHR]
+class ChecklistDismissView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def post(self, request):
         conflict = request.data.get("conflict")                                           # G20-2
+        who = conflict.get("employee") if isinstance(conflict, dict) else request.data.get("employee")
+        own = own_problem(request, who)                                                   # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         if isinstance(conflict, dict):
             from apps.employees.models import Employee
             from .attendance_log import CONFLICT_KINDS

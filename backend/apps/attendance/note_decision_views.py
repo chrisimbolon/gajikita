@@ -34,7 +34,8 @@ from apps.employees.models import Employee
 from apps.leave import rules as leave_rules
 from apps.leave.models import LeaveRequest
 from apps.leave.services import LeaveError, annual_balance, create_leave
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import OWN, IsCompanyStaff, own_problem
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
 from .models import AttendanceDay, AttendanceExemption, DayNote
 from .note_decisions import (ACTIONABLE, AWAY, CHOICES, CUTI, FORGIVE, GROUPS, HALF, HALF_CUTI, UL, classify)
@@ -123,8 +124,8 @@ def build(org, month):
     return {"success": True, **info, "total": len(notes), "groups": out}
 
 
-class NoteDecisionsView(APIView):
-    permission_classes = [IsCompanyHR]
+class NoteDecisionsView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def get(self, request):
         return Response(build(request.hr_org, request.query_params.get("month")))
@@ -207,8 +208,8 @@ def _leave(emp, d, kind, text, actor):
     return None
 
 
-class NoteDecisionApplyView(APIView):
-    permission_classes = [IsCompanyHR]
+class NoteDecisionApplyView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def post(self, request):
         ser = ApplySerializer(data=request.data)
@@ -223,6 +224,9 @@ class NoteDecisionApplyView(APIView):
                     if emp is not None else None)
             name = emp.full_name if emp is not None else "?"
             when = item["date"]
+            if emp is not None and own_problem(request, emp.pk):                           # G38-2: left for HR
+                errors.append({"name": name, "date": when.isoformat(), "message": OWN})
+                continue
             if note is None or classify(note.code, note.text) != group:
                 errors.append({"name": name, "date": when.isoformat(), "message": "Catatan tidak ditemukan di kelompok ini."})
                 continue
@@ -317,9 +321,9 @@ def _undo(org, actor, emp, d, group, text):
     return None
 
 
-class NoteDecisionUndoView(APIView):
+class NoteDecisionUndoView(NoMoneyForStaff, APIView):
     """POST /api/hr/attendance/note-decisions/undo/ {"month", "group", "employee", "date"} -> the page again."""
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def post(self, request):
         ser = UndoSerializer(data=request.data)
@@ -327,6 +331,9 @@ class NoteDecisionUndoView(APIView):
         d = ser.validated_data
         org = request.hr_org
         emp = Employee.objects.filter(pk=d["employee"], organization=org).first()
+        own = own_problem(request, d["employee"])                                          # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         note = DayNote.objects.filter(organization=org, employee=emp, date=d["date"]).first() if emp else None
         if note is None or classify(note.code, note.text) != d["group"]:
             return Response({"success": False, "message": "Catatan tidak ditemukan di kelompok ini."},

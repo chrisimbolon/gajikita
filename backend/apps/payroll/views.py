@@ -25,7 +25,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.attendance.models import AttendanceDay
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
 from .engine import period_for                                                        # G17-10
 from .overtime import overtime_pay, week_warnings
@@ -130,8 +131,8 @@ def overtime_month(org, first, basis=CALENDAR):
     }
 
 
-class OvertimeMonthView(APIView):
-    permission_classes = [IsCompanyHR]
+class OvertimeMonthView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def get(self, request):
         basis = PERIOD if request.query_params.get("basis") == PERIOD else CALENDAR

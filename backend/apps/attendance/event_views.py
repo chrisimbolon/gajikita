@@ -21,7 +21,8 @@ from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff, own_problem
+from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 from apps.sites.models import Site
 
 from .company_events import LABELS, LONG_DAYS, MAX_DAYS
@@ -158,8 +159,14 @@ def _list(org):
     return {"success": True, "events": [event_json(x) for x in qs]}
 
 
-class EventListView(APIView):
-    permission_classes = [IsCompanyHR]
+def _own_event(request, people, x=None):
+    """G38-2: a Staf HR does not make or change a Kejadian that names themselves (it excuses their own days)."""
+    named = [p.pk for p in people] + ([e.pk for e in x.employees.all()] if x is not None else [])
+    return own_problem(request, *named)
+
+
+class EventListView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def get(self, request):
         return Response(_list(request.hr_org))
@@ -172,6 +179,9 @@ class EventListView(APIView):
         if isinstance(got, str):
             return _bad(got)
         fields, sites, people = got
+        own = _own_event(request, people)                                                   # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         long = _long_problem(ser.validated_data, fields)
         if long:
             return _bad(long, "confirm_long")
@@ -190,8 +200,8 @@ class EventListView(APIView):
         return Response(body, status=status.HTTP_201_CREATED)
 
 
-class EventDetailView(APIView):
-    permission_classes = [IsCompanyHR]
+class EventDetailView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyStaff]                                      # G38-2: Staf HR too, no money
 
     def patch(self, request, pk):
         org = request.hr_org
@@ -202,6 +212,9 @@ class EventDetailView(APIView):
         if isinstance(got, str):
             return _bad(got)
         fields, sites, people = got
+        own = _own_event(request, people, x)                                                # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         long = _long_problem(ser.validated_data, fields, x)
         if long:
             return _bad(long, "confirm_long")
@@ -228,6 +241,9 @@ class EventDetailView(APIView):
     def delete(self, request, pk):
         org = request.hr_org
         x = get_object_or_404(CompanyEvent.objects.prefetch_related("sites", "employees"), pk=pk, organization=org)
+        own = _own_event(request, [], x)                                                    # G38-2
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         problem = _locked_problem(org, (x.start, x.end), None)
         if problem:
             return _bad(problem)
