@@ -65,7 +65,7 @@ function StaffNote() {
   return (
     <div style={{ background: "var(--paper)", borderRadius: 10, padding: "10px 12px", fontSize: 13, margin: "10px 0 0", maxWidth: 620 }}>
       Dengan data ini, SeeGaji tahu mana absensi dan pengajuan miliknya sendiri. <b>Staf HR tidak bisa memutuskan absensi,
-      izin, atau cuti untuk dirinya sendiri</b>, dan tidak melihat gaji, upah, rekening, BPJS, pajak, kasbon maupun payroll.
+      lembur, izin, atau cuti untuk dirinya sendiri</b>, dan tidak melihat gaji, upah, rekening, BPJS, pajak, kasbon maupun payroll.
     </div>
   );
 }
@@ -202,8 +202,8 @@ export default function UsersPage() {
         </div>
         {form.role === "staff" && <StaffNote />}
         <div style={{ fontSize: 12.5, color: "var(--steel)", margin: "8px 0 10px" }}>
-          HR: semua halaman kantor. Admin: sama dengan HR, ditambah mengatur pengguna HR. Staf HR: absensi, cuti dan data
-          karyawan, tanpa gaji dan uang. Orangnya menerima email dan membuat password sendiri; tidak ada password yang
+          HR: semua halaman kantor. Admin: sama dengan HR, ditambah mengatur pengguna HR. Staf HR: absensi, Perlu Tinjau,
+          lembur (jam), cuti dan data karyawan, tanpa gaji dan rupiah. Orangnya menerima email dan membuat password sendiri; tidak ada password yang
           dilihat orang lain.
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
@@ -355,7 +355,8 @@ export default function UsersPage() {
                     <select className="input" value={m.role} disabled={!!busy}
                             onChange={(e) => { const r = e.target.value as MemberRole;                 /* G38-1 */
                                                if (r === "staff" && !m.employee) setLinking({ id: m.id, employee: "", makeStaff: true });
-                                               else act(m, "set_role", r); }} style={{ padding: "4px 8px" }}>
+                                               else act(m, "set_role", r); }}
+                            style={{ padding: "4px 28px 4px 8px", width: "auto", minWidth: 120 }}>{/* G38-2: "Staf HR" fits */}
                       {data.can_assign.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                     </select>
                   ) : m.role_label}

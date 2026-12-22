@@ -29,6 +29,11 @@ import HelpLink from "@/components/guide/HelpLink";                             
 import PhoneRequestsCard from "@/components/PhoneRequestsCard";                          // G36-8
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { isStaff } from "@/lib/staff";                                                        // G38-2
+
+/** G38-2: a Staf HR (tanpa uang) works this page with minutes and days; the rupiah never reach them. */
+const useStaff = () => isStaff(useAuth().orgRole);
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const dayText = (iso: string) => `${Number(iso.slice(8, 10))} ${MON[Number(iso.slice(5, 7)) - 1]}`;
@@ -81,8 +86,9 @@ function CatatanHrLink() {
   );
 }
 
-function Who({ name, no, right, open, onClick, href }: { name: string; no: string; right: ReactNode; open: boolean; onClick: () => void;
+function Who({ name, no, right, open, onClick, href: to }: { name: string; no: string; right: ReactNode; open: boolean; onClick: () => void;
                                                        href?: string }) {
+  const href = useStaff() ? undefined : to;                                        // G38-2: Ringkasan is HR's
   return (
     <div style={{ display: "flex", alignItems: "stretch", borderTop: "1px solid var(--line)", background: open ? "var(--paper)" : "none" }}>
       <button onClick={onClick} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10, background: "none",
@@ -169,7 +175,7 @@ function Exceptions({ rows, act, busy }: {
 // G24-3: the paid total of proposed overtime (rounded per day like the payroll; flat-rate rest days counted as days)
 function paidTotal(people: CkOvertimePerson[], rules: Checklist["rules"]): string {
   const mode = rules.overtime_mode, rounding = rules.overtime_rounding;
-  const flat = mode === "flat" && rules.rest_day_rate != null;
+  const flat = mode === "flat";                          // G38-2: rest_day_rate (rupiah) is set exactly in flat mode
   let minutes = 0, rest = 0;
   for (const p of people) for (const d of p.days) {
     if (d.rest_day && flat) { if (d.suggested > 0) rest += 1; }
@@ -183,6 +189,7 @@ function paidTotal(people: CkOvertimePerson[], rules: Checklist["rules"]): strin
 // read the reason; a correction is HR's own decision (Tinjau per periode). Pompa days carry no hours: the incentive
 // goes in Item manual.
 function AtasanBlock({ a, rules, month }: { a: CkAtasan; rules: Checklist["rules"]; month: string }) {
+  const staff = useStaff();                                                                  // G38-2
   const paid = (m: number, rest: boolean) =>
     rest && rules.overtime_mode === "flat" ? (m > 0 ? "1 hari libur" : "tanpa lembur") : (m > 0 ? minutesText(m) : "tanpa lembur");
   return (
@@ -197,7 +204,8 @@ function AtasanBlock({ a, rules, month }: { a: CkAtasan; rules: Checklist["rules
             <tbody>
               {a.cuts.map((c) => (
                 <tr key={c.day_id}>
-                  <td><Link href={ringkasanHref(c.employee.id, month)} style={{ color: "inherit" }}>{c.employee.full_name}</Link></td>
+                  <td>{staff ? c.employee.full_name
+                       : <Link href={ringkasanHref(c.employee.id, month)} style={{ color: "inherit" }}>{c.employee.full_name}</Link>}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{dayText(c.date)}</td>
                   <td style={{ whiteSpace: "nowrap", color: "var(--steel)" }}>{paid(c.finger, c.rest_day)}</td>
                   <td style={{ whiteSpace: "nowrap", fontWeight: 700 }}>{paid(c.paid, c.rest_day)}</td>
@@ -218,9 +226,10 @@ function AtasanBlock({ a, rules, month }: { a: CkAtasan; rules: Checklist["rules
 // with the machine time beside it, so nobody rounds in their head. Paying the rounded value changes no rupiah:
 // the payroll rounds again and gets the same number. A rest day on a flat rate shows the day rate instead.
 function OvertimePerson({ p, rules, act, busy }: { p: CkOvertimePerson; rules: Checklist["rules"]; act: Act; busy: boolean }) {
+  const staff = useStaff();                                                                  // G38-2
   const cap = rules.overtime_cap_minutes;
   const mode = rules.overtime_mode, rounding = rules.overtime_rounding;
-  const flatRest = (d: { rest_day: boolean }) => d.rest_day && mode === "flat" && rules.rest_day_rate != null;
+  const flatRest = (d: { rest_day: boolean }) => d.rest_day && mode === "flat";              // G38-2: see paidTotal
   const [box, setBox] = useState<Record<string, string>>(() =>
     Object.fromEntries(p.days.map((d) => [d.day_id, hoursText(flatRest(d) ? d.suggested : paidMinutes(d.suggested, mode, rounding))])));
   const minutes = p.days.map((d) => parseHours(box[d.day_id] ?? ""));
@@ -252,7 +261,8 @@ function OvertimePerson({ p, rules, act, busy }: { p: CkOvertimePerson; rules: C
                   <span style={{ fontWeight: 600, marginLeft: 4 }}>jam</span>
                   {flatRest(d) ? (
                     <span style={{ fontSize: 12, color: "var(--steel)", marginLeft: 8 }}>
-                      {(m ?? 0) > 0 ? `hari libur: ${rupiah(rules.rest_day_rate!)} per hari` : "tidak dibayar"}</span>
+                      {(m ?? 0) > 0 ? (staff ? "hari libur: dibayar per hari" : `hari libur: ${rupiah(rules.rest_day_rate!)} per hari`)
+                                    : "tidak dibayar"}</span>
                   ) : rounded != null && rounded !== m ? (
                     <span style={{ fontSize: 12, color: "var(--steel)", marginLeft: 8 }}>→ dibayar <b>{minutesText(rounded)}</b></span>
                   ) : null}
@@ -280,6 +290,7 @@ function OvertimePerson({ p, rules, act, busy }: { p: CkOvertimePerson; rules: C
 }
 
 export default function SiapGajianPage() {
+  const staff = useStaff();                                                                  // G38-2
   const [month, setMonth] = useState<string | undefined>(undefined);
   const [data, setData] = useState<Checklist | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -304,7 +315,7 @@ export default function SiapGajianPage() {
     try {
       const r = await attendanceApi.bulkDecide({ waive_late: false, note: "", ...body });
       const skipped = r.skipped ? ` · ${r.skipped} dilewati` + ((r.skipped_list ?? []).length ? ` (${(r.skipped_list ?? []).slice(0, 2).map((s) => `${s.name} ${dayText(s.date)}: ${s.message}`).join("; ")})` : "") : "";
-      setDone({ text: text(r) + skipped, batch: r.batch ?? null });
+      setDone({ text: text(r) + skipped + (r.own_message ? ` · ${r.own_message}` : ""), batch: r.batch ?? null });   // G38-2
       await load();
       return true;
     } catch (err) { setError(readErrors(err).summary); return false; }
@@ -489,8 +500,9 @@ export default function SiapGajianPage() {
               <label style={{ fontSize: 13 }}>Tanggal keluar</label>
               <input className="input" type="date" value={on} onChange={(e) => setLeftOn({ ...leftOn, [p.employee.id]: e.target.value })}
                      style={{ width: 160, padding: "5px 8px", fontSize: 13 }} />
+              {staff ? <span style={{ fontSize: 13, color: "var(--steel)" }}>Tanggal keluar diisi HR.</span> : (   /* G38-2 */
               <button className="btn-rust" disabled={busy || !on} onClick={() => markLeft(p.employee.id, p.employee.full_name, on)} style={{ padding: "5px 12px", fontSize: 13 }}>
-                Ya, keluar per {on ? dayText(on) : "…"}</button>
+                Ya, keluar per {on ? dayText(on) : "…"}</button>)}
               <button className="btn-ghost" disabled={busy} onClick={() => keep(p.employee.id, p.employee.full_name)} style={{ padding: "5px 12px", fontSize: 13 }}>
                 Bukan, masih bekerja</button>
             </div>
@@ -505,9 +517,10 @@ export default function SiapGajianPage() {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
             <input className="input" value={why[p.employee.id] ?? ""} onChange={(e) => setWhy({ ...why, [p.employee.id]: e.target.value })}
                    placeholder="Kenapa? mis. Sales, Kerja di Lobam" style={{ width: 240, padding: "5px 8px", fontSize: 13 }} />
+            {staff ? <span style={{ fontSize: 13, color: "var(--steel)" }}>Tidak wajib absen diatur HR.</span> : (   /* G38-2 */
             <button className="btn-rust" disabled={busy || (why[p.employee.id] ?? "").trim().length < 3}
                     onClick={() => noTrack(p.employee.id, p.employee.full_name, p.start)} style={{ padding: "5px 12px", fontSize: 13 }}>
-              Tidak wajib absen mulai {dayText(p.start)}</button>
+              Tidak wajib absen mulai {dayText(p.start)}</button>)}
             <button className="btn-ghost" disabled={busy} onClick={() => keep(p.employee.id, p.employee.full_name)} style={{ padding: "5px 12px", fontSize: 13 }}>
               Bukan, tetap wajib absen</button>
           </div>
@@ -554,8 +567,8 @@ export default function SiapGajianPage() {
       <Step n={++n} state={st.missing} title="Lupa tap (tap sekali)"
             summary={data.missing.days
               ? <><b>{data.missing.days} hari</b> dari {data.missing.people.length} orang.{" "}
-                  {data.rules.single_tap_half_day ? <>{data.missing.cut_days} hari dipotong ½ hari, ± <b>{rupiah(data.missing.rupiah)}</b>.</>
-                    : <>Aturan &quot;tap sekali = potong ½ hari&quot; belum aktif. <Link href="/dashboard/payroll/pengaturan" style={{ color: "var(--rust)" }}>Atur di Pengaturan payroll</Link></>}</>
+                  {data.rules.single_tap_half_day ? <>{data.missing.cut_days} hari dipotong ½ hari{staff ? "" : <>, ± <b>{rupiah(data.missing.rupiah)}</b></>}.</>
+                    : <>Aturan &quot;tap sekali = potong ½ hari&quot; belum aktif.{staff ? " Diatur HR." : <> <Link href="/dashboard/payroll/pengaturan" style={{ color: "var(--rust)" }}>Atur di Pengaturan payroll</Link></>}</>}</>
               : "Tidak ada."}
             ifNothing={data.missing.days ? (data.rules.single_tap_half_day ? "dipotong ½ hari per hari sesuai aturan perusahaan." : "tidak ada potongan.") : undefined}
             actions={data.missing.open ? <CatatanHrLink /> : undefined}
@@ -565,7 +578,7 @@ export default function SiapGajianPage() {
         {data.missing.people.map((p: CkMissingPerson) => (
           <div key={p.employee.id}>
             <Who href={ringkasanHref(p.employee.id, data.month)} name={p.employee.full_name} no={p.employee.employee_no} open={person === `ms-${p.employee.id}`} onClick={() => togglePerson(`ms-${p.employee.id}`)}
-                 right={<>{p.days.length} hari{p.cut_days ? <> · dipotong <b>{rupiah(p.rupiah)}</b></> : ""}</>} />
+                 right={<>{p.days.length} hari{p.cut_days ? (staff ? <> · {p.cut_days} × ½ hari dipotong</> : <> · dipotong <b>{rupiah(p.rupiah)}</b></>) : ""}</>} />
             {person === `ms-${p.employee.id}` && (
               <Exceptions act={act} busy={busy} rows={p.days.map((d) => ({ id: d.day_id, date: d.date, forgiven: d.forgiven, confirmed: d.confirmed,
                 text: <>{d.kind} <span className="mono" style={{ color: "var(--steel)" }}>({taps(d.in, d.out)})</span></>,
@@ -579,15 +592,17 @@ export default function SiapGajianPage() {
             summary={<>{data.late.count
               ? <><b>{data.late.people.filter((p) => p.count).length} orang</b> · {data.late.count} kali · {data.late.minutes} menit
                   {data.late.half_days ? <> · {halves(data.late.half_days)} hari dipotong</> : null}
-                  {data.rules.fine_set || data.late.half_days ? <> · <b>{rupiah(data.late.rupiah)}</b></>
+                  {staff ? null : data.rules.fine_set || data.late.half_days ? <> · <b>{rupiah(data.late.rupiah)}</b></>
                     : <> · denda terlambat belum diatur. <Link href="/dashboard/payroll/pengaturan" style={{ color: "var(--rust)" }}>Atur di Pengaturan payroll</Link></>}</>
               : "Tidak ada yang dipotong."}
               {(data.dl?.days ?? 0) > 0 && (                                                  /* G25-3 */
                 <div style={{ marginTop: 2 }}>Tugas luar dari atasan (dihitung hadir penuh): <b>{data.dl!.days} hari</b> · {
                   data.dl!.people.map((p) => `${p.employee.full_name} (${p.items.map((i) => `${dayText(i.date)}: ${i.reason}`).join("; ")})`).join(", ")}.
-                  <span style={{ color: "var(--steel)" }}> Salah? Hapus harinya di Karyawan → Tidak wajib absen.</span></div>
+                  <span style={{ color: "var(--steel)" }}>{staff ? " Salah? Beri tahu HR." : " Salah? Hapus harinya di Karyawan → Tidak wajib absen."}</span></div>
               )}</>}
-            ifNothing={data.late.count ? (data.rules.fine_set
+            ifNothing={data.late.count ? (staff                                              /* G38-2: no rupiah */
+              ? `dipotong sesuai aturan perusahaan (toleransi ${data.rules.late_tolerance_minutes} menit untuk datang).`
+              : data.rules.fine_set
               ? `dipotong sesuai aturan (toleransi ${data.rules.late_tolerance_minutes} menit untuk datang, ${rupiah(fine)}/menit${
                   data.rules.late_rules_text ? `; ${data.rules.late_rules_text}` : ""}).`
               : "tidak ada potongan, karena denda per menit di Pengaturan payroll masih Rp 0.") : undefined}
@@ -599,14 +614,14 @@ export default function SiapGajianPage() {
         {data.late.people.map((p: CkLatePerson) => (
           <div key={p.employee.id}>
             <Who href={ringkasanHref(p.employee.id, data.month)} name={p.employee.full_name} no={p.employee.employee_no} open={person === `lt-${p.employee.id}`} onClick={() => togglePerson(`lt-${p.employee.id}`)}
-                 right={p.count ? <>{p.count} kali · {p.minutes} menit{p.half_days ? ` · ${halves(p.half_days)} hari` : ""} · <b>{rupiah(p.rupiah)}</b></> : <span style={{ color: "var(--steel)" }}>semua dimaafkan</span>} />
+                 right={p.count ? <>{p.count} kali · {p.minutes} menit{p.half_days ? ` · ${halves(p.half_days)} hari` : ""}{staff ? null : <> · <b>{rupiah(p.rupiah)}</b></>}</> : <span style={{ color: "var(--steel)" }}>semua dimaafkan</span>} />
             {person === `lt-${p.employee.id}` && (
               <Exceptions act={act} busy={busy} rows={p.days.map((d) => ({ id: d.day_id, date: d.date, forgiven: d.forgiven, confirmed: d.confirmed,
                 text: <>{d.late > data.rules.late_tolerance_minutes ? `Terlambat ${d.late} mnt` : ""}{d.late > data.rules.late_tolerance_minutes && d.early ? " · " : ""}{d.early ? `Pulang cepat ${d.early} mnt` : ""}{" "}
                        <span className="mono" style={{ color: "var(--steel)" }}>({taps(d.in, d.out)})</span>
                        {d.permit && <span style={{ color: d.permit_ok ? "#2E7D4F" : "var(--hazard-dark)" }}>
                          {" "}· izin terlambat s/d {d.permit}{d.permit_ok ? "" : " (datang lebih siang)"}</span>}</>,
-                money: <>{d.half ? `potong ${halves(d.half)} hari` : ""}{d.half && d.charged ? " + " : ""}{d.charged || !d.half ? `${d.charged} mnt` : ""} · {rupiah(d.rupiah)}</>,
+                money: <>{d.half ? `potong ${halves(d.half)} hari` : ""}{d.half && d.charged ? " + " : ""}{d.charged || !d.half ? `${d.charged} mnt` : ""}{staff ? null : <> · {rupiah(d.rupiah)}</>}</>,
                 note: d.note ? (d.note.text || d.note.code) : null }))} />
             )}
           </div>
@@ -663,9 +678,11 @@ export default function SiapGajianPage() {
                     <td style={{ whiteSpace: "nowrap" }}>{dayText(s.date)}</td>
                     <td>{s.text}</td>
                     <td style={{ textAlign: "right" }}>
-                      <Link href={ringkasanHref(p.employee.id, data.month, s.date)} style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>
-                        Lihat
-                      </Link>
+                      {!staff && (                                                       /* G38-2: Ringkasan is HR's */
+                        <Link href={ringkasanHref(p.employee.id, data.month, s.date)} style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>
+                          Lihat
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}</tbody>

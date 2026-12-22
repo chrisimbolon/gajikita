@@ -5,10 +5,12 @@
 // a day HR hasn't decided is paid when an SPL covers it; "Lembur tanpa SPL" is listed and not paid.
 // HR's own decision on a day always wins. Locked payrolls never change.
 // =============================================================================
+import { useAuth } from "@/context/AuthContext";                                          // G38-2
 import { readErrors } from "@/lib/api/hr";
 import { todayISO } from "@/lib/format";
 import { SplInput, SplLogRow, SplOrder, SplPage, splApi } from "@/lib/api/spl";
 import { paidMinutes, roundingText } from "@/lib/overtimeInput";                              // G24-4
+import { isStaff } from "@/lib/staff";                                                        // G38-2
 import { ArrowLeft, FilePlus2, Info, Loader2, Paperclip, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -45,6 +47,7 @@ function blank(date: string): SplInput {
 }
 
 export default function SplPageView() {
+  const staff = isStaff(useAuth().orgRole);                                                 // G38-2
   const [month, setMonth] = useState<string | undefined>(undefined);
   const [data, setData] = useState<SplPage | null>(null);
   const [editing, setEditing] = useState<{ id: string | null; form: SplInput } | null>(null);
@@ -106,7 +109,7 @@ export default function SplPageView() {
             {data.mode === "spl"
               ? "Mode SPL: lembur dibayar otomatis bila ada SPL; lembur tanpa SPL tidak dibayar. Keputusan HR per hari tetap menang."
               : "Mode keputusan HR: lembur tetap diputuskan HR per hari (Lembur / file rekap). SPL di sini sebagai catatan."}{" "}
-            <Link href="/dashboard/payroll/pengaturan" style={{ color: "var(--rust)" }}>Ubah di Pengaturan payroll</Link>
+            {staff ? null : <Link href="/dashboard/payroll/pengaturan" style={{ color: "var(--rust)" }}>Ubah di Pengaturan payroll</Link>}{/* G38-2 */}
           </p>
         </div>
         <button className="btn-rust" onClick={() => setEditing({ id: null, form: blank(data.period.end > todayISO() ? todayISO() : data.period.end) })}

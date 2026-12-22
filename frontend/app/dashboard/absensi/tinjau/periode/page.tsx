@@ -125,7 +125,7 @@ export default function TinjauPeriodePage() {
       const target: Partial<BulkDecideBody> = allMatching ? { month: data.month, kind: kind || "", q: query, has_note: hasNote, state }
                                                           : { ids: pickedIds };
       const r = await attendanceApi.bulkDecide({ ...body, ...target });
-      setDone({ text: text(r) + skippedText(r), batch: r.batch ?? null });
+      setDone({ text: text(r) + skippedText(r) + (r.own_message ? ` · ${r.own_message}` : ""), batch: r.batch ?? null });   // G38-2
       clearPick(); setNote(""); setTyped({});
       setData(null);                      // no stale rows while the list reloads
       await load();

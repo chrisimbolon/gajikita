@@ -14,8 +14,6 @@ import { HrNoteLine, NoteCode, noteTitle } from "@/components/HrNote";
 import { ChevronLeft, ChevronRight, Fingerprint, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useAuth } from "@/context/AuthContext";
-import { isStaff } from "@/lib/staff";                                                        // G38-1
 
 function shiftDate(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -24,7 +22,6 @@ function shiftDate(iso: string, days: number): string {
 }
 
 export default function AbsensiPage() {
-  const staff = isStaff(useAuth().orgRole);                                                 // G38-1
   const [date, setDate] = useState(todayISO());
   const [rows, setRows] = useState<DayRow[]>([]);
   const [counters, setCounters] = useState<Counter[]>([]);
@@ -96,11 +93,9 @@ export default function AbsensiPage() {
             </button>
           );
         })}
-        {!staff && (
-          <Link href="/dashboard/absensi/tinjau" style={{ alignSelf: "center", marginLeft: "auto", color: "var(--rust)", fontWeight: 600, fontSize: 14 }}>
-            Antrean tinjau →
-          </Link>
-        )}
+        <Link href="/dashboard/absensi/tinjau" style={{ alignSelf: "center", marginLeft: "auto", color: "var(--rust)", fontWeight: 600, fontSize: 14 }}>
+          Antrean tinjau →
+        </Link>
       </div>
 
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 14 }}>{error}</div>}

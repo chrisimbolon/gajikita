@@ -11,6 +11,8 @@ import { Choice, DayEffect, LeaveKind, LeaveLength, Mc, ResolveAnswer, ResolveBo
 import { readErrors } from "@/lib/api/hr";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { isStaff } from "@/lib/staff";                                                        // G38-2
 
 const LEMBUR_CHOICES: Choice[] = ["rule", "times", "forgive"];
 /** "Izin tanpa upah (UL)" -> "izin tanpa upah (UL)": inside a sentence, with the UL still in capitals. */
@@ -35,6 +37,7 @@ interface Props {
 }
 
 export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
+  const staff = isStaff(useAuth().orgRole);                    // G38-2: Staf HR decides with days and minutes, no rupiah
   const [data, setData] = useState<(ResolveDay & { effect: DayEffect }) | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice | "">("");
@@ -118,7 +121,7 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
     setPreviewError(null);
     try {
       const a = await dayResolveApi.send({ ...body, dry_run: false });
-      const msg = `Tersimpan: ${a.after.status_label} · ${signedRupiah(a.after.rupiah)}`;
+      const msg = staff ? `Tersimpan: ${a.after.status_label}` : `Tersimpan: ${a.after.status_label} · ${signedRupiah(a.after.rupiah)}`;
       onSaved(a.day.day_id);
       const fresh = await dayResolveApi.get(employeeId, date);
       fill(fresh);
@@ -144,8 +147,9 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
     <div>
       <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 2 }}>Apa yang terjadi hari ini?</div>
       <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 10 }}>
-        Sekarang: <b>{currentLabel ?? "Belum diputuskan"}</b> · {data.effect.status_label} ·{" "}
-        <b style={{ color: Number(data.effect.rupiah) < 0 ? "var(--danger)" : "inherit", whiteSpace: "nowrap" }}>{signedRupiah(data.effect.rupiah)}</b>
+        Sekarang: <b>{currentLabel ?? "Belum diputuskan"}</b> · {data.effect.status_label}
+        {!staff && <>{" · "}
+        <b style={{ color: Number(data.effect.rupiah) < 0 ? "var(--danger)" : "inherit", whiteSpace: "nowrap" }}>{signedRupiah(data.effect.rupiah)}</b></>}
       </div>
 
       {data.blocked ? (
@@ -260,6 +264,9 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
               {previewError ? previewError : preview ? (
                 <>
                   <div style={{ fontWeight: 700, marginBottom: 4 }}>Akibatnya</div>
+                  {staff ? (                                                          /* G38-2 */
+                    <div>{preview.before.status_label} <ArrowRight size={14} style={{ verticalAlign: "-2px" }} /> <b>{preview.after.status_label}</b></div>
+                  ) : (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span>{signedRupiah(preview.before.rupiah)}</span>
                     <ArrowRight size={14} />
@@ -268,6 +275,7 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
                       <span style={{ color: "var(--steel)" }}>(selisih {signedRupiah(preview.delta)})</span>
                     )}
                   </div>
+                  )}
                   {preview.consequences.length > 0 && (
                     <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
                       {preview.consequences.map((c) => <li key={c}>{c}</li>)}

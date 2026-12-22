@@ -194,6 +194,7 @@ export default function OvertimeImport({ onClose, onDone }: { onClose: () => voi
               Sheet &quot;{result.sheet}&quot;, periode {d(result.period.start)} – {d(result.period.end)} · {n(t.people)} karyawan
               dikenali · total lembur di file <b>{h(t.file_minutes)}</b>.
             </div>
+            {result.own_message && <div style={{ fontSize: 13, color: "var(--marigold-ink)", marginTop: 4 }}>{result.own_message}</div>}{/* G38-2 */}
             <div style={{ fontWeight: 800, fontSize: 16, color: "var(--midnight)", margin: "6px 0 2px" }}>
               {t.todo ? `Siap diputuskan: ${n(t.todo)} hari untuk ${n(t.people_todo)} karyawan.` : "Tidak ada yang berubah: lembur di SeeGaji sudah sama dengan file ini."}
             </div>

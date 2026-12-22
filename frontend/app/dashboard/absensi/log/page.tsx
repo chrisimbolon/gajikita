@@ -7,6 +7,8 @@
 // line still says the same ("Sama dengan slip"), needs "Hitung ulang", or was corrected by HR on the line.
 // G21-4 (26 Nov 2026, Anthony): "Cari nama atau no. karyawan" filters the people of every tab (kept when switching
 // tab or period); the cards stay the company's totals; one match opens by itself. CSV still holds everyone.
+// G38-2 (22 Des 2026): Staf HR opens it with days and minutes only. The server sends no rupiah to them
+// (organizations/money.py); this page hides the rupiah columns, the slip comparison and Uang makan.
 // =============================================================================
 import AbsensiTabs from "@/components/AbsensiTabs";
 import {
@@ -14,7 +16,9 @@ import {
 } from "@/lib/api/attendanceLog";
 import { readErrors } from "@/lib/api/hr";
 import { ringkasanHref } from "@/lib/api/ringkasan";
+import { useAuth } from "@/context/AuthContext";                                          // G38-2
 import { rupiah } from "@/lib/format";
+import { isStaff } from "@/lib/staff";                                                        // G38-2
 import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Info, Loader2, Search, X } from "lucide-react";
 import Link from "next/link";
 import { CSSProperties, Fragment, ReactNode, useCallback, useEffect, useState } from "react";
@@ -66,14 +70,14 @@ function Card({ title, value, sub, warn }: { title: string; value: ReactNode; su
   );
 }
 
-function Days({ items, kind }: { items: LogDay[]; kind: Tab }) {
+function Days({ items, kind, staff }: { items: LogDay[]; kind: Tab; staff: boolean }) {
   return (
     <table className="data-table" style={{ margin: "4px 0 8px", fontSize: 13 }}>
       <thead><tr>
         <th>Tanggal</th><th>Masuk</th><th>Pulang</th>
         {kind === "late" || kind === "early" ? <><th>Menit</th><th>Dipotong</th></> : null}
         {kind === "meal" ? <th>Makan</th> : null}
-        <th>Rupiah</th><th>Dasar</th>
+        {staff ? null : <th>Rupiah</th>}<th>Dasar</th>
       </tr></thead>
       <tbody>{items.map((d) => (
         <tr key={d.date + d.basis}>
@@ -83,7 +87,7 @@ function Days({ items, kind }: { items: LogDay[]; kind: Tab }) {
             <><td>{d.minutes}</td><td style={nowrap}>{d.half ? (d.halves === 2 ? "1 hari" : "½ hari") : d.charged ? `${d.charged} menit` : "-"}</td></>
           ) : null}
           {kind === "meal" ? <td style={nowrap}>{d.missed ? "-" : `${d.meals || 0}${d.breakfast ? " + sarapan" : ""}`}</td> : null}
-          <td style={nowrap}>{Number(d.amount) ? rupiah(d.amount) : "-"}</td>
+          {staff ? null : <td style={nowrap}>{Number(d.amount) ? rupiah(d.amount) : "-"}</td>}
           <td style={{ color: d.warn ? WARN : BASIS_COLOR[d.basis] ?? "var(--steel)" }}>
             {d.warn && <AlertTriangle size={12} style={{ verticalAlign: "-1px", marginRight: 3 }} />}{d.label}
           </td>
@@ -98,8 +102,10 @@ function bonusText(b: { amount: string; lost: boolean } | null) {
 }
 
 export default function LogKehadiranPage() {
+  const staff = isStaff(useAuth().orgRole);                                                 // G38-2: no rupiah
   const [month, setMonth] = useState<string | undefined>(undefined);
   const [tab, setTab] = useState<Tab>("late");
+  const tabs = staff ? TABS.filter((t) => t.key !== "meal") : TABS;                        // G38-2: Uang makan is pay
   const [data, setData] = useState<AttendanceLog | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -132,9 +138,10 @@ export default function LogKehadiranPage() {
   const download = () => {
     if (!data) return;
     const people = data[tab].people as { employee: { full_name: string; employee_no: string }; items: LogDay[] }[];
-    const head = tab === "meal" ? ["Karyawan", "No.", "Tanggal", "Masuk", "Pulang", "Makan", "Sarapan", "Rupiah", "Dasar"]
+    const money = (cells: (string | number | null | undefined)[]) => staff ? cells.filter((_, i) => i !== cells.length - 2) : cells;  // G38-2
+    const head = money(tab === "meal" ? ["Karyawan", "No.", "Tanggal", "Masuk", "Pulang", "Makan", "Sarapan", "Rupiah", "Dasar"]
       : tab === "absent" ? ["Karyawan", "No.", "Tanggal", "Masuk", "Pulang", "Rupiah", "Dasar"]
-      : ["Karyawan", "No.", "Tanggal", "Masuk", "Pulang", "Menit", "Dipotong (menit)", "½ hari", "Rupiah", "Dasar"];
+      : ["Karyawan", "No.", "Tanggal", "Masuk", "Pulang", "Menit", "Dipotong (menit)", "½ hari", "Rupiah", "Dasar"]);
     const rows: (string | number | null | undefined)[][] = [
       [`Log kehadiran: ${TABS.find((t) => t.key === tab)!.label}, periode gaji ${data.label} (${data.start} s/d ${data.end})`],
       [], head,
@@ -142,9 +149,9 @@ export default function LogKehadiranPage() {
     for (const p of people) {
       for (const d of p.items) {
         const common = [p.employee.full_name, p.employee.employee_no, d.date, d.in, d.out];
-        if (tab === "meal") rows.push([...common, d.meals ?? 0, d.breakfast ? 1 : 0, d.amount, d.label]);
-        else if (tab === "absent") rows.push([...common, d.amount, d.label]);
-        else rows.push([...common, d.minutes, d.charged, d.half ? 1 : 0, d.amount, d.label]);
+        if (tab === "meal") rows.push(money([...common, d.meals ?? 0, d.breakfast ? 1 : 0, d.amount, d.label]));
+        else if (tab === "absent") rows.push(money([...common, d.amount, d.label]));
+        else rows.push(money([...common, d.minutes, d.charged, d.half ? 1 : 0, d.amount, d.label]));
       }
     }
     const blob = new Blob(["﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\n")], { type: "text/csv" });
@@ -162,18 +169,20 @@ export default function LogKehadiranPage() {
       </tr>
       {isOpen(id) && (
         <tr><td colSpan={cols} style={{ background: "var(--paper-2)", padding: "4px 10px" }}>
-          <Days items={items} kind={tab} />
+          <Days items={items} kind={tab} staff={staff} />
         </td></tr>
       )}
     </Fragment>
   );
   const who = (p: { employee: { id: string; full_name: string; employee_no: string } }) => (       // G21-1: a name opens the Ringkasan
-    <td><Link href={ringkasanHref(p.employee.id, data?.month)} onClick={(e) => e.stopPropagation()}
-              style={{ color: "inherit", fontWeight: 600 }} title="Lihat ringkasan karyawan">{p.employee.full_name}</Link>
+    <td>{staff ? <span style={{ fontWeight: 600 }}>{p.employee.full_name}</span>                       /* G38-2: Ringkasan is HR's */
+      : <Link href={ringkasanHref(p.employee.id, data?.month)} onClick={(e) => e.stopPropagation()}
+              style={{ color: "inherit", fontWeight: 600 }} title="Lihat ringkasan karyawan">{p.employee.full_name}</Link>}
       <div style={hint}>{p.employee.employee_no}</div></td>
   );
 
   const slipLine = (s: { stale: number; override: number }) => {
+    if (staff) return null;                                                          // G38-2: the slip is HR's
     if (!data?.run) return <div style={hint}>Belum ada payroll untuk periode ini. Rupiah dihitung dengan aturan payroll.</div>;
     return (
       <div style={hint}>
@@ -193,10 +202,10 @@ export default function LogKehadiranPage() {
       <>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "10px 0" }}>
           <Card title="Orang terlambat" value={s.people} sub={`${s.days} hari · ${s.minutes} menit`} />
-          <Card title="Dipotong" value={rupiah(s.rupiah)}
-                sub={`${s.charged_minutes} menit${s.half_days ? ` · ${s.half_days}× ½ hari` : ""}`} />
+          <Card title="Dipotong" value={staff ? `${s.charged_minutes} menit` : rupiah(s.rupiah)}
+                sub={staff ? (s.half_days ? `${s.half_days}× ½ hari` : undefined) : `${s.charged_minutes} menit${s.half_days ? ` · ${s.half_days}× ½ hari` : ""}`} />
           <Card title="Dimaafkan HR" value={`${s.forgiven_days} hari`} />
-          <Card title="Tunjangan kehadiran hangus" value={rupiah(s.bonus_rupiah)} sub={`${s.bonus_people} orang`} />
+          {!staff && <Card title="Tunjangan kehadiran hangus" value={rupiah(s.bonus_rupiah)} sub={`${s.bonus_people} orang`} />}
           <Card title="Lewat jam masuk (dalam toleransi)" value={`${s.grace_days} hari`} sub={`${s.grace_people} orang · tanpa potongan`} />
           {s.night_days > 0 && (
             <Card title="Boleh masuk siang (lembur malam)" value={`${s.night_days} hari`} sub={`${s.night_people} orang · tanpa potongan`} />
@@ -205,17 +214,17 @@ export default function LogKehadiranPage() {
         {slipLine(s)}
         {people.length === 0 ? <div style={{ ...hint, marginTop: 10 }}>Tidak ada yang terlambat di periode ini.</div> : (
           <table className="data-table" style={{ marginTop: 10 }}>
-            <thead><tr><th>Karyawan</th><th>Terlambat</th><th>Dipotong</th><th>Rupiah</th><th>Dalam toleransi</th><th>Payroll</th><th /></tr></thead>
+            <thead><tr><th>Karyawan</th><th>Terlambat</th><th>Dipotong</th>{staff ? null : <th>Rupiah</th>}<th>Dalam toleransi</th>{staff ? null : <th>Payroll</th>}<th /></tr></thead>
             <tbody>{shown(people).map((p: LatePerson) => row(p.employee.id, <>
               {who(p)}
               <td style={nowrap}>{p.days ? `${p.days}× · ${p.minutes} menit` : "-"}
                 {p.forgiven_days > 0 && <div style={{ fontSize: 12, color: "#2E7D4F" }}>{p.forgiven_days} dimaafkan</div>}
                 {p.night_days > 0 && <div style={{ fontSize: 12, color: INFO }}>{p.night_days}× boleh masuk siang</div>}</td>
               <td style={nowrap}>{p.charged_minutes ? `${p.charged_minutes} menit` : "-"}{p.half_days ? <div style={{ fontSize: 12 }}>{p.half_days}× ½ hari</div> : null}</td>
-              <td style={nowrap}>{Number(p.rupiah) ? rupiah(p.rupiah) : "-"}{bonusText(p.bonus)}</td>
+              {staff ? null : <td style={nowrap}>{Number(p.rupiah) ? rupiah(p.rupiah) : "-"}{bonusText(p.bonus)}</td>}
               <td style={{ ...nowrap, color: "var(--steel)" }}>{p.grace_days ? `${p.grace_days}× · ${p.grace_minutes} menit` : "-"}</td>
-              <td><SlipBadge slip={p.slip} /></td>
-            </>, p.items, 7))}</tbody>
+              {staff ? null : <td><SlipBadge slip={p.slip} /></td>}
+            </>, p.items, staff ? 5 : 7))}</tbody>
           </table>
         )}
       </>
@@ -226,23 +235,23 @@ export default function LogKehadiranPage() {
       <>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "10px 0" }}>
           <Card title="Orang pulang cepat" value={s.people} sub={`${s.days} hari · ${s.minutes} menit`} />
-          <Card title="Dipotong" value={rupiah(s.rupiah)}
-                sub={`${s.charged_minutes} menit${s.half_days ? ` · ${s.half_days}× ½ hari` : ""}`} />
+          <Card title="Dipotong" value={staff ? `${s.charged_minutes} menit` : rupiah(s.rupiah)}
+                sub={staff ? (s.half_days ? `${s.half_days}× ½ hari` : undefined) : `${s.charged_minutes} menit${s.half_days ? ` · ${s.half_days}× ½ hari` : ""}`} />
           <Card title="Dimaafkan HR" value={`${s.forgiven_days} hari`} />
-          <Card title="Tunjangan kehadiran hangus" value={rupiah(s.bonus_rupiah)} sub={`${s.bonus_people} orang`} />
+          {!staff && <Card title="Tunjangan kehadiran hangus" value={rupiah(s.bonus_rupiah)} sub={`${s.bonus_people} orang`} />}
         </div>
         {slipLine(s)}
         {data.early.people.length === 0 ? <div style={{ ...hint, marginTop: 10 }}>Tidak ada yang pulang cepat di periode ini.</div> : (
           <table className="data-table" style={{ marginTop: 10 }}>
-            <thead><tr><th>Karyawan</th><th>Pulang cepat</th><th>Dipotong</th><th>Rupiah</th><th>Payroll</th><th /></tr></thead>
+            <thead><tr><th>Karyawan</th><th>Pulang cepat</th><th>Dipotong</th>{staff ? null : <><th>Rupiah</th><th>Payroll</th></>}<th /></tr></thead>
             <tbody>{shown(data.early.people).map((p: EarlyPerson) => row(p.employee.id, <>
               {who(p)}
               <td style={nowrap}>{p.days}× · {p.minutes} menit
                 {p.forgiven_days > 0 && <div style={{ fontSize: 12, color: "#2E7D4F" }}>{p.forgiven_days} dimaafkan</div>}</td>
               <td style={nowrap}>{p.charged_minutes ? `${p.charged_minutes} menit` : "-"}{p.half_days ? <div style={{ fontSize: 12 }}>{p.half_days}× ½ hari</div> : null}</td>
-              <td style={nowrap}>{Number(p.rupiah) ? rupiah(p.rupiah) : "-"}{bonusText(p.bonus)}</td>
-              <td><SlipBadge slip={p.slip} /></td>
-            </>, p.items, 6))}</tbody>
+              {staff ? null : <><td style={nowrap}>{Number(p.rupiah) ? rupiah(p.rupiah) : "-"}{bonusText(p.bonus)}</td>
+              <td><SlipBadge slip={p.slip} /></td></>}
+            </>, p.items, staff ? 4 : 6))}</tbody>
           </table>
         )}
       </>
@@ -255,13 +264,13 @@ export default function LogKehadiranPage() {
           <Card title="Orang" value={s.people} sub={`${s.days} hari tanpa upah`} />
           <Card title="Tanpa keterangan" value={`${s.no_basis_days} hari`} warn={s.no_basis_days > 0}
                 sub="tidak ada tap, cuti, atau keputusan HR" />
-          <Card title="Tidak dibayar" value={rupiah(s.rupiah)} />
-          <Card title="Tunjangan kehadiran hangus" value={rupiah(s.bonus_rupiah)} sub={`${s.bonus_people} orang`} />
+          {!staff && <Card title="Tidak dibayar" value={rupiah(s.rupiah)} />}
+          {!staff && <Card title="Tunjangan kehadiran hangus" value={rupiah(s.bonus_rupiah)} sub={`${s.bonus_people} orang`} />}
         </div>
         {slipLine(s)}
         {data.absent.people.length === 0 ? <div style={{ ...hint, marginTop: 10 }}>Tidak ada hari tanpa upah di periode ini.</div> : (
           <table className="data-table" style={{ marginTop: 10 }}>
-            <thead><tr><th>Karyawan</th><th>Hari</th><th>Dasar</th><th>Rupiah</th><th>Payroll</th><th /></tr></thead>
+            <thead><tr><th>Karyawan</th><th>Hari</th><th>Dasar</th>{staff ? null : <><th>Rupiah</th><th>Payroll</th></>}<th /></tr></thead>
             <tbody>{shown(data.absent.people).map((p: AbsentPerson) => row(p.employee.id, <>
               {who(p)}
               <td style={nowrap}>{p.days} hari</td>
@@ -270,16 +279,16 @@ export default function LogKehadiranPage() {
                 {p.unpaid_leave_days > 0 && <div>{p.unpaid_leave_days} izin tanpa upah</div>}
                 {p.rejected_days > 0 && <div>{p.rejected_days} ditolak HR</div>}
               </td>
-              <td style={nowrap}>{Number(p.rupiah) ? rupiah(p.rupiah) : "-"}
+              {staff ? null : <><td style={nowrap}>{Number(p.rupiah) ? rupiah(p.rupiah) : "-"}
                 {p.daily_worker && <div style={{ fontSize: 12, color: "var(--steel)" }}>pekerja harian: tidak dibayar</div>}
                 {bonusText(p.bonus)}</td>
-              <td><SlipBadge slip={p.slip} /></td>
-            </>, p.items, 6))}</tbody>
+              <td><SlipBadge slip={p.slip} /></td></>}
+            </>, p.items, staff ? 4 : 6))}</tbody>
           </table>
         )}
       </>
     );
-  } else if (data && tab === "meal") {
+  } else if (data && tab === "meal" && !staff) {
     const s = data.meal.summary;
     body = (
       <>
@@ -316,7 +325,8 @@ export default function LogKehadiranPage() {
         <div>
           <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Absensi</h1>
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14 }}>
-            Siapa, berapa, atas dasar apa, dan berapa rupiahnya. Angkanya keputusan payroll untuk tiap hari.
+            {staff ? "Siapa, berapa menit atau hari, dan atas dasar apa. Angkanya keputusan payroll untuk tiap hari."
+                   : "Siapa, berapa, atas dasar apa, dan berapa rupiahnya. Angkanya keputusan payroll untuk tiap hari."}
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -336,7 +346,7 @@ export default function LogKehadiranPage() {
       <AbsensiTabs active="log" />
 
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)} style={{
             padding: "6px 14px", fontSize: 13.5, fontWeight: 700, borderRadius: 8, border: "1px solid var(--line)",
             background: tab === t.key ? "var(--midnight-soft)" : "transparent",
@@ -363,7 +373,8 @@ export default function LogKehadiranPage() {
         <div style={{ ...hint, marginTop: 8 }}>
           <Info size={12} style={{ verticalAlign: "-1px" }} />{" "}
           {tab === "late" && <>Terlambat dihitung setelah toleransi shift ({r.shifts.map((s) => `${s.name} ${s.grace_minutes} menit`).join(", ") || "-"}), dari jam masuk shift. </>}
-          Denda {rupiah(r.late_fine_per_minute)} per menit setelah toleransi payroll {r.late_tolerance_minutes} menit
+          {staff ? <>Dipotong sesuai aturan perusahaan setelah toleransi payroll {r.late_tolerance_minutes} menit</>   /* G38-2 */
+                 : <>Denda {rupiah(r.late_fine_per_minute)} per menit setelah toleransi payroll {r.late_tolerance_minutes} menit</>}
           {r.late_rules_text ? `; ${r.late_rules_text}` : ""}.
         </div>
       )}

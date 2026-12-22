@@ -106,7 +106,7 @@ export default function PhoneOvertime() {
       const x = await attendanceApi.bulkDecide({ action: minutes ? "pay_overtime" : "no_overtime", note: "", waive_late: false, ids: [id],
                                                  ...(minutes ? { overtime: { [id]: minutes } } : {}) });
       if (!x.decided) {                                         // locked or changed meanwhile: say why, keep the card
-        setCardError({ id, text: `Tidak disimpan: ${x.skipped_list?.[0]?.message ?? "hari ini sudah diubah"}.` });
+        setCardError({ id, text: x.own_message ?? `Tidak disimpan: ${x.skipped_list?.[0]?.message ?? "hari ini sudah diubah"}.` });   // G38-2
         return;
       }
       setDone({ text: `${r.employee.full_name}, ${dayText(r.date)}: ${minutes ? `lembur ${jam(minutes)} dibayar` : "hadir, tanpa lembur"}.`, batch: x.batch ?? null });

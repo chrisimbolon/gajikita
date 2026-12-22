@@ -41,6 +41,7 @@ export interface OvertimeImportResult {
             locked: number; rejected: number; not_eligible: number; outside: number; atasan?: number;
             people_todo: number; name_mismatch: number; total_mismatch: number };
   applied?: { decided: number; skipped: number; minutes: number; batch: string | null };
+  own_message?: string;                     // G38-2: a Staf HR's own row is left for HR
 }
 
 export const overtimeImportApi = {

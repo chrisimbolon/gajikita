@@ -13,6 +13,8 @@ import { ArrowRight, CheckCircle2, ChevronDown, ChevronRight, Download, Loader2,
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { isStaff } from "@/lib/staff";                                                        // G38-2
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const day = (iso: string | null) => {
@@ -23,7 +25,8 @@ const day = (iso: string | null) => {
 const spin = { animation: "spin 1s linear infinite" };
 const red = (v: string) => (Number(v) < 0 ? "var(--danger)" : "inherit");
 
-function Money({ before, after }: { before: string; after: string }) {
+function Money({ before, after }: { before?: string; after?: string }) {
+  if (before === undefined || after === undefined) return null;         // G38-2: a Staf HR's answer has no rupiah
   return (
     <span style={{ whiteSpace: "nowrap" }}>
       {signedRupiah(before)} <ArrowRight size={12} style={{ verticalAlign: "-1px" }} />{" "}
@@ -33,10 +36,11 @@ function Money({ before, after }: { before: string; after: string }) {
 }
 
 function PersonRows({ rows }: { rows: HrNoteRow[] }) {
+  const staff = isStaff(useAuth().orgRole);                                                 // G38-2
   return (
     <table className="data-table" style={{ marginTop: 6 }}>
       <thead>
-        <tr><th>Baris</th><th>Tanggal</th><th>Apa yang terjadi</th><th>Alasan</th><th>Rupiah hari itu</th><th>Akibatnya</th></tr>
+        <tr><th>Baris</th><th>Tanggal</th><th>Apa yang terjadi</th><th>Alasan</th>{!staff && <th>Rupiah hari itu</th>}<th>Akibatnya</th></tr>
       </thead>
       <tbody>
         {rows.map((r) => (
@@ -45,7 +49,7 @@ function PersonRows({ rows }: { rows: HrNoteRow[] }) {
             <td style={{ whiteSpace: "nowrap", fontSize: 13.5 }}>{day(r.date)}</td>
             <td style={{ fontSize: 13.5 }}>{r.what}</td>
             <td style={{ fontSize: 13.5 }}>{r.reason}</td>
-            <td style={{ fontSize: 13.5 }}><Money before={r.before ?? "0"} after={r.after ?? "0"} /></td>
+            {!staff && <td style={{ fontSize: 13.5 }}><Money before={r.before ?? "0"} after={r.after ?? "0"} /></td>}
             <td style={{ fontSize: 12.5, color: "var(--steel)" }}>{(r.consequences ?? []).join(" ")}</td>
           </tr>
         ))}
@@ -55,6 +59,7 @@ function PersonRows({ rows }: { rows: HrNoteRow[] }) {
 }
 
 export default function CatatanHrPage() {
+  const staff = isStaff(useAuth().orgRole);                                                 // G38-2
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<HrNotesResult | null>(null);
   const [savedResult, setSavedResult] = useState<HrNotesResult | null>(null);
@@ -122,10 +127,11 @@ export default function CatatanHrPage() {
       {savedResult && (
         <div className="card" style={{ padding: 16, marginBottom: 14, background: "var(--workshop-light, #e8f3ec)" }}>
           <CheckCircle2 size={16} style={{ verticalAlign: "-3px", color: "var(--workshop)" }} />{" "}
-          <b>{savedResult.counts.saved} baris disimpan</b> untuk {savedResult.counts.people} orang · rupiah hari-hari itu{" "}
-          <Money before={savedResult.total_before} after={savedResult.total_after} />
+          <b>{savedResult.counts.saved} baris disimpan</b> untuk {savedResult.counts.people} orang
+          {!staff && <> · rupiah hari-hari itu{" "}<Money before={savedResult.total_before} after={savedResult.total_after} /></>}
           {savedResult.counts.refused > 0 && <> · {savedResult.counts.refused} baris dilewati</>}.
-          <span style={{ color: "var(--steel)" }}> Payroll periode yang belum dikunci: tekan Hitung ulang di Payroll.</span>
+          <span style={{ color: "var(--steel)" }}>{staff ? " Beri tahu HR: payroll perlu dihitung ulang."
+                                                         : " Payroll periode yang belum dikunci: tekan Hitung ulang di Payroll."}</span>
         </div>
       )}
 
@@ -134,9 +140,9 @@ export default function CatatanHrPage() {
           <div className="card" style={{ padding: 16, marginBottom: 14 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <div style={{ fontSize: 14 }}>
-                <b>Pratinjau {result.file}</b> · {result.counts.rows} baris · {result.counts.people} orang ·{" "}
-                rupiah hari-hari itu <Money before={result.total_before} after={result.total_after} />{" "}
-                <span style={{ color: "var(--steel)" }}>(selisih {signedRupiah(result.delta)})</span>
+                <b>Pratinjau {result.file}</b> · {result.counts.rows} baris · {result.counts.people} orang
+                {!staff && <>{" · "}rupiah hari-hari itu <Money before={result.total_before} after={result.total_after} />{" "}
+                <span style={{ color: "var(--steel)" }}>(selisih {signedRupiah(result.delta)})</span></>}
               </div>
               <button className="btn-rust" onClick={save} disabled={busy !== "" || result.counts.saved === 0}>
                 {busy === "save" ? <Loader2 size={15} style={spin} /> : <CheckCircle2 size={15} />} Simpan {result.counts.saved} baris

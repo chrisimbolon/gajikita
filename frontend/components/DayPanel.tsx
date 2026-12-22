@@ -80,7 +80,7 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
   const view: DayRow = detail ?? row;
   const locked = view.is_locked;
   const { orgRole } = useAuth();
-  const readOnly = !!detail?.read_only || isStaff(orgRole);                                  // G38-1: Staf HR looks only
+  const readOnly = !!detail?.read_only;                                                      // G38-2: only her own day (the server says)
 
   const done = (d: DayDetail) => {
     setDetail(d); setMode(null); setNote(""); setError(null);
@@ -240,7 +240,8 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
           {/* actions */}
           {readOnly && !locked && (                                                    /* G38-1 */
             <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px solid var(--line)", fontSize: 13, color: "var(--steel)" }}>
-              Keputusan untuk hari ini (potong, maafkan, lembur) diambil HR.
+              {isStaff(orgRole) ? "Ini hari Anda sendiri. Keputusannya (potong, maafkan, lembur) diambil HR."
+                                : "Keputusan untuk hari ini (potong, maafkan, lembur) diambil HR."}
             </div>
           )}
           {!locked && !readOnly && (

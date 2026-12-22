@@ -136,6 +136,7 @@ export interface BulkDecideResult {
   decided: number; skipped: number; overtime_minutes: number;
   batch?: string | null; skipped_list?: BulkSkipped[];                        // G17-6: Urungkan
   cap_minutes: number | null; trimmed_count: number; trimmed: BulkTrimmed[]; over_legal_days: number;   // G12g
+  own_skipped?: number; own_message?: string;      // G38-2: a Staf HR's own days are left for HR
 }
 export interface BulkDecideBody {
   action: "approve" | "reject" | "away" | "pay_overtime" | "no_overtime" | "reset" | "forgive" | "confirm";   // G17-3, G17-6, G17-7, G28-3

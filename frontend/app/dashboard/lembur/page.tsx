@@ -5,11 +5,15 @@
 // against the payroll's own overtime; "Bulan kalender" stays as a choice.
 // Per person (click to see every day's working), per site, PP 35 warnings,
 // and a CSV download that opens in Excel.
+// G38-2 (22 Des 2026): Staf HR sees the hours only. The server sends them no rupiah (organizations/money.py);
+// this page leaves out the rupiah cards, columns and the payroll comparison for them.
 // =============================================================================
 import { minutesText } from "@/lib/api/attendance";
 import { readErrors } from "@/lib/api/hr";
 import { OvertimeBasis, OvertimeDay, OvertimeMonth, OvertimePerson, overtimeApi } from "@/lib/api/overtime";
+import { useAuth } from "@/context/AuthContext";                                          // G38-2
 import { rupiah } from "@/lib/format";
+import { isStaff } from "@/lib/staff";                                                        // G38-2
 import { AlertTriangle, ChevronDown, ChevronRight, Download, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
@@ -38,7 +42,7 @@ function weekday(iso: string): string {
   return DAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
 
-function toCsv(data: OvertimeMonth): string {
+function toCsv(data: OvertimeMonth, staff = false): string {
   const rows = [["No. karyawan", "Nama", "Tanggal", "Hari", "Jenis hari", "Lokasi", "Menit lembur", "Upah per jam", "Rincian", "Upah lembur (Rp)"]];
   for (const p of data.employees) {
     for (const d of p.days) {
@@ -47,10 +51,12 @@ function toCsv(data: OvertimeMonth): string {
                  d.amount]);
     }
   }
+  if (staff) for (const r of rows) { r.splice(9, 1); r.splice(7, 1); }                     // G38-2: hours only
   return rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
 }
 
 export default function LemburPage() {
+  const staff = isStaff(useAuth().orgRole);                                                 // G38-2: hours, no rupiah
   const [month, setMonth] = useState("");                     // "" = the current pay period (the server decides)
   const [basis, setBasis] = useState<OvertimeBasis>("period");
   const [data, setData] = useState<OvertimeMonth | null>(null);
@@ -70,7 +76,7 @@ export default function LemburPage() {
   const download = () => {
     if (!data) return;
     // Semicolons + a BOM: Excel with Indonesian settings opens it straight into columns.
-    const blob = new Blob(["﻿" + toCsv(data)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["﻿" + toCsv(data, staff)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `lembur-${data.month}${data.basis === "period" ? "-periode-gaji" : "-kalender"}.csv`;
@@ -86,7 +92,7 @@ export default function LemburPage() {
         <div>
           <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Lembur</h1>
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14 }}>
-            Lembur yang sudah disetujui HR, dihitung sesuai PP 35/2021. Usulan lembur menunggu di{" "}
+            {staff ? "Jam lembur yang sudah disetujui." : "Lembur yang sudah disetujui HR, dihitung sesuai PP 35/2021."} Usulan lembur menunggu di{" "}
             <Link href="/dashboard/absensi/tinjau" style={{ color: "var(--rust)" }}>Siap gajian?</Link>.{" "}
             <Link href="/dashboard/lembur/spl" style={{ color: "var(--rust)", fontWeight: 700 }}>SPL (Surat Perintah Lembur) →</Link>
           </p>
@@ -114,7 +120,7 @@ export default function LemburPage() {
       ) : (
         <>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-            {[["Total upah lembur", rupiah(data.totals.amount)],
+            {[...(staff ? [] : [["Total upah lembur", rupiah(data.totals.amount)]]),
               ["Jam lembur dibayar", paidText(data.employees.flatMap((p) => p.days))],                  // G24-2
               ["Karyawan", String(data.totals.people)]].map(([label, value]) => (
               <div key={label} className="card" style={{ padding: "12px 16px", minWidth: 170 }}>
@@ -124,7 +130,7 @@ export default function LemburPage() {
             ))}
           </div>
 
-          {data.payroll && (
+          {data.payroll && !staff && (                                                   /* G38-2: the slip is HR's */
             <div className="card" style={{ padding: "10px 14px", marginBottom: 14, fontSize: 13.5,
                                            background: data.payroll.same ? "var(--workshop-lt)" : "var(--paper-3)" }}>
               <b>{data.payroll.name}</b> ({data.payroll.locked ? "dikunci" : "draft"}): lembur di slip {rupiah(data.payroll.amount)}
@@ -144,7 +150,7 @@ export default function LemburPage() {
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: 18, alignItems: "start" }}>
               <div className="card" style={{ padding: 0 }}>
                 <table className="data-table">
-                  <thead><tr><th></th><th>Karyawan</th><th>Hari</th><th title="Jam yang dibayar (setelah pembulatan); jam absen di bawahnya bila berbeda">Jam dibayar</th><th>Upah/jam</th><th style={{ textAlign: "right" }}>Upah lembur</th></tr></thead>
+                  <thead><tr><th></th><th>Karyawan</th><th>Hari</th><th title="Jam yang dibayar (setelah pembulatan); jam absen di bawahnya bila berbeda">Jam dibayar</th>{staff ? <th>Keterangan</th> : <><th>Upah/jam</th><th style={{ textAlign: "right" }}>Upah lembur</th></>}</tr></thead>
                   <tbody>
                     {data.employees.map((p) => {
                       const isOpen = open === p.employee.id;
@@ -157,11 +163,12 @@ export default function LemburPage() {
                               <div className="mono" style={{ fontSize: 12, color: "var(--steel)" }}>{p.employee.employee_no}</div></td>
                             <td>{p.days.length}</td>
                             <td>{paidText(p.days)}{machine(p.minutes, paidText(p.days))}</td>
+                            {staff ? <td style={{ fontSize: 12.5, color: "var(--steel)" }}>{p.not_paid ?? "-"}</td> : <>
                             <td style={{ fontSize: 13 }}>{p.hourly_rate ? rupiah(p.hourly_rate) : "-"}</td>
-                            <td style={{ textAlign: "right", fontWeight: 700 }}>{p.not_paid ? <span style={{ fontSize: 12.5, color: "var(--steel)", fontWeight: 400 }}>{p.not_paid}</span> : rupiah(p.amount)}</td>
+                            <td style={{ textAlign: "right", fontWeight: 700 }}>{p.not_paid ? <span style={{ fontSize: 12.5, color: "var(--steel)", fontWeight: 400 }}>{p.not_paid}</span> : rupiah(p.amount)}</td></>}
                           </tr>
                           {isOpen && (
-                            <tr><td colSpan={6} style={{ background: "var(--paper)", padding: "10px 16px" }}>
+                            <tr><td colSpan={staff ? 5 : 6} style={{ background: "var(--paper)", padding: "10px 16px" }}>
                               {p.warnings.map((w) => (
                                 <div key={w} style={{ color: "var(--hazard-dark)", fontSize: 13, marginBottom: 4 }}>
                                   <AlertTriangle size={13} style={{ verticalAlign: "-2px" }} /> {w}
@@ -179,10 +186,10 @@ export default function LemburPage() {
                                       <td style={{ color: "var(--steel)" }}>
                                         {d.mode === "flat"
                                           ? (d.rest_day ? "Tarif hari libur perusahaan (per hari)" : `${minutesText(d.rounded_minutes ?? d.minutes)} × tarif perusahaan`)
-                                            + (d.pp35_amount ? ` · PP 35: ${rupiah(d.pp35_amount)}` : "")
+                                            + (d.pp35_amount && !staff ? ` · PP 35: ${rupiah(d.pp35_amount)}` : "")
                                           : d.lines.map((l) => `${minutesText(l.minutes)} × ${l.multiplier.replace(".", ",")}`).join(" + ")}
                                       </td>
-                                      <td style={{ textAlign: "right", fontWeight: 600 }}>{rupiah(d.amount)}</td>
+                                      {staff ? null : <td style={{ textAlign: "right", fontWeight: 600 }}>{rupiah(d.amount)}</td>}
                                     </tr>
                                   ))}
                                 </tbody>
@@ -201,7 +208,7 @@ export default function LemburPage() {
                 {data.sites.map((s) => (
                   <div key={s.site} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderTop: "1px solid var(--line)", fontSize: 13.5 }}>
                     <div><div style={{ fontWeight: 600 }}>{s.site}</div><div style={{ color: "var(--steel)", fontSize: 12.5 }}>{paidText(data.employees.flatMap((p) => p.days).filter((d) => d.site === s.site))}</div></div>
-                    <div style={{ fontWeight: 700 }}>{rupiah(s.amount)}</div>
+                    {staff ? null : <div style={{ fontWeight: 700 }}>{rupiah(s.amount)}</div>}
                   </div>
                 ))}
                 <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 8 }}>Lembur dihitung di lokasi absen terakhir hari itu.</div>
