@@ -125,7 +125,8 @@ class LoanBookTests(APITestCase):
         self.assertEqual(d["counts"], {"baru": 2, "kosong": 1})
         self.assertEqual((d["totals"]["owed_file"], d["totals"]["match"]), ("2700000", True))
         self.assertIn("Rp 300.000/bulan", self.row(d, "Iqbal Contoh")["text"])
-        self.assertIn("Kasbon Rp 500.000", self.row(d, "Andi Contoh")["text"])
+        self.assertIn("Kasbon Oktober 2026 Rp 500.000, dipotong sekaligus", self.row(d, "Andi Contoh")["text"])
+        self.assertEqual((d["totals"]["deduct_file"], d["totals"]["deduct_match"], d["typed"]), ("800000", True, None))
         self.assertEqual(EmployeeLoan.objects.count(), 0)                    # a preview changes nothing
         self.assertNotIn(str(SALARY), json.dumps(d, default=str))            # pay is never read
         self.assertNotIn("7.654.321", json.dumps(d, default=str))
@@ -149,7 +150,7 @@ class LoanBookTests(APITestCase):
         again = self.send(data)
         self.assertEqual(again["counts"], {"sama": 2, "kosong": 1})
         r = self.send(data, commit=True, checksum=again["checksum"], code=400)
-        self.assertIn("Tidak ada yang perlu disimpan", r["message"])
+        self.assertIn("Belum ada yang bisa disimpan", r["message"])
         self.assertEqual(EmployeeLoan.objects.count(), 2)
 
     def test_only_the_previewed_file_is_saved(self):
@@ -164,7 +165,9 @@ class LoanBookTests(APITestCase):
         PayRunItem.objects.create(organization=self.org, line=line, kind="deduction", code="pinjaman",
                                   label="Pinjaman / kasbon", amount=Decimal("500000"))
         d = self.send(self.october())
-        self.assertIn("diketik manual", self.row(d, "Andi Contoh")["text"])
+        self.assertIn("Menggantikan potongan manual Rp 500.000", self.row(d, "Andi Contoh")["text"])
+        self.assertEqual((d["typed"]["people"], d["typed"]["replaced"], d["typed"]["conflict"]), (1, 1, 0))
+        self.assertTrue(d["totals"]["deduct_match"])
         self.send(self.october(), commit=True, checksum=d["checksum"])
         self.assertEqual(self.items(self.oct, self.andi), [Decimal("500000.00")])               # not twice
         up = self.client.get(UPLOADS).data["uploads"][0]
@@ -202,7 +205,7 @@ class LoanBookTests(APITestCase):
         d = self.send(nov)
         r = self.row(d, "Iqbal Contoh")
         self.assertEqual(r["status"], "berubah")
-        self.assertIn("Rp 2.200.000 → Rp 2.000.000", r["text"])
+        self.assertIn("SeeGaji Rp 2.200.000 → buku Rp 2.000.000", r["text"])
         self.send(nov, commit=True, checksum=d["checksum"])
         loan = EmployeeLoan.objects.get(employee=self.iqbal)
         self.assertEqual((loan.amount, loan.installment), (Decimal("2300000.00"), Decimal("500000.00")))  # 300k paid
@@ -227,6 +230,60 @@ class LoanBookTests(APITestCase):
         self.assertEqual((loan.amount, loan.installment, loan.start_month),
                          (Decimal("2200000.00"), Decimal("300000.00"), date(2026, 10, 1)))
         self.assertEqual(self.items(self.oct, self.andi), [])
+
+    def test_a_paid_book_over_a_month_already_typed_by_hand(self):
+        line = PayRunLine.objects.get(run_id=self.oct, employee=self.iqbal)
+        PayRunItem.objects.create(organization=self.org, line=line, kind="deduction", code="pinjaman",
+                                  label="Pinjaman / kasbon", amount=Decimal("300000"))
+        sep = dkcb("September 2026", [("Iqbal Contoh", 2500000, 0, 0, 300000, ""),
+                                      ("Zaki Lain", 0, 500000, 500000, 500000, "")])
+        d = self.send(sep)
+        r = self.row(d, "Iqbal Contoh")
+        self.assertEqual(r["status"], "cek")
+        self.assertIn("sudah memotong Rp 300.000 (diketik manual)", r["text"])
+        self.assertEqual((d["typed"]["people"], d["typed"]["conflict"], d["will_save"]), (1, 1, 0))
+        self.assertEqual([g["name"] for g in d["totals"]["gap"]], ["Iqbal Contoh"])
+        self.assertEqual(self.row(d, "Zaki Lain")["text"], "Tidak dikenal, tidak ada sisa: diabaikan.")
+        self.assertTrue(any("potongan pinjaman diketik manual Rp 300.000" in w for w in r["why"]))
+        self.assertIn("Belum ada yang bisa disimpan",
+                      self.send(sep, commit=True, checksum=d["checksum"], code=400)["message"])
+
+    # ── G40-1c: never twice across months ──
+    def test_a_month_before_the_first_payroll_cannot_be_used_as_not_paid(self):
+        sep = dkcb("September 2026", [("Andi Contoh", 0, 500000, 500000, 500000, "")])
+        d = self.send(sep, paid=False)
+        self.assertIn("tidak punya Payroll September 2026", d["problem"])
+        self.assertEqual(d["rows"], [])
+        self.assertIsNone(self.send(sep)["problem"])                          # «Sudah»: fine
+
+    def test_a_loan_starting_later_in_seegaji_is_left_to_hr(self):
+        self.client.post(LOANS, {"employee": str(self.iqbal.pk), "amount": "2500000", "installment": "300000",
+                                 "start_month": "2026-11", "note": ""}, format="json")
+        r = self.row(self.send(self.october()), "Iqbal Contoh")
+        self.assertEqual(r["status"], "cek")
+        self.assertIn("sudah punya pinjaman mulai November 2026", r["text"])
+
+    def test_a_later_kasbon_from_the_phone_is_not_the_same_loan(self):          # G40-1d
+        from apps.payroll.models import KasbonRequest
+        loan = EmployeeLoan.objects.create(organization=self.org, employee=self.iqbal, amount=Decimal("750000"),
+                                           installment=Decimal("750000"), start_month=date(2026, 11, 1))
+        KasbonRequest.objects.create(organization=self.org, employee=self.iqbal, amount=Decimal("750000"),
+                                     status="paid", loan=loan)
+        r = self.row(self.send(self.october()), "Iqbal Contoh")
+        self.assertEqual(r["status"], "baru")
+        self.assertTrue(any("mulai November 2026" in w for w in r["warnings"]))
+
+    def test_a_deduction_typed_in_a_later_payroll_is_not_doubled(self):
+        with mock.patch("django.utils.timezone.now", return_value=datetime(2026, 11, 26, 10, tzinfo=WIB)):
+            nov = self.client.post(RUNS, {"month": "2026-11"}, format="json").data["run"]["id"]
+        line = PayRunLine.objects.get(run_id=nov, employee=self.iqbal)
+        PayRunItem.objects.create(organization=self.org, line=line, kind="deduction", code="pinjaman",
+                                  label="Pinjaman / kasbon", amount=Decimal("300000"))
+        d = self.send(self.october())
+        r = self.row(d, "Iqbal Contoh")
+        self.assertEqual(r["status"], "cek")
+        self.assertIn("juga sudah memotong Rp 300.000 (diketik manual)", r["text"])
+        self.assertEqual(self.row(d, "Andi Contoh")["status"], "baru")       # a kasbon taken whole in October: fine
 
     def test_a_locked_month_cannot_be_changed(self):
         PayRun.objects.filter(pk=self.oct).update(status=PayRun.Status.LOCKED)

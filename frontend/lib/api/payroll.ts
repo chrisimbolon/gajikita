@@ -406,6 +406,8 @@ export interface BookRow {
   needs_optional?: "installment"[];
   book: { owed: string; running: string; new: string; deduct: string | null } | null;
   seegaji: { owed: string; deduct: string } | null;
+  why: string[];                                   // G40-1b: the figures behind "Kenapa?"
+  typed: { run: string; total: string; replaced?: boolean; conflict?: boolean } | null;
 }
 export interface BookChoice { employee?: string; installment?: string; installment_new?: string }
 export interface BookOptions {
@@ -427,7 +429,10 @@ export interface BookResult {
   start_month?: string; start_label?: string; open_month?: string; locked_months?: string[];
   rows: BookRow[]; counts: Partial<Record<BookStatus, number>>; will_save?: number;
   totals: { owed_file: string; owed_seegaji: string; match: boolean;
-            others: (BookPerson & { owed: string; loans: number })[] } | null;
+            others: (BookPerson & { owed: string; loans: number })[];
+            gap: { name: string; row: number; status: BookStatus; file: string; seegaji: string }[];
+            deduct_file?: string; deduct_seegaji?: string; deduct_match?: boolean } | null;
+  typed?: { run: string; people: number; total: string; replaced: number; conflict: number; names: string[] } | null;
   problem: string | null; upload?: BookUpload;
 }
 export const loanBookApi = {

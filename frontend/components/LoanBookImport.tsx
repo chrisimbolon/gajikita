@@ -5,6 +5,10 @@
 // Nothing is saved before Simpan; the latest upload can be undone. Rules: backend/apps/payroll/loan_book.py.
 // Every change of a choice (sheet, header row, columns, month, a person, a monthly amount) asks the server again,
 // so what is shown is always what Simpan will do.
+// G40-1b (22 Des 2026): plain words. Status first, one sentence per row (the figures behind «Kenapa?»), the rows
+// that change nothing folded away, a banner when that month's payroll already has deductions typed by hand, the
+// totals box says who makes the difference, and a greyed Simpan says why.
+// G40-1c (22 Des 2026): "Di buku" shows the whole line of the book also for a month already transferred.
 // =============================================================================
 import type { Employee } from "@/lib/api/hr";
 import { readErrors } from "@/lib/api/hr";
@@ -12,24 +16,31 @@ import { BookChoice, BookField, BookOptions, BookResult, BookRow, BookStatus, Bo
 import { rupiah } from "@/lib/format";
 import { Download, FileSpreadsheet, Loader2, RotateCcw, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 
+// one word or two for HR; the same eight everywhere (the Panduan uses them too)
 const STATUS: Record<BookStatus, { label: string; bg: string; fg: string }> = {
-  baru:    { label: "baru",          bg: "var(--midnight-soft)", fg: "var(--midnight)" },
-  berubah: { label: "berubah",       bg: "var(--midnight-soft)", fg: "var(--midnight)" },
-  sama:    { label: "sama",          bg: "var(--paper-3)",       fg: "var(--steel)" },
-  lunas:   { label: "lunas",         bg: "var(--paper-3)",       fg: "var(--steel)" },
-  kosong:  { label: "tanpa pinjaman", bg: "var(--paper-3)",      fg: "var(--steel)" },
-  lewati:  { label: "dilewati",      bg: "var(--paper-3)",       fg: "var(--steel)" },
-  cek:     { label: "perlu dicek",   bg: "var(--hazard-light)",  fg: "var(--hazard-dark)" },
-  isi:     { label: "isi potongan",  bg: "var(--hazard-light)",  fg: "var(--hazard-dark)" },
-  nama:    { label: "nama?",         bg: "var(--danger-light)",  fg: "var(--danger)" },
-  error:   { label: "angka salah",   bg: "var(--danger-light)",  fg: "var(--danger)" },
+  baru:    { label: "Akan dibuat",          bg: "#DFF2E7",              fg: "#1E6B44" },
+  berubah: { label: "Akan diubah",          bg: "var(--midnight-soft)", fg: "var(--midnight)" },
+  sama:    { label: "Sudah sama",           bg: "var(--paper-3)",       fg: "var(--steel)" },
+  lunas:   { label: "Tidak ada sisa",       bg: "var(--paper-3)",       fg: "var(--steel)" },
+  kosong:  { label: "Tidak ada sisa",       bg: "var(--paper-3)",       fg: "var(--steel)" },
+  lewati:  { label: "Dilewati",             bg: "var(--paper-3)",       fg: "var(--steel)" },
+  cek:     { label: "Perlu keputusan HR",   bg: "var(--hazard-light)",  fg: "var(--hazard-dark)" },
+  isi:     { label: "Isi potongan / bulan", bg: "var(--hazard-light)",  fg: "var(--hazard-dark)" },
+  nama:    { label: "Pilih karyawan",       bg: "var(--danger-light)",  fg: "var(--danger)" },
+  error:   { label: "Angka salah",          bg: "var(--danger-light)",  fg: "var(--danger)" },
 };
-const ORDER: BookStatus[] = ["nama", "error", "isi", "cek", "baru", "berubah", "sama", "lunas", "kosong", "lewati"];
-const ATTENTION: BookStatus[] = ["nama", "error", "isi", "cek", "baru", "berubah"];
+const ORDER: BookStatus[] = ["nama", "error", "isi", "cek", "baru", "berubah", "sama", "lewati", "lunas", "kosong"];
+const WAITING: BookStatus[] = ["nama", "error", "isi", "cek"];
+const SHORT: Record<BookField, string> = {
+  employee_no: "No. karyawan", name: "Nama", old: "Sisa lama", asked: "Pengajuan", approved: "Disetujui",
+  deducted: "Dipotong", remaining: "Sisa terbaru", installment: "Potongan/bulan", note: "Catatan",
+};
 const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
 const monthText = (ym: string) => { const [y, m] = ym.split("-").map(Number); return `${MONTHS[m - 1]} ${y}`; };
+const monthOnly = (ym: string) => MONTHS[Number(ym.split("-")[1]) - 1];
 const addMonth = (ym: string, n: number) => {
   const [y, m] = ym.split("-").map(Number);
   const k = y * 12 + m - 1 + n;
@@ -37,7 +48,13 @@ const addMonth = (ym: string, n: number) => {
 };
 const digits = (s: string) => s.replace(/\D/g, "");
 const show = (s: string) => (s ? Number(s).toLocaleString("id-ID") : "");
-const money = (v?: string | null) => (v == null ? "-" : rupiah(v));
+const pill = (s: BookStatus) => (
+  <span className="pill" style={{ fontSize: 11.5, background: STATUS[s].bg, color: STATUS[s].fg, fontWeight: 800, whiteSpace: "nowrap" }}>
+    {STATUS[s].label}
+  </span>
+);
+const link: CSSProperties = { background: "none", border: 0, padding: 0, color: "var(--midnight)", fontWeight: 700,
+                                    fontSize: 12.5, textDecoration: "underline", cursor: "pointer" };
 
 export default function LoanBookImport({ people, onClose, onSaved }: { people: Employee[]; onClose: () => void; onSaved: () => void }) {
   const [file, setFile] = useState<File | null>(null);
@@ -46,9 +63,12 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [setup, setSetup] = useState(false);                                           // sheet / header row open
   const [cols, setCols] = useState<Partial<Record<BookField, number>> | null>(null);   // the column picker, open
   const [remember, setRemember] = useState(true);
-  const [all, setAll] = useState(false);
+  const [why, setWhy] = useState<Record<number, boolean>>({});
+  const [openQuiet, setOpenQuiet] = useState(false);
+  const [openUnknown, setOpenUnknown] = useState(false);
   const [typed, setTyped] = useState<Record<string, string>>({});                    // "row:key" -> digits
   const [uploads, setUploads] = useState<BookUpload[] | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -63,22 +83,26 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
     try {
       const r = await loanBookApi.run(f, next);
       setOpt(next); setRes(r);
-      if (r.problem && !r.kind) setCols((c) => c ?? { ...r.columns });
+      if (r.problem && !r.kind) { setSetup(true); setCols((c) => c ?? { ...r.columns }); }
     } catch (err) {
       setError(readErrors(err).summary || "File tidak bisa dibaca.");
     } finally { setBusy(false); }
   }, []);
 
+  const reset = () => {
+    setRes(null); setFile(null); setOpt({}); setCols(null); setSetup(false); setTyped({}); setWhy({});
+    setOpenQuiet(false); setOpenUnknown(false);
+    if (input.current) input.current.value = "";
+  };
   const pick = (f: File | null) => {
     if (!f) return;
-    setFile(f); setRes(null); setCols(null); setTyped({}); setAll(false);
+    reset(); setFile(f);
     run(f, {});
   };
   const again = (patch: Partial<BookOptions>) => { if (file) run(file, { ...opt, ...patch }); };
-  const choose = (row: number, patch: BookChoice | null) => {
+  const choose = (row: number, patch: BookChoice) => {
     const rows = { ...(opt.rows ?? {}) };
-    if (patch === null) delete rows[String(row)];
-    else rows[String(row)] = { ...(rows[String(row)] ?? {}), ...patch };
+    rows[String(row)] = { ...(rows[String(row)] ?? {}), ...patch };
     again({ rows });
   };
 
@@ -87,9 +111,8 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
     setBusy(true); setError(null);
     try {
       const r = await loanBookApi.run(file, opt, true, res.checksum);
+      reset();
       setDone(r.message ?? "Tersimpan.");
-      setRes(null); setFile(null); setOpt({}); setCols(null); setTyped({});
-      if (input.current) input.current.value = "";
       loadUploads(); onSaved();
     } catch (err) {
       setError(readErrors(err).summary || "Gagal menyimpan. Coba lagi.");
@@ -108,12 +131,15 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
   };
 
   const rows = res?.rows ?? [];
-  const attention = rows.filter((r) => ATTENTION.includes(r.status) || r.warnings.length > 0);
-  const shown = (all ? rows : attention).slice().sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.row - b.row);
+  const byOrder = (a: BookRow, b: BookRow) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.row - b.row;
+  const unknown = rows.filter((r) => r.status === "kosong" && !r.employee);                 // nothing owed, name not found
+  const quiet = rows.filter((r) => (r.status === "lunas" || r.status === "kosong") && r.employee && r.warnings.length === 0);
+  const main = rows.filter((r) => !unknown.includes(r) && !quiet.includes(r)).sort(byOrder);
+  const waiting = rows.filter((r) => WAITING.includes(r.status)).length;
   const monthly = res?.kind === "monthly";
   const months = res?.open_month ? Array.from({ length: 18 }, (_, i) => addMonth(res.open_month!, 3 - i)) : [];
-  const fieldLabel = (k: BookField) => res?.fields.find((f) => f.key === k)?.label ?? k;
   const header = (i?: number) => (i == null ? null : res?.headers.find((h) => h.index === i));
+  const bookMonth = res?.month ?? "";
 
   const amountBox = (r: BookRow, key: "installment" | "installment_new", label: string) => {
     const id = `${r.row}:${key}`;
@@ -122,7 +148,7 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
     return (
       <label key={key} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, marginTop: 6, marginRight: 10 }}>
         {label}
-        <input className="input" inputMode="numeric" value={show(current)} placeholder="Rp per bulan" disabled={busy}
+        <input className="input" inputMode="numeric" value={show(current)} placeholder="Rp …" disabled={busy}
                onChange={(e) => setTyped({ ...typed, [id]: digits(e.target.value) })} onBlur={apply}
                onKeyDown={(e) => { if (e.key === "Enter") apply(); }}
                style={{ width: 130, padding: "4px 8px", fontSize: 13, textAlign: "right" }} />
@@ -134,11 +160,11 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
     const picked = opt.rows?.[String(r.row)]?.employee ?? "";
     const firstIds = new Set(r.candidates.map((c) => c.id));
     return (
-      <select className="input" value={picked} disabled={busy} style={{ marginTop: 6, maxWidth: 280, padding: "4px 8px", fontSize: 13 }}
-              onChange={(e) => choose(r.row, e.target.value ? { employee: e.target.value } : { employee: "" })}>
-        <option value="">{r.employee ? `${r.employee.full_name} (${r.match === "mirip" ? "mirip" : "cocok"})` : "Pilih karyawan…"}</option>
+      <select className="input" value={picked} disabled={busy} style={{ marginTop: 6, maxWidth: 260, padding: "4px 8px", fontSize: 13 }}
+              onChange={(e) => choose(r.row, { employee: e.target.value })}>
+        <option value="">{r.employee && r.status !== "lewati" ? `${r.employee.full_name}${r.match === "mirip" ? " (nama mirip)" : ""}` : "Pilih karyawan…"}</option>
         <option value="skip">Lewati baris ini</option>
-        {r.candidates.length > 0 && <optgroup label="Mirip">
+        {r.candidates.length > 0 && <optgroup label="Nama mirip">
           {r.candidates.map((c) => <option key={c.id} value={c.id}>{c.full_name} · {c.employee_no}</option>)}
         </optgroup>}
         <optgroup label="Semua karyawan">
@@ -150,15 +176,65 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
 
   const figures = (r: BookRow) => {
     const f = r.file;
-    if (monthly) {
-      const parts = [["lama", f.old], ["disetujui", f.approved], ["dipotong", f.deducted], ["sisa", f.remaining]]
-        .filter(([, v]) => v != null && Number(v) !== 0).map(([k, v]) => `${k} ${rupiah(v as string)}`);
-      return parts.length ? parts.join(" · ") : "-";
+    const n = (v?: string | null) => v != null && Number(v) !== 0;
+    if (monthly) {                       // G40-1c: the whole line, as in the book; "→ sisa" when it is carried
+      const parts = [["sisa lama", f.old], ["disetujui", f.approved], ["dipotong", f.deducted]]
+        .filter(([, v]) => n(v as string)).map(([k, v]) => `${k} ${rupiah(v as string)}`);
+      if (!parts.length && !n(f.remaining)) return "-";
+      return parts.join(" · ") + (res?.paid ? ` → sisa ${rupiah(f.remaining ?? "0")}` : "");
     }
-    const parts = [f.remaining && Number(f.remaining) ? `sisa ${rupiah(f.remaining)}` : null,
-                   f.installment && Number(f.installment) ? `${rupiah(f.installment)}/bulan` : null].filter(Boolean);
+    const parts = [n(f.remaining) ? `sisa ${rupiah(f.remaining!)}` : null, n(f.installment) ? `${rupiah(f.installment!)}/bulan` : null].filter(Boolean);
     return parts.length ? parts.join(" · ") : "-";
   };
+
+  const rowView = (r: BookRow) => {
+    const chosen = opt.rows?.[String(r.row)];
+    const details = [...r.why, ...r.warnings];
+    const editable = r.status === "baru" || r.status === "berubah";
+    return (
+      <tr key={r.row}>
+        <td style={{ width: 150 }}>{pill(r.status)}
+          <div className="mono" style={{ fontSize: 11, color: "var(--steel)", marginTop: 4 }}>baris {r.row}</div></td>
+        <td style={{ minWidth: 190 }}>
+          <div style={{ fontWeight: 600 }}>{r.employee?.full_name ?? (r.file.name || r.file.employee_no)}</div>
+          <div style={{ fontSize: 12, color: r.employee ? "var(--steel)" : "var(--danger)" }}>
+            {r.employee
+              ? <>{r.employee.employee_no}{r.match === "mirip" ? <> · di buku «{r.file.name}» <i>(nama mirip)</i></> : r.match === "chosen" ? " · dipilih HR" : ""}</>
+              : r.status === "lewati" ? `di buku «${r.file.name}»` : "nama tidak dikenal"}
+          </div>
+          {(r.status === "nama" || r.status === "lewati" || r.match === "mirip" || r.match === "chosen") && personBox(r)}
+        </td>
+        <td style={{ fontSize: 13 }}>{figures(r)}
+          {r.file.note && <div style={{ fontSize: 12, color: "var(--steel)", maxWidth: 230 }}>«{r.file.note}»</div>}
+        </td>
+        <td style={{ fontSize: 13.5, maxWidth: 440 }}>
+          {r.text}{" "}
+          {details.length > 0 && <button style={link} onClick={() => setWhy({ ...why, [r.row]: !why[r.row] })}>{why[r.row] ? "Tutup" : "Kenapa?"}</button>}
+          {why[r.row] && (
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 12.5, color: "var(--steel)" }}>
+              {details.map((w, i) => <li key={i}>{w}</li>)}
+            </ul>
+          )}
+          <div>
+            {(r.needs.includes("installment") || (editable && r.needs_optional?.includes("installment")) || chosen?.installment)
+              && amountBox(r, "installment", r.needs.includes("installment_new") ? "Pinjaman lama, per bulan:" : "Potong per bulan:")}
+            {(r.needs.includes("installment_new") || chosen?.installment_new) && amountBox(r, "installment_new", "Kasbon / pinjaman baru, per bulan:")}
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  const table = (list: BookRow[]) => (
+    <div style={{ overflowX: "auto", marginTop: 8 }}>
+      <table className="data-table">
+        <thead><tr><th>Status</th><th>Karyawan</th><th>Di buku</th><th>Yang terjadi</th></tr></thead>
+        <tbody>{list.map(rowView)}</tbody>
+      </table>
+    </div>
+  );
+
+  const gapNames = (res?.totals?.gap ?? []).map((g) => g.name);
 
   return (
     <div className="card" style={{ marginBottom: 14, padding: "16px 18px" }}>
@@ -168,9 +244,8 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
             <FileSpreadsheet size={16} /> Upload buku pinjaman (Excel)
           </div>
           <div style={{ fontSize: 13.5, color: "var(--steel)", marginTop: 4, maxWidth: 780, lineHeight: 1.5 }}>
-            Pakai buku pinjaman HR apa adanya (.xlsx, .xls atau .csv), atau template SeeGaji. SeeGaji hanya membaca nama dan
-            angka pinjaman; <b>gaji, rekening dan NIK tidak dibaca</b>. Tidak ada yang disimpan sebelum Anda menekan <b>Simpan</b>,
-            dan upload terakhir bisa diurungkan.
+            Pakai buku pinjaman HR apa adanya (.xlsx, .xls atau .csv), atau template SeeGaji. Hanya nama dan angka pinjaman
+            yang dibaca; <b>gaji, rekening dan NIK tidak</b>. Belum ada yang disimpan sebelum Anda menekan <b>Simpan</b>.
           </div>
         </div>
         <button className="btn-ghost" onClick={onClose} aria-label="Tutup" style={{ padding: "4px 8px" }}><X size={15} /></button>
@@ -185,47 +260,56 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
                 style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <Download size={15} /> Unduh template SeeGaji
         </button>
-        {file && <span style={{ fontSize: 13.5 }}>{file.name}</span>}
         {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} />}
       </div>
 
       {error && <div style={{ color: "var(--danger)", fontSize: 13.5, marginTop: 10 }}>{error}</div>}
-      {done && <div style={{ background: "var(--info-soft)", borderRadius: 10, padding: "10px 12px", marginTop: 10, fontSize: 13.5 }}>✓ {done}</div>}
+      {done && <div style={{ background: "#DFF2E7", borderRadius: 10, padding: "10px 12px", marginTop: 10, fontSize: 13.5 }}>✓ {done}</div>}
 
       {res && (
         <div style={{ marginTop: 14 }}>
-          {/* what was found */}
-          <div style={{ background: "var(--paper)", borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.6 }}>
-            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+          {res.kind && res.month && (
+            <span className="pill" style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".05em", background: "var(--midnight)", color: "#fff" }}>
+              {monthly ? `BUKU ${monthText(bookMonth).toUpperCase()} · GAJI ${res.paid ? "SUDAH" : "BELUM"} DITRANSFER`
+                       : `SISA PINJAMAN · AWAL ${monthText(bookMonth).toUpperCase()}`}
+            </span>
+          )}
+          {/* the file, as read */}
+          <div style={{ fontSize: 13.5, marginTop: 8 }}>
+            📄 <b>{res.file}</b> · sheet <b>{res.sheet}</b>{res.header_row ? <> · judul kolom di baris {res.header_row}</> : null}{" "}
+            <button style={link} onClick={() => setSetup(!setup)}>{setup ? "Tutup" : "Ubah"}</button>
+          </div>
+          {res.kind && !cols && (
+            <div style={{ marginTop: 6, fontSize: 12.5 }}>
+              <span style={{ color: "var(--steel)" }}>Dibaca:</span>{" "}
+              {res.fields.filter((f) => res.columns[f.key] != null).map((f) => (
+                <span key={f.key} className="pill" style={{ fontSize: 12, marginRight: 4, background: "var(--paper-3)", fontWeight: 500 }}
+                      title={header(res.columns[f.key])?.title}>
+                  {f.key === "remaining" && !monthly ? "Sisa" : SHORT[f.key]} ← {header(res.columns[f.key])?.letter}
+                </span>
+              ))}
+              <span style={{ color: "var(--steel)" }}> Gaji, jabatan, tanggal masuk: tidak dibaca.</span>
+            </div>
+          )}
+
+          {setup && (
+            <div style={{ background: "var(--paper)", borderRadius: 10, padding: "10px 12px", marginTop: 8, fontSize: 13.5, display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
               <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>Sheet
-                <select className="input" value={res.sheet} disabled={busy || res.sheets.length < 2} style={{ padding: "3px 8px", fontSize: 13 }}
+                <select className="input" value={res.sheet} disabled={busy || res.sheets.length < 2} style={{ padding: "3px 8px", fontSize: 13, width: "auto" }}
                         onChange={(e) => { setCols(null); again({ sheet: e.target.value, header_row: undefined, columns: undefined }); }}>
                   {res.sheets.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
-              <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>Baris judul kolom
-                <select className="input" value={res.header_row ?? ""} disabled={busy} style={{ padding: "3px 8px", fontSize: 13, maxWidth: 360 }}
+              <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>Judul kolom di
+                <select className="input" value={res.header_row ?? ""} disabled={busy} style={{ padding: "3px 8px", fontSize: 13, maxWidth: 380, width: "auto" }}
                         onChange={(e) => { setCols(null); again({ header_row: Number(e.target.value) || undefined, columns: undefined }); }}>
-                  {res.header_row == null && <option value="">Pilih…</option>}
-                  {res.head_rows.map((h) => <option key={h.row} value={h.row}>Baris {h.row}: {h.text}</option>)}
+                  {res.header_row == null && <option value="">Pilih baris…</option>}
+                  {res.head_rows.map((h) => <option key={h.row} value={h.row}>baris {h.row}: {h.text}</option>)}
                 </select>
               </label>
-              {res.kind && !cols && (
-                <button className="btn-ghost" style={{ padding: "3px 10px", fontSize: 12.5 }} onClick={() => setCols({ ...res.columns })}>Ubah kolom</button>
-              )}
+              {!cols && <button className="btn-ghost" style={{ padding: "3px 10px", fontSize: 12.5 }} onClick={() => setCols({ ...res.columns })}>Pilih kolom</button>}
             </div>
-            {res.kind && !cols && (
-              <div style={{ marginTop: 6 }}>
-                <b>Kolom yang dibaca:</b>{" "}
-                {res.fields.filter((f) => res.columns[f.key] != null).map((f) => (
-                  <span key={f.key} className="pill" style={{ fontSize: 12, marginRight: 6, background: "var(--paper-3)" }}>
-                    {f.label} ← {header(res.columns[f.key])?.letter} «{header(res.columns[f.key])?.title}»
-                  </span>
-                ))}
-                <span style={{ color: "var(--steel)" }}>Kolom lain (gaji, jabatan, tanggal masuk…) tidak dibaca.</span>
-              </div>
-            )}
-          </div>
+          )}
 
           {/* the column picker */}
           {cols && (
@@ -264,133 +348,113 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
             </div>
           )}
 
-          {/* the month */}
+          {/* the month, as one question */}
           {res.kind && res.month && (
-            <div style={{ marginTop: 10, fontSize: 13.5, display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}>
-              <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-                {monthly ? "Buku ini untuk bulan gaji" : "Sisa ini di awal bulan gaji"}
-                <select className="input" value={res.month} disabled={busy} style={{ padding: "3px 8px", fontSize: 13 }}
+            <div style={{ marginTop: 12, fontSize: 13.5 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontWeight: 700 }}>
+                {monthly ? "Buku bulan" : "Sisa ini di awal bulan gaji"}
+                <select className="input" value={bookMonth} disabled={busy} style={{ padding: "3px 8px", fontSize: 13, fontWeight: 400, width: "auto" }}
                         onChange={(e) => again({ month: e.target.value, paid: undefined })}>
-                  {(months.includes(res.month) ? months : [res.month, ...months]).map((m) => (
-                    <option key={m} value={m}>{monthText(m)}{res.locked_months?.includes(m) ? " (dikunci)" : ""}</option>
+                  {(months.includes(bookMonth) ? months : [bookMonth, ...months]).map((m) => (
+                    <option key={m} value={m}>{monthText(m)}{res.locked_months?.includes(m) ? " (payroll dikunci)" : ""}</option>
                   ))}
                 </select>
-              </label>
+              </div>
               {monthly && (
-                <span style={{ display: "inline-flex", gap: 14, flexWrap: "wrap" }}>
-                  <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-                    <input type="radio" checked={!res.paid} disabled={busy} onChange={() => again({ paid: false })} />
-                    Belum digaji: dipotong di payroll {monthText(res.month)}
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ fontWeight: 700 }}>Gaji {monthText(bookMonth)} sudah ditransfer?</div>
+                  <label style={{ display: "block", marginTop: 4 }}>
+                    <input type="radio" checked={!res.paid} disabled={busy} onChange={() => again({ paid: false })} />{" "}
+                    <b>Belum</b> — sisa lama, kasbon dan potongan {monthOnly(bookMonth)} masuk payroll {monthText(bookMonth)}
                   </label>
-                  <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-                    <input type="radio" checked={!!res.paid} disabled={busy} onChange={() => again({ paid: true })} />
-                    Sudah digaji: sisanya mulai {monthText(addMonth(res.month, 1))}
+                  <label style={{ display: "block", marginTop: 2 }}>
+                    <input type="radio" checked={!!res.paid} disabled={busy} onChange={() => again({ paid: true })} />{" "}
+                    <b>Sudah</b> — hanya sisanya dibawa ke payroll {monthText(addMonth(bookMonth, 1))}
                   </label>
-                </span>
+                  {res.paid !== res.paid_suggested && (
+                    <div style={{ fontSize: 12.5, color: "var(--hazard-dark)", marginTop: 2 }}>
+                      Biasanya untuk bulan ini: «{res.paid_suggested ? "Sudah" : "Belum"}». Periksa lagi.</div>
+                  )}
+                </div>
               )}
-            </div>
-          )}
-          {res.kind && monthly && (
-            <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 4 }}>
-              {res.paid
-                ? "Hanya Sisa Pinjaman Terbaru yang dibawa ke SeeGaji. Kasbon bulan itu sudah dipotong di slip bulan itu."
-                : "Sisa lama = pinjaman berjalan, Disetujui = kasbon / pinjaman baru bulan itu, Dipotong = potongan payroll bulan itu."}
-              {res.paid !== res.paid_suggested && <b style={{ color: "var(--hazard-dark)" }}> Biasanya SeeGaji memilih «{res.paid_suggested ? "sudah" : "belum"} digaji» untuk bulan ini: periksa.</b>}
             </div>
           )}
 
           {res.problem && (
             <div style={{ background: "var(--hazard-light)", color: "var(--hazard-dark)", borderRadius: 10, padding: "10px 12px", marginTop: 10, fontSize: 13.5 }}>
               {res.problem}
-              {!res.kind && !cols && <button className="btn-ghost" style={{ marginLeft: 10, padding: "2px 10px", fontSize: 12.5 }} onClick={() => setCols({ ...res.columns })}>Pilih kolom</button>}
+              {!res.kind && !cols && <button className="btn-ghost" style={{ marginLeft: 10, padding: "2px 10px", fontSize: 12.5 }} onClick={() => { setSetup(true); setCols({ ...res.columns }); }}>Pilih kolom</button>}
+            </div>
+          )}
+
+          {/* that month's payroll already has deductions typed by hand */}
+          {res.typed && res.typed.conflict > 0 && (
+            <div style={{ background: "var(--hazard-light)", color: "var(--hazard-dark)", borderRadius: 10, padding: "10px 12px", marginTop: 10, fontSize: 13.5 }}>
+              <b>⚠️ {res.typed.run} sudah memotong pinjaman yang diketik manual ({res.typed.conflict} orang).</b><br />
+              Bulan itu sudah diurus, jadi buku {monthText(bookMonth)} bukan titik awal yang tepat. Pakai buku bulan terakhir yang gajinya
+              <b> belum ditransfer</b> (pilih «Belum»), atau hapus dulu potongan manualnya di {res.typed.run}.
+            </div>
+          )}
+          {res.typed && res.typed.replaced > 0 && (
+            <div style={{ background: "var(--info-soft)", borderRadius: 10, padding: "10px 12px", marginTop: 10, fontSize: 13.5 }}>
+              <b>ℹ️ {res.typed.run} punya potongan pinjaman yang diketik manual ({res.typed.replaced} orang).</b> Buku ini
+              menggantikannya, jadi tidak ada yang terpotong dua kali.
+            </div>
+          )}
+
+          {rows.length > 0 && res.totals && (
+            <div style={{ background: res.totals.match && res.totals.deduct_match !== false ? "#DFF2E7" : "var(--info-soft)", borderRadius: 10, padding: "10px 12px", marginTop: 10, fontSize: 13.5 }}>
+              <b>Cocokkan dengan Excel:</b> {monthly && !res.paid ? "sisa lama + disetujui" : "sisa"} di buku <b>{rupiah(res.totals.owed_file)}</b>
+              {" · "}masuk SeeGaji <b>{rupiah(res.totals.owed_seegaji)}</b> {res.totals.match ? "✓ sama" : ""}
+              {res.totals.deduct_file != null && (
+                <div>Potongan {monthText(bookMonth)}: buku <b>{rupiah(res.totals.deduct_file)}</b> · SeeGaji <b>{rupiah(res.totals.deduct_seegaji!)}</b> {res.totals.deduct_match ? "✓" : ""}</div>
+              )}
+              {!res.totals.match && gapNames.length > 0 && (
+                <div>Selisih <b>{rupiah(String(Number(res.totals.owed_file) - Number(res.totals.owed_seegaji)))}</b> = {gapNames.length} orang
+                  belum beres ({gapNames.slice(0, 6).join(", ")}{gapNames.length > 6 ? ", …" : ""}).</div>
+              )}
+              {res.totals.others.length > 0 && (
+                <div>Tidak ada di buku tapi punya pinjaman di SeeGaji (tidak diubah):{" "}
+                  {res.totals.others.map((o) => `${o.full_name} ${rupiah(o.owed)}`).join(", ")}.</div>
+              )}
+            </div>
+          )}
+
+          {main.length > 0 && table(main)}
+          {quiet.length > 0 && (
+            <div style={{ background: "var(--paper)", borderRadius: 10, padding: "9px 12px", marginTop: 8, fontSize: 13, color: "var(--steel)" }}>
+              ▸ <b>{quiet.length} orang</b> {monthly ? "lunas atau tanpa pinjaman" : "tanpa pinjaman"} — tidak ada yang berubah.{" "}
+              <button style={link} onClick={() => setOpenQuiet(!openQuiet)}>{openQuiet ? "tutup" : "lihat"}</button>
+              {openQuiet && table(quiet.slice().sort(byOrder))}
+            </div>
+          )}
+          {unknown.length > 0 && (
+            <div style={{ background: "var(--paper)", borderRadius: 10, padding: "9px 12px", marginTop: 8, fontSize: 13, color: "var(--steel)" }}>
+              ▸ <b>{unknown.length} nama tidak dikenal</b>, tidak ada sisa ({unknown.slice(0, 3).map((r) => r.file.name).join(", ")}{unknown.length > 3 ? ", …" : ""}) — diabaikan.{" "}
+              <button style={link} onClick={() => setOpenUnknown(!openUnknown)}>{openUnknown ? "tutup" : "lihat / pilih karyawan"}</button>
+              {openUnknown && table(unknown)}
             </div>
           )}
 
           {rows.length > 0 && (
-            <>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
-                {ORDER.filter((s) => res.counts[s]).map((s) => (
-                  <span key={s} className="pill" style={{ fontSize: 12, background: STATUS[s].bg, color: STATUS[s].fg, fontWeight: 700 }}>
-                    {res.counts[s]} {STATUS[s].label}
-                  </span>
-                ))}
-              </div>
-
-              {res.totals && (
-                <div style={{ background: res.totals.match ? "var(--info-soft)" : "var(--hazard-light)", borderRadius: 10, padding: "10px 12px", marginTop: 10, fontSize: 13.5 }}>
-                  <b>Cocokkan dengan Excel:</b> total {monthly && !res.paid ? "sisa lama + disetujui" : "sisa"} di file <b>{rupiah(res.totals.owed_file)}</b>
-                  {" · "}di SeeGaji sesudah disimpan (awal {res.start_label}) <b>{rupiah(res.totals.owed_seegaji)}</b>{" "}
-                  {res.totals.match ? "✓ sama" : "— berbeda: lihat baris yang belum beres di bawah."}
-                  {res.totals.others.length > 0 && (
-                    <div style={{ marginTop: 4 }}>
-                      Tidak ada di file tapi punya pinjaman di SeeGaji (tidak diubah):{" "}
-                      {res.totals.others.map((o) => `${o.full_name} ${rupiah(o.owed)}`).join(", ")}.
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div style={{ display: "flex", gap: 8, marginTop: 12, fontSize: 13.5 }}>
-                <button className={all ? "btn-ghost" : "btn-rust"} style={{ padding: "3px 10px", fontSize: 12.5 }} onClick={() => setAll(false)}>
-                  Perlu dilihat ({attention.length})</button>
-                <button className={all ? "btn-rust" : "btn-ghost"} style={{ padding: "3px 10px", fontSize: 12.5 }} onClick={() => setAll(true)}>
-                  Semua baris ({rows.length})</button>
-              </div>
-
-              <div style={{ overflowX: "auto", marginTop: 8 }}>
-                <table className="data-table">
-                  <thead><tr><th>Baris</th><th>Nama di file → karyawan</th><th>Di buku</th><th>Yang terjadi</th><th /></tr></thead>
-                  <tbody>
-                    {shown.length === 0 && <tr><td colSpan={5} style={{ color: "var(--steel)" }}>Tidak ada yang perlu dilihat.</td></tr>}
-                    {shown.map((r) => {
-                      const st = STATUS[r.status];
-                      const chosen = opt.rows?.[String(r.row)];
-                      return (
-                        <tr key={r.row}>
-                          <td className="mono" style={{ fontSize: 12.5, color: "var(--steel)" }}>{r.row}</td>
-                          <td style={{ minWidth: 200 }}>
-                            <div style={{ fontWeight: 600 }}>{r.file.name || r.file.employee_no}</div>
-                            <div style={{ fontSize: 12.5, color: r.employee ? "var(--steel)" : "var(--danger)" }}>
-                              {r.employee ? `→ ${r.employee.full_name} · ${r.employee.employee_no}${r.match === "mirip" ? " (mirip)" : r.match === "chosen" ? " (dipilih)" : ""}`
-                                          : r.status === "lewati" ? "dilewati" : "nama tidak dikenal"}
-                            </div>
-                            {(["nama", "lewati"].includes(r.status) || r.match === "mirip" || r.match === "chosen" || r.match === "ambiguous") && personBox(r)}
-                          </td>
-                          <td style={{ fontSize: 13, whiteSpace: "nowrap" }}>{figures(r)}
-                            {r.file.note && <div style={{ fontSize: 12, color: "var(--steel)", whiteSpace: "normal", maxWidth: 240 }}>«{r.file.note}»</div>}
-                          </td>
-                          <td style={{ fontSize: 13, maxWidth: 460 }}>
-                            {r.text}
-                            {r.warnings.map((w, i) => <div key={i} style={{ fontSize: 12.5, color: "var(--hazard-dark)", marginTop: 2 }}>{w}</div>)}
-                            {r.seegaji && ["cek", "berubah"].includes(r.status) && (
-                              <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 2 }}>SeeGaji sekarang: sisa {money(r.seegaji.owed)}</div>
-                            )}
-                            <div>
-                              {(r.needs.includes("installment") || r.needs_optional?.includes("installment") || chosen?.installment)
-                                && amountBox(r, "installment", r.needs.includes("installment_new") || chosen?.installment_new ? "Pinjaman lama: potong" : "Potong")}
-                              {(r.needs.includes("installment_new") || chosen?.installment_new) && amountBox(r, "installment_new", "Kasbon / pinjaman baru: potong")}
-                            </div>
-                          </td>
-                          <td><span className="pill" style={{ fontSize: 12, background: st.bg, color: st.fg, fontWeight: 700, whiteSpace: "nowrap" }}>{st.label}</span></td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div style={{ display: "flex", gap: 8, marginTop: 12, alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ marginTop: 12 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <button className="btn-rust" disabled={busy || !res.will_save || !!res.problem} onClick={save}
                         style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} />}
-                  Simpan {res.will_save ?? 0} baris
+                  {res.will_save ? `Simpan ${res.will_save} orang` : "Simpan"}
                 </button>
-                <button className="btn-ghost" disabled={busy} onClick={() => { setRes(null); setFile(null); setOpt({}); if (input.current) input.current.value = ""; }}>Batal</button>
-                <span style={{ fontSize: 12.5, color: "var(--steel)" }}>
-                  Yang disimpan hanya baris <b>baru</b> dan <b>berubah</b>. Baris lain tidak diubah; payroll yang masih draft dihitung ulang.
-                </span>
+                <button className="btn-ghost" disabled={busy} onClick={reset}>Batal</button>
               </div>
-            </>
+              <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 6 }}>
+                {!res.will_save
+                  ? waiting > 0
+                    ? "Belum ada yang bisa disimpan: selesaikan baris «Perlu keputusan HR», «Pilih karyawan» atau «Isi potongan», atau pilih buku bulan lain."
+                    : "Tidak ada yang perlu disimpan: SeeGaji sudah sama dengan buku ini."
+                  : <>Yang disimpan hanya baris <b>Akan dibuat</b> dan <b>Akan diubah</b>; payroll yang masih draft dihitung ulang.
+                      {waiting > 0 && ` ${waiting} baris masih menunggu; bisa disimpan nanti dengan upload ulang (tidak menggandakan).`}</>}
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -403,7 +467,7 @@ export default function LoanBookImport({ people, onClose, onSaved }: { people: E
             <div key={u.id} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13, marginTop: 6 }}>
               <span style={{ color: u.undone ? "var(--steel)" : undefined, textDecoration: u.undone ? "line-through" : undefined }}>
                 {new Date(u.at).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {u.file}
-                {u.book_label ? ` · buku ${u.book_label}` : ""} · {u.created} baru, {u.updated} diubah{u.typed ? `, ${u.typed} potongan manual diganti` : ""}
+                {u.book_label ? ` · buku ${u.book_label}` : ""} · {u.created} dibuat, {u.updated} diubah{u.typed ? `, ${u.typed} potongan manual diganti` : ""}
                 {` · mulai ${u.start_label}`}{u.by ? ` · ${u.by}` : ""}
               </span>
               {u.undone ? <span style={{ color: "var(--steel)" }}>diurungkan</span>

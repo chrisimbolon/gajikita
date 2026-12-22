@@ -381,6 +381,11 @@ class Existing:
             organization=org, line__employee=employee, code=L.CODE, loan__isnull=True,
             line__run__period_end__year=month.year, line__run__period_end__month=month.month,
             line__run__status="draft").select_related("line__run"))
+        # G40-1c: typed by hand in a draft payroll AFTER M: a loan that runs past M would be deducted there twice
+        self.typed_later = list(PayRunItem.objects.filter(
+            organization=org, line__employee=employee, code=L.CODE, loan__isnull=True,
+            line__run__period_end__gte=L.add_months(month, 1), line__run__status="draft")
+            .select_related("line__run").order_by("line__run__period_start"))
 
     def deduction(self):
         """What SeeGaji would deduct in M from these loans (the usual instalment, at most what is owed)."""
@@ -418,7 +423,7 @@ def plan_row(x, s, people, org, choice):
     out = {"row": x["row"], "file": {"name": x["name"], "employee_no": x["employee_no"],
                                        "note": str(x.get("note") or "").strip()[:200]},
            "employee": None, "match": "none", "candidates": [], "status": "", "text": "", "warnings": [],
-           "needs": [], "do": [], "seegaji": None, "book": None}
+           "needs": [], "do": [], "seegaji": None, "book": None, "why": [], "typed": None}
     vals, bad = {}, []
     for k in MONEY:
         v, ok = money(x.get(k))
@@ -432,7 +437,7 @@ def plan_row(x, s, people, org, choice):
     emp, how, cands = people.match(x["employee_no"], x["name"])
     picked = str(choice.get("employee") or "")
     if picked == "skip":
-        out.update(status="lewati", text="Dilewati (dipilih HR).")
+        out.update(status="lewati", text="Dilewati (pilihan HR).")
         return out
     if picked and picked in people.by_id:
         emp, how, cands = people.by_id[picked], "chosen", []
@@ -442,7 +447,7 @@ def plan_row(x, s, people, org, choice):
 
     if bad:
         labels = ", ".join(dict((k, t) for k, t, _ in FIELDS)[k] for k in bad)
-        out.update(status="error", text=f"Angka tidak terbaca: {labels}.")
+        out.update(status="error", text=f"Angka tidak terbaca di kolom {labels}. Periksa bukunya.")
         return out
 
     # what the book says about month M
@@ -454,11 +459,12 @@ def plan_row(x, s, people, org, choice):
         if ded is None:
             ded = max(ZERO, old + new - rem) if rem is not None else ZERO
         if rem is not None and old + new - ded != rem:
-            out.update(status="cek", text=(f"Angka baris ini tidak cocok: sisa lama {rp(old)} + disetujui {rp(new)} − "
-                                           f"dipotong {rp(ded)} ≠ sisa terbaru {rp(rem)}. Periksa bukunya."))
+            out.update(status="cek", text="Angka di baris ini tidak cocok satu sama lain. Periksa bukunya.",
+                       why=[f"Sisa lama {rp(old)} + disetujui {rp(new)} − dipotong {rp(ded)} = "
+                            f"{rp(old + new - ded)}, tetapi sisa terbaru di buku {rp(rem)}."])
             return out
         if ded > old + new:
-            out.update(status="error", text="Dipotong lebih besar dari sisa lama + disetujui.")
+            out.update(status="error", text="Dipotong lebih besar dari sisa lama + disetujui. Periksa bukunya.")
             return out
         if s.paid:                                            # carried to the next month
             running, newloan, ded_new = (rem if rem is not None else old + new - ded), ZERO, ZERO
@@ -470,11 +476,15 @@ def plan_row(x, s, people, org, choice):
             ded_new = min(new, ded)
             inst_run = ded - ded_new if ded - ded_new > 0 else None
             running, newloan, book_deduct = old, new, ded
-            if running > 0 and inst_run is None:
-                out["warnings"].append("Buku: pinjaman lama tidak dipotong bulan ini.")
     else:
         running, newloan, ded_new, book_deduct = g("remaining"), ZERO, ZERO, None
         inst_run = vals.get("installment") or None
+    bm = L.month_text(s.book_month) if s.book_month else ""
+    if s.kind == "monthly" and (old or new or ded):
+        out["why"].append(f"Buku {bm}: sisa lama {rp(old)} + disetujui {rp(new)} − dipotong {rp(ded)} = sisa "
+                          f"{rp(old + new - ded)}" + (f", dibawa ke {L.month_text(s.start)}." if s.paid else "."))
+    elif s.kind == "balance" and running:
+        out["why"].append(f"Buku: sisa {rp(running)}" + (f", potong {rp(inst_run)}/bulan." if inst_run else "."))
     # a monthly book not yet paid that deducts nothing this month: what HR types starts next month
     skip_run = s.kind == "monthly" and not s.paid and running > 0 and not inst_run
     skip_new = s.kind == "monthly" and not s.paid and newloan > 0 and ded_new <= 0
@@ -495,9 +505,10 @@ def plan_row(x, s, people, org, choice):
 
     if emp is None:
         if running == 0 and newloan == 0:
-            out.update(status="kosong", text="Nama tidak dikenal, tapi tidak ada pinjaman: dilewati.")
+            out.update(status="kosong", text="Tidak dikenal, tidak ada sisa: diabaikan.")
         else:
-            out.update(status="nama", text="Nama tidak dikenal. Pilih karyawannya atau lewati baris ini.")
+            out.update(status="nama", text=("Nama mirip beberapa karyawan. " if how == "ambiguous" else "")
+                       + "Ada pinjaman, jadi pilih karyawannya (atau lewati).")
         return out
 
     ex = Existing(org, emp, s.start)
@@ -527,15 +538,36 @@ def plan_row(x, s, people, org, choice):
         elif running == base:
             fresh += unsure
         else:
-            out.update(status="cek", text=(f"Di SeeGaji ada pinjaman mulai {L.month_text(s.start)} yang dicatat HR "
-                                           f"({rp(extra)}); buku: sisa {rp(running)}. Periksa di halaman Pinjaman."),
+            out.update(status="cek", text=(f"SeeGaji punya pinjaman mulai {L.month_text(s.start)} {rp(extra)} yang "
+                                           f"dicatat HR; buku: sisa {rp(running)}. Tidak diubah: periksa di halaman "
+                                           "Pinjaman."),
                        seegaji={"owed": str(base + extra), "deduct": str(ex.deduction())})
             return out
     owed_pool = sum((b for _, b, _ in pool), ZERO)
     owed_fresh = sum((l.amount for l in fresh), ZERO)
     book_total = running + newloan
     sg_total = owed_pool + (owed_fresh if unpaid else ZERO)
-    out["seegaji"] = {"owed": str(sg_total), "deduct": str(ex.deduction())}
+    typed_total = sum((i.amount for i in ex.typed), ZERO)
+    out["seegaji"] = {"owed": str(sg_total), "deduct": str(ex.deduction() + typed_total)}
+    n_loans = len(pool) + (len(fresh) if unpaid else 0)
+    out["why"].append(f"SeeGaji di awal {L.month_text(M)}: " + (f"sisa {rp(sg_total)} ({n_loans} pinjaman)."
+                                                                 if sg_total else "tidak ada pinjaman."))
+    if ex.typed:
+        out["typed"] = {"run": ex.typed[0].line.run.name, "total": str(typed_total)}
+        out["why"].append(f"{ex.typed[0].line.run.name} (draft): potongan pinjaman diketik manual {rp(typed_total)}.")
+    # G40-1d: a later kasbon from the phone (or a book's own new kasbon of a later month) is new money of that month,
+    # never this book's loan; only a loan HR typed on the loan page (or a book's running loan) could be the same one
+    unclear_later = [l for l in ex.later if origin.get(str(l.id), "hr") not in ("phone", "book_new")]
+    if unclear_later and (running > 0 or newloan > 0):
+        # G40-1c: SeeGaji already holds a loan that starts after M (perhaps this very loan, recorded from a later
+        # month): the book can't tell whether it is the same money, so HR decides (never twice)
+        first = unclear_later[0]
+        out.update(status="cek", text=(f"SeeGaji sudah punya pinjaman mulai {L.month_text(first.start_month)} "
+                                       f"{rp(sum((l.amount for l in unclear_later), ZERO))}. Tidak diubah, supaya tidak "
+                                       "tercatat dua kali: periksa di halaman Pinjaman."))
+        out["why"].append(f"Pinjaman di SeeGaji: " + ", ".join(
+            f"{rp(l.amount)} mulai {L.month_text(l.start_month)}" for l in unclear_later) + ".")
+        return out
     for loan in ex.later:
         out["warnings"].append(f"Di SeeGaji ada pinjaman mulai {L.month_text(loan.start_month)} ({rp(loan.amount)}); "
                                "tidak diubah.")
@@ -553,8 +585,8 @@ def plan_row(x, s, people, org, choice):
         start = nxt if skip_run else M
         do.append({"t": "create", "employee": str(emp.id), "amount": str(running),
                    "installment": str(min(inst_run, running)), "start": start.isoformat(), "kind": "running"})
-        says.append(f"pinjaman berjalan {rp(running)}, " + (f"dipotong sekaligus di {L.month_text(start)}"
-                    if inst_run >= running else f"potong {rp(inst_run)}/bulan mulai {L.month_text(start)}"))
+        says.append(f"Sisa pinjaman {rp(running)} dipotong sekaligus di {L.month_text(start)}" if inst_run >= running
+                    else f"Cicilan {rp(running)}, potong {rp(inst_run)}/bulan mulai {L.month_text(start)}")
 
     def create_new():
         if not unpaid or newloan <= 0:
@@ -568,8 +600,8 @@ def plan_row(x, s, people, org, choice):
         do.append({"t": "create", "employee": str(emp.id), "amount": str(newloan),
                    "installment": str(min(ded_new, newloan)), "start": start_new.isoformat(), "kind": "new",
                    "original": str(asked) if asked and asked >= newloan and asked != newloan else None})
-        says.append(("kasbon " if kasbon else "pinjaman baru ") + rp(newloan)
-                    + ("" if kasbon else f", potong {rp(ded_new)}/bulan") + f" mulai {L.month_text(start_new)}")
+        says.append(f"Kasbon {L.month_text(start_new)} {rp(newloan)}, dipotong sekaligus" if kasbon
+                    else f"Pinjaman baru {rp(newloan)}, potong {rp(ded_new)}/bulan mulai {L.month_text(start_new)}")
 
     def same_installment():
         """The amounts agree: only the instalment per month may differ (not for a book's own month: that column is
@@ -577,7 +609,7 @@ def plan_row(x, s, people, org, choice):
         if unpaid:
             if book_deduct is not None and book_deduct != ex.deduction():
                 out["warnings"].append(f"Potongan {L.month_text(M)}: buku {rp(book_deduct)}, SeeGaji "
-                                       f"{rp(ex.deduction())}. Ubah di kolom «Bulan ini» di halaman Pinjaman bila perlu.")
+                                       f"{rp(ex.deduction())}. Bila perlu, ubah di kolom «Bulan ini» di halaman Pinjaman.")
             return
         if running <= 0 or not inst_run:
             return
@@ -585,9 +617,10 @@ def plan_row(x, s, people, org, choice):
             loan, owed = pool[0][0], pool[0][1]
             if inst_run != min(loan.installment, owed) and not loan.is_kasbon:
                 do.append({"t": "update", "loan": str(loan.id), "set": {"installment": str(inst_run)}})
-                says.append(f"potongan per bulan {rp(loan.installment)} → {rp(inst_run)}")
+                says.append(f"Potongan per bulan: SeeGaji {rp(loan.installment)} → buku {rp(inst_run)}")
         elif inst_run != sum((min(l.installment, b) for l, b, _ in pool), ZERO):
-            cek.append(f"Ada {len(pool)} pinjaman berjalan di SeeGaji; potongan per bulannya diubah di halaman Pinjaman.")
+            cek.append(f"SeeGaji punya {len(pool)} pinjaman berjalan untuk orang ini, jadi potongan per bulannya "
+                       "diubah sendiri di halaman Pinjaman.")
 
     if sg_total == 0:                                  # SeeGaji has nothing: the book's loans are made
         create_running()
@@ -595,8 +628,8 @@ def plan_row(x, s, people, org, choice):
     elif book_total == sg_total:                       # the same money (perhaps split differently): never twice
         same_installment()
     elif unpaid and fresh:
-        cek.append(f"Di SeeGaji sudah ada kasbon/pinjaman {L.month_text(M)} {rp(owed_fresh)}; buku: sisa lama "
-                   f"{rp(running)} + baru {rp(newloan)}. Periksa di halaman Pinjaman.")
+        cek.append(f"Di SeeGaji sudah ada kasbon/pinjaman {L.month_text(M)} {rp(owed_fresh)}, buku: {rp(newloan)}"
+                   + (f" (+ sisa lama {rp(running)})" if running else "") + ". Tidak diubah: periksa di halaman Pinjaman.")
     else:
         if running != owed_pool:
             if not pool:
@@ -606,16 +639,16 @@ def plan_row(x, s, people, org, choice):
                 from .models import PayRunItem
                 if PayRunItem.objects.filter(loan=loan, line__run__status="locked",
                                              line__run__period_end__gte=M).exists():
-                    cek.append("Pinjaman ini sudah dipotong di payroll yang dikunci sesudah bulan ini.")
+                    cek.append("Pinjaman ini sudah dipotong di payroll yang dikunci sesudah bulan itu. Tidak diubah.")
                 elif paid + running <= 0:              # nothing was ever deducted and the book says 0: stop it
                     do.append({"t": "update", "loan": str(loan.id), "set": {"status": "cancelled"}})
-                    says.append(f"pinjaman {rp(owed)} dihentikan (buku: tidak ada sisa)")
+                    says.append(f"Pinjaman {rp(owed)} dihentikan: menurut buku tidak ada sisa")
                 else:
                     st = {"amount": str(paid + running)}
                     if inst_run:
                         st["installment"] = str(inst_run)
                     do.append({"t": "update", "loan": str(loan.id), "set": st})
-                    says.append(f"sisa di awal {L.month_text(M)}: {rp(owed)} → {rp(running)}"
+                    says.append(f"Sisa di awal {L.month_text(M)}: SeeGaji {rp(owed)} → buku {rp(running)}"
                                 + (" (lunas)" if running == 0 else "")
                                 + (f", potong {rp(inst_run)}/bulan" if inst_run and inst_run != loan.installment
                                    else ""))
@@ -633,33 +666,47 @@ def plan_row(x, s, people, org, choice):
         where = ex.typed[0].line.run.name
         if s.kind == "monthly" and not s.paid:
             do.append({"t": "typed", "items": [str(i.id) for i in ex.typed]})
-            says.append(f"potongan pinjaman yang diketik manual di {where} ({rp(total)}) diganti")
+            says.append(f"Menggantikan potongan manual {rp(total)} di {where}")
+            out["typed"]["replaced"] = True
         elif do:
-            cek.append(f"Di {where} ada potongan pinjaman yang diketik manual ({rp(total)}). Hapus dulu di payroll "
-                       "itu bila sama dengan buku ini, supaya tidak terpotong dua kali.")
+            cek.append(f"{where} sudah memotong {rp(total)} (diketik manual). Tidak diubah, supaya tidak terpotong "
+                       "dua kali.")
+            out["typed"]["conflict"] = True
 
-    if guessed and any("installment" in d.get("set", d) for d in do if d["t"] in ("create", "update")):
-        out["warnings"].append(f"Potongan per bulan diambil dari yang dipotong di buku bulan itu ({rp(inst_run)}). "
-                               "Benar? Bila tidak, ketik yang benar.")
+    # G40-1c: a loan that is still owed after M would also be deducted in a later draft payroll that already has a
+    # Pinjaman typed by hand
+    runs_on = any((d["t"] == "create" and Decimal(d["amount"]) > Decimal(d["installment"])) or d["t"] == "update"
+                  for d in do)
+    if ex.typed_later and runs_on and not cek:
+        later_run = ex.typed_later[0].line.run.name
+        later_total = sum((i.amount for i in ex.typed_later if i.line.run.name == later_run), ZERO)
+        cek.append(f"{later_run} juga sudah memotong {rp(later_total)} (diketik manual). Tidak diubah, supaya tidak "
+                   "terpotong dua kali.")
+        out["why"].append(f"{later_run} (draft): potongan pinjaman diketik manual {rp(later_total)}.")
+        if out["typed"] is None:
+            out["typed"] = {"run": later_run, "total": str(later_total)}
+        out["typed"]["conflict"] = True
+
+    if guessed and not cek and any("installment" in d.get("set", d) for d in do if d["t"] in ("create", "update")):
+        out["warnings"].append(f"Potongan per bulan {rp(inst_run)} diambil dari yang dipotong di buku. Bila salah, "
+                               "ketik yang benar.")
         out["needs_optional"] = ["installment"]
     if cek:
         out.update(status="cek", text=" ".join(cek), do=[])
         return out
     if out["needs"]:
-        out.update(status="isi", text="Isi potongan per bulan" + (" untuk pinjaman lama" if "installment" in out["needs"]
-                                                                   and "installment_new" in out["needs"] else "") + ".",
-                   do=[])
+        nxt_text = L.month_text(nxt) if (skip_run or skip_new) else L.month_text(M)
+        out.update(status="isi", text=(("Buku tidak memotong bulan ini. " if (skip_run or skip_new) else "")
+                                       + f"Berapa potongan per bulan mulai {nxt_text}?"), do=[])
         return out
     if do:
         status = "baru" if all(d["t"] in ("create", "typed") for d in do) and any(d["t"] == "create" for d in do) \
             else "berubah"
-        text = "; ".join(says)
-        out.update(status=status, text=text[:1].upper() + text[1:] + ".", do=do)
+        out.update(status=status, text=". ".join(says) + ".", do=do)
     elif running + newloan > 0:
-        out.update(status="sama", text="Sama dengan SeeGaji.")
+        out.update(status="sama", text="SeeGaji sudah mencatat yang sama.")
     elif s.kind == "monthly" and (g("old") > 0 or g("approved") > 0):
-        out.update(status="lunas", text=f"Lunas di bulan buku; tidak ada sisa untuk {L.month_text(M)}." if s.paid
-                   else "Tidak ada sisa.")
+        out.update(status="lunas", text=f"Tidak ada sisa untuk {L.month_text(M)}.")
     else:
         out.update(status="kosong", text="Tidak ada pinjaman.")
     return out
@@ -678,7 +725,9 @@ def after_save(row):
 
 
 def plan(org, rows, s, choices):
-    """-> (rows, counts, totals). Two rows for one person: both "cek" (which one is meant?)."""
+    """-> (rows, counts, totals, typed). Two rows for one person: both "cek" (which one is meant?).
+    totals: what the file owes vs what SeeGaji will hold at M (and, for a month not yet paid, that month's deduction),
+    with the people who make the difference. typed: the month's payroll already holds deductions typed by hand."""
     people = People(org)
     if s.origin is None:
         s.origin = origins(org)
@@ -690,8 +739,8 @@ def plan(org, rows, s, choices):
     for same in seen.values():
         if len(same) > 1:
             for r in same:
-                r.update(status="cek", do=[], text=f"{r['employee']['full_name']} ada di {len(same)} baris "
-                                                   f"(baris {', '.join(str(x['row']) for x in same)}). Lewati salah satunya.")
+                r.update(status="cek", do=[], text=f"Ada di {len(same)} baris (baris "
+                                                   f"{', '.join(str(x['row']) for x in same)}). Lewati salah satunya.")
     counts = {}
     for r in out:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
@@ -703,8 +752,33 @@ def plan(org, rows, s, choices):
     file_owed = sum((Decimal(r["book"]["owed"]) for r in out if r["book"]), ZERO)
     seegaji_owed = sum((after_save(r) for r in out if r["status"] not in ("kosong", "lewati")), ZERO) \
         + sum((Decimal(o["owed"]) for o in others), ZERO)
-    return out, counts, {"owed_file": str(file_owed), "owed_seegaji": str(seegaji_owed),
-                         "match": file_owed == seegaji_owed, "others": others}
+    gap = []
+    for r in out:
+        if r["book"] and r["status"] not in ("kosong", "lewati") and Decimal(r["book"]["owed"]) != after_save(r):
+            gap.append({"name": (r["employee"] or {}).get("full_name") or r["file"]["name"], "row": r["row"],
+                        "status": r["status"], "file": r["book"]["owed"], "seegaji": str(after_save(r))})
+    totals = {"owed_file": str(file_owed), "owed_seegaji": str(seegaji_owed), "match": file_owed == seegaji_owed,
+              "others": others, "gap": gap}
+    if s.kind == "monthly" and not s.paid:
+        d_file = sum((Decimal(r["book"]["deduct"]) for r in out if r["book"] and r["book"]["deduct"]), ZERO)
+        d_sg = ZERO
+        for r in out:
+            if r["status"] in ("kosong", "lewati"):
+                continue
+            if r["status"] in SAVES and r["book"] and r["book"]["deduct"]:
+                d_sg += Decimal(r["book"]["deduct"])
+            elif r.get("seegaji"):
+                d_sg += Decimal(r["seegaji"]["deduct"])
+        totals.update(deduct_file=str(d_file), deduct_seegaji=str(d_sg), deduct_match=d_file == d_sg)
+    with_typed = [r for r in out if r.get("typed")]
+    typed = None
+    if with_typed:
+        typed = {"run": with_typed[0]["typed"]["run"], "people": len(with_typed),
+                 "total": str(sum((Decimal(r["typed"]["total"]) for r in with_typed), ZERO)),
+                 "replaced": sum(1 for r in with_typed if r["typed"].get("replaced") and r["status"] in SAVES),
+                 "conflict": sum(1 for r in with_typed if r["typed"].get("conflict")),
+                 "names": [(r["employee"] or {}).get("full_name") for r in with_typed][:12]}
+    return out, counts, totals, typed
 
 
 # ----------------------------------------------------------------------------------------------- 4. saving / undo

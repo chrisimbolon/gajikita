@@ -53,13 +53,18 @@ def _month(raw):
         return None
 
 
-def months_of(org):
-    """-> (open month = the oldest draft payroll's month or the period holding today, {locked months})"""
+def months_of(org, with_all=False):
+    """-> (open month = the oldest draft payroll's month or the period holding today, {locked months})
+    with_all: + {every payroll month}"""
     runs = list(PayRun.objects.filter(organization=org).only("period_start", "period_end", "status"))
     drafts = [L.pay_month(r) for r in runs if not r.is_locked]
     locked = {L.pay_month(r) for r in runs if r.is_locked}
+    every = {L.pay_month(r) for r in runs}
     if drafts:
-        return min(drafts), locked
+        return (min(drafts), locked, every) if with_all else (min(drafts), locked)
+    if with_all:
+        cfg = PayrollSettings.for_org(org)
+        return pay_month_of(timezone.localdate(), cfg.period_start_day), locked, every
     cfg = PayrollSettings.for_org(org)
     return pay_month_of(timezone.localdate(), cfg.period_start_day), locked
 
@@ -146,7 +151,7 @@ class LoanBookView(APIView):
                                "(atau Sisa lama + Dipotong untuk buku bulanan).")
             return Response(resp)
 
-        open_month, locked = months_of(org)
+        open_month, locked, every = months_of(org, with_all=True)
         detected = B.detect_month(rows, header_row, f.name)
         chosen = _month(opt.get("month"))
         if kind == "monthly":
@@ -165,8 +170,18 @@ class LoanBookView(APIView):
                      "locked_months": sorted(m.strftime("%Y-%m") for m in locked)})
         if start in locked:
             resp["problem"] = (f"Payroll {L.month_text(start)} sudah dikunci, jadi buku ini tidak bisa mengubahnya. "
-                               + ("Pilih «sudah digaji» bila gaji bulan itu sudah dibayar."
+                               + ("Pilih «Sudah» bila gaji bulan itu sudah ditransfer."
                                   if kind == "monthly" and not paid else "Pilih bulan berikutnya."))
+            return Response(resp)
+        later = sorted(m for m in every if m > start)
+        if start not in every and later:
+            # G40-1c: no payroll for M but a later one exists: M's deductions would land in that later payroll
+            resp["problem"] = (f"SeeGaji tidak punya Payroll {L.month_text(start)}, tetapi sudah punya Payroll "
+                               f"{L.month_text(later[0])}. Potongan {L.month_text(start)} akan ikut terpotong di "
+                               f"{L.month_text(later[0])}, jadi buku ini tidak bisa dipakai begini. "
+                               + ("Gaji bulan itu sudah ditransfer di luar SeeGaji? Pilih «Sudah»."
+                                  if kind == "monthly" and not paid else
+                                  f"Pilih bulan {L.month_text(later[0])} atau sesudahnya."))
             return Response(resp)
 
         items = B.data_rows(rows, header_row, cols)
@@ -175,14 +190,16 @@ class LoanBookView(APIView):
             return Response(resp)
         s = B.Settings(kind, book_month, paid, start)
         choices = opt.get("rows") if isinstance(opt.get("rows"), dict) else {}
-        planned, counts, totals = B.plan(org, items, s, choices)
+        planned, counts, totals, typed = B.plan(org, items, s, choices)
         resp.update({"rows": [{k: v for k, v in r.items() if k != "do"} for r in planned], "counts": counts,
-                     "totals": totals, "will_save": sum(1 for r in planned if r["status"] in B.SAVES)})
+                     "totals": totals, "typed": typed,
+                     "will_save": sum(1 for r in planned if r["status"] in B.SAVES)})
         if not commit:
             return Response(resp)
 
         if not resp["will_save"]:
-            return _err("Tidak ada yang perlu disimpan: semua baris sudah sama dengan SeeGaji atau perlu dicek dulu.")
+            return _err("Belum ada yang bisa disimpan: semua baris sudah sama dengan SeeGaji, atau masih perlu "
+                        "keputusan HR.")
         with transaction.atomic():
             upload = LoanBookUpload.objects.create(
                 organization=org, file_name=f.name[:200], checksum=checksum, sheet=title[:100], kind=kind,
@@ -200,12 +217,16 @@ class LoanBookView(APIView):
                 cfg.save(update_fields=["loan_book_columns"])
             made = sum(1 for c in changes if c["t"] == "create")
             changed = sum(1 for c in changes if c["t"] == "update")
+            replaced = sum(1 for c in changes if c["t"] == "typed")
             record_audit(organization=org, actor=request.user, action="payroll.loan_book_upload", target=upload,
                          summary=(f"Upload buku pinjaman {f.name}: {made} pinjaman baru, {changed} diubah, "
                                   f"mulai {L.month_text(start)}")[:255],
                          after={"upload": str(upload.id), "changes": len(changes), "start": start.isoformat()})
+        book = f"buku {L.month_text(book_month)}" if book_month else f"file {f.name}"
         resp.update({"saved": True, "upload": describe(upload),
-                     "message": f"{made} pinjaman dicatat, {changed} diubah, mulai payroll {L.month_text(start)}. "
+                     "message": f"{made} pinjaman dicatat, {changed} diubah"
+                                + (f", {replaced} potongan manual diganti" if replaced else "")
+                                + f" ({book}, mulai payroll {L.month_text(start)}). "
                                 "Payroll yang masih draft sudah dihitung ulang."})
         return Response(resp, status=status.HTTP_201_CREATED)
 
