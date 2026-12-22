@@ -304,6 +304,10 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
             dengan emailnya. Belum masuk? <b>Kirim ulang</b>; salah orang? <b>Batalkan</b>.</li>
           <li>Peran: <b>Pemilik</b>, <b>Admin</b> dan <b>HR</b> bisa memakai semua halaman kantor; Pemilik dan Admin juga mengatur pengguna.
             Satu perusahaan punya satu Pemilik; ia bisa <b>menyerahkan pemilik</b> kepada Admin yang aktif.</li>
+          <li><b>Staf HR (tanpa uang)</b>: Absensi (harian, rekap, import mesin), Cuti &amp; Izin, dan Karyawan tanpa gaji.
+            Tidak melihat gaji, upah, rekening, BPJS, pajak, kasbon maupun payroll. Saat mengundang, pilih <b>data karyawan
+            orang ini</b>: data dan pengajuannya sendiri tetap diputuskan HR. Karyawan baru dari Staf HR bertanda{" "}
+            <b>Upah belum diisi</b> sampai HR mengisinya. PIN hanya bisa dikirim ke email; slip PIN dan email karyawan diurus HR.</li>
           <li>Tidak punya email? <b>Buat password sementara</b>: <b>serahkan langsung, jangan lewat WhatsApp.</b> Saat pertama masuk, wajib diganti.</li>
           <li><b>Ubah</b> memperbaiki nama dan No. HP. <b>Ganti email</b>: SeeGaji mengirim tautan ke email baru; email login
             berganti setelah orangnya menekan tautan itu (sampai saat itu email lama tetap dipakai), dan email lama menerima

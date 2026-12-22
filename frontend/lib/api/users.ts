@@ -4,10 +4,11 @@
 // =============================================================================
 import api from "@/lib/api";
 
-export type MemberRole = "owner" | "admin" | "hr";
+export type MemberRole = "owner" | "admin" | "hr" | "staff";                             // G38-1: + Staf HR
 export type MemberAction = "deactivate" | "activate" | "reset_password" | "set_role"
   | "resend_invite" | "edit" | "make_owner"                                               // G37-1
-  | "change_email" | "cancel_email";                                                     // G37-2
+  | "change_email" | "cancel_email"                                                      // G37-2
+  | "set_employee";                                                                      // G38-1
 
 export interface Member {
   id: string;
@@ -21,19 +22,24 @@ export interface Member {
   invite?: { open: boolean; expires_at: string | null } | null;
   /** G37-2: a new login e-mail waiting for its confirmation link (the old one works until then). */
   email_change?: { new_email: string; expires_at: string } | null;
+  /** G38-1: a Staf HR's own employee record (whatever is about them is decided by HR). */
+  employee?: EmployeeOption | null;
 }
+export interface EmployeeOption { id: string; full_name: string; employee_no: string }      // G38-1
 export interface InviteSent { email: string; expires_at: string }                         // G37-1
 
-export interface MemberList { my_role: MemberRole; can_assign: MemberRole[]; members: Member[] }
+export interface MemberList { my_role: MemberRole; can_assign: MemberRole[]; members: Member[];
+                              employee_options?: EmployeeOption[] }                         // G38-1
 
-export const ROLE_LABELS: Record<MemberRole, string> = { owner: "Pemilik", admin: "Admin", hr: "HR" };
+export const ROLE_LABELS: Record<MemberRole, string> = { owner: "Pemilik", admin: "Admin", hr: "HR", staff: "Staf HR" };
 
 export const usersApi = {
   async list(): Promise<MemberList> {
     const { data } = await api.get("/api/organizations/members/");
     return data;
   },
-  async add(body: { email: string; full_name: string; phone?: string; role: MemberRole; invite?: boolean }):
+  async add(body: { email: string; full_name: string; phone?: string; role: MemberRole; invite?: boolean;
+                    employee?: string }):                                                  // G38-1: Staf HR
       Promise<{ member: Member; temp_password?: string; invite?: InviteSent }> {
     const { data } = await api.post("/api/organizations/members/", body);
     return data;

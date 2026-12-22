@@ -94,6 +94,9 @@ export interface Employee {
   login_locked:      boolean;
   email:             string;           // G31-1: for "Kirim PIN ke email"; "" = none
   pin_expires_at:    string | null;    // G31-1: an e-mailed PIN works until then (read-only)
+  pay_missing?:      boolean;          // G38-1: Staf HR's view only — the wage is still empty (HR fills it in).
+                                       // A Staf HR gets no wage, bank, BPJS, tax, NIK or NPWP fields at all, and
+                                       // the e-mail masked (backend StaffEmployeeSerializer).
   machine_ids:       { machine: string; machine_name: string; fingerprint_id: string }[];   // G12f.1a, read-only
   attendance_exempt?: { id: string; start: string; end: string | null; reason: string } | null;  // G12i, read-only
 }
@@ -106,7 +109,7 @@ export const MEAL_RULE_OPTIONS: [string, string][] = [
 
 export type EmployeeInput = Omit<Employee, "id" | "login_phone" | "must_change_pin" | "has_login" | "login_locked"
                                   | "machine_ids" | "attendance_exempt"     // saved through machineApi / exemptionApi
-                                  | "pin_expires_at">;                      // G31-1: set by the server only
+                                  | "pin_expires_at" | "pay_missing">;       // G31-1: set by the server only
 export interface PinEmailResult { email: string; expires_at: string; hours: number; message: string; employee: Employee }  // G31-1
 
 // G25-0 (29 Nov 2026): many people at once (Karyawan → pilih → Atur atasan / Aktifkan HP), and "Absen lewat HP"

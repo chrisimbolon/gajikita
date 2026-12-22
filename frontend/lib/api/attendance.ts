@@ -62,6 +62,7 @@ export interface TapView {
 export interface AuditView { id: string; at: string; actor: string; action: string; summary: string; note: string }
 
 export interface DayDetail extends DayRow {
+  read_only?:    boolean;                       // G38-1: Staf HR only looks (no overtime pay, no history, no buttons)
   shift:         { name: string; start: string; end: string } | null;
   events:        TapView[];
   decision_note: string;
