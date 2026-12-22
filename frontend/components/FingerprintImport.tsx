@@ -20,6 +20,8 @@ import Link from "next/link";
 import DeptBox from "@/components/DeptBox";                              // G12f.3.5
 import { badNameText } from "@/components/DayNotesImport";
 import { useEffect, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { isStaff } from "@/lib/staff";                                                        // G38-1
 import FingerprintDelete from "@/components/FingerprintDelete";
 
 function d(iso: string) {
@@ -33,6 +35,7 @@ const unknownKey = (u: Unknown) => `${u.machine_key ?? "main"}|${u.machine_id}`;
 const n = (x: number) => x.toLocaleString("id-ID");
 
 export default function FingerprintImport({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const staff = isStaff(useAuth().orgRole);                                                 // G38-1
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<FingerprintImportResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -119,10 +122,12 @@ export default function FingerprintImport({ onClose, onDone }: { onClose: () => 
         <div style={{ fontSize: 13.5, color: "var(--steel)", margin: "4px 0 14px" }}>
           Pilih file dari mesin (<b>file Excel dari mesin</b> .xls / .xlsx, <b>attlog.dat</b> atau <b>CSV</b>)
           {several ? <>, lalu pilih <b>mesin asal file itu</b></> : null}. SeeGaji menunjukkan dulu apa yang akan disimpan.
-          {" "}<button onClick={() => setDeleting(true)} style={{ background: "none", border: "none", padding: 0, color: "var(--rust)",
+          {staff ? " Salah import? Minta HR menghapusnya." : (                       /* G38-1: deleting is HR's */
+            <>{" "}<button onClick={() => setDeleting(true)} style={{ background: "none", border: "none", padding: 0, color: "var(--rust)",
                                                                 fontWeight: 600, cursor: "pointer", fontSize: 13.5 }}>
-            Salah import? Hapus data import →
-          </button>
+              Salah import? Hapus data import →
+            </button></>
+          )}
         </div>
 
         {result?.applied ? (
@@ -130,7 +135,8 @@ export default function FingerprintImport({ onClose, onDone }: { onClose: () => 
             <CheckCircle2 size={16} style={{ verticalAlign: "-3px" }} /> Tersimpan: {n(result.applied.days)} hari kerja ({n(result.applied.events)} tap)
             {several && result.machine ? `, dari ${result.machine.name}` : ""}.
             <div style={{ fontWeight: 500, color: "var(--ink)", marginTop: 4, fontSize: 13.5 }}>
-              Langkah berikutnya: <Link href="/dashboard/absensi/tinjau">Perlu Tinjau</Link> (Siap gajian?). Terlambat dan lupa tap dihitung sesuai aturan; yang perlu keputusanmu terutama lembur.
+              {staff ? "Langkah berikutnya: beri tahu HR bahwa data mesin sudah masuk; HR meninjau lembur dan potongan."
+                     : <>Langkah berikutnya: <Link href="/dashboard/absensi/tinjau">Perlu Tinjau</Link> (Siap gajian?). Terlambat dan lupa tap dihitung sesuai aturan; yang perlu keputusanmu terutama lembur.</>}
             </div>
             <div style={{ marginTop: 10 }}><button className="btn-rust" onClick={onClose}>Selesai</button></div>
           </div>

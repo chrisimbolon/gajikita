@@ -7,7 +7,8 @@
 import Wordmark from "@/components/Wordmark";
 import { useAuth } from "@/context/AuthContext";
 import { setFullView } from "@/lib/useView";
-import { CalendarOff, House, Menu, Users } from "lucide-react";
+import { isStaff } from "@/lib/staff";                                                        // G38-1
+import { CalendarCheck, CalendarOff, House, Menu, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -18,9 +19,15 @@ const TABS = [
   { href: "/dashboard/menu", icon: Menu, label: "Lainnya" },
 ];
 
+// G38-1: a Staf HR has no Beranda (Ringkasan has money); Absensi takes its place
+const STAFF_TABS = [
+  { href: "/dashboard/absensi", icon: CalendarCheck, label: "Absensi" },
+  ...TABS.slice(1),
+];
+
 /** The button that stands for a page: its own, else "Lainnya". */
-function tabOf(pathname: string): string {
-  const own = ["/dashboard", "/dashboard/cuti", "/dashboard/karyawan"].find((p) => p === pathname);
+function tabOf(pathname: string, tabs: typeof TABS): string {
+  const own = tabs.map((t) => t.href).filter((h) => h !== "/dashboard/menu").find((p) => p === pathname);
   return own ?? (pathname.startsWith("/dashboard/karyawan/") ? "/dashboard/karyawan" : "/dashboard/menu");
 }
 
@@ -36,10 +43,12 @@ export function PhoneTop() {
 }
 
 export function PhoneNav() {
-  const here = tabOf(usePathname());
+  const { orgRole } = useAuth();
+  const tabs = isStaff(orgRole) ? STAFF_TABS : TABS;                                          // G38-1
+  const here = tabOf(usePathname(), tabs);
   return (
     <nav className="phone-nav" aria-label="Menu utama">
-      {TABS.map(({ href, icon: Icon, label }) => (
+      {tabs.map(({ href, icon: Icon, label }) => (
         <Link key={href} href={href} aria-current={here === href ? "page" : undefined}>
           <Icon size={21} strokeWidth={here === href ? 2.4 : 2} />
           {label}

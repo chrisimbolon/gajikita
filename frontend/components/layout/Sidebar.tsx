@@ -6,11 +6,13 @@
 // Marigold tab on its edge folds / unfolds it; folded, each icon shows its name on hover or keyboard focus, and a
 // count becomes a dot. The choice is kept per browser; the layout owns it because the page gets wider too.
 // G33-1 (16 Des 2026): the company's own logo in "Perusahaan aktif" (folded: instead of the two letters).
+// G38-1 (22 Des 2026): a Staf HR sees only their pages (lib/staff.ts) and no Pengaturan; no kasbon count.
 import LogoMark from "@/components/LogoMark";
 import Wordmark from "@/components/Wordmark";
 import { useAuth } from "@/context/AuthContext";
 import { hrKasbonApi } from "@/lib/api/kasbon";                                                // G29-3
 import { SETTINGS_HUB, isSettingsPath } from "@/lib/settingsNav";                              // G30-1
+import { isStaff, staffMayOpen } from "@/lib/staff";                                           // G38-1
 import { BookOpen, CalendarCheck, CalendarOff, ChevronLeft, ChevronRight, ClipboardCheck, ClipboardList, FileSpreadsheet,
          KeyRound, LayoutDashboard, LogOut, Settings, Timer, Truck, Users, Wallet, Zap } from "lucide-react";
 import Link from "next/link";
@@ -44,6 +46,12 @@ export const GROUPS: { title: string; items: Item[] }[] = [      // G34-1: also 
     items: [{ href: "/dashboard/karyawan", icon: Users, label: "Karyawan" }],
   },
 ];
+
+/** G38-1: the menu for this role — Staf HR only the pages opened for them, groups left empty dropped. */
+export function groupsFor(orgRole: string | null | undefined) {
+  if (!isStaff(orgRole)) return GROUPS;
+  return GROUPS.map((g) => ({ ...g, items: g.items.filter((x) => staffMayOpen(x.href)) })).filter((g) => g.items.length > 0);
+}
 
 const pill: React.CSSProperties = { marginLeft: "auto", background: "var(--marigold)", color: "var(--midnight)",
                                     borderRadius: 999, padding: "0 8px", fontSize: 12, fontWeight: 800 };
@@ -90,13 +98,14 @@ function NavLink({ href, icon: Icon, label, active, count, folded }: { href: str
 
 export default function Sidebar({ folded, onToggle }: { folded: boolean; onToggle: () => void }) {
   const pathname = usePathname();
-  const { user, organization, logout } = useAuth();
+  const { user, organization, logout, orgRole } = useAuth();
+  const staff = isStaff(orgRole);                                                             // G38-1
   // G29-3: kasbon asked on the phone, waiting for HR (to decide or to hand over), on "Payroll"; checked on each page
   const [kasbonWaiting, setKasbonWaiting] = useState(0);
   useEffect(() => {
-    if (!organization) return;
+    if (!organization || staff) return;
     hrKasbonApi.brief().then((b) => setKasbonWaiting(b.to_handle)).catch(() => setKasbonWaiting(0));
-  }, [organization, pathname]);
+  }, [organization, pathname, staff]);
 
   const foot: React.CSSProperties = { display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, textDecoration: "none",
                                       justifyContent: folded ? "center" : undefined, borderRadius: 10,
@@ -136,7 +145,7 @@ export default function Sidebar({ folded, onToggle }: { folded: boolean; onToggl
         </div>
       ))}
       <nav id="menu-utama" aria-label="Menu utama" style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
-        {GROUPS.map((g, i) => (
+        {groupsFor(orgRole).map((g, i) => (
           <div key={g.title} role="group" aria-label={g.title} style={{ marginBottom: 10 }}>
             {folded ? (
               i > 0 && <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", margin: "0 8px 10px" }} />
@@ -150,9 +159,11 @@ export default function Sidebar({ folded, onToggle }: { folded: boolean; onToggl
             ))}
           </div>
         ))}
-        <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: 10, marginTop: "auto" }}>
-          <NavLink href={SETTINGS_HUB} icon={Settings} label="Pengaturan" active={isSettingsPath(pathname)} folded={folded} />
-        </div>
+        {!staff && (
+          <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: 10, marginTop: "auto" }}>
+            <NavLink href={SETTINGS_HUB} icon={Settings} label="Pengaturan" active={isSettingsPath(pathname)} folded={folded} />
+          </div>
+        )}
       </nav>
       <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: folded ? 10 : 16, marginTop: 12 }}>
         {!folded && <>

@@ -15,6 +15,8 @@ import { dateTimeWIB, dmy, rupiah } from "@/lib/format";
 import { Check, ChevronDown, ChevronRight, Clock, ExternalLink, Fingerprint, Loader2, RotateCcw, X } from "lucide-react";
 import { HrNoteBox } from "@/components/HrNote";
 import DayResolveBox from "@/components/DayResolveBox";
+import { useAuth } from "@/context/AuthContext";
+import { isStaff } from "@/lib/staff";                                                        // G38-1
 import { useEffect, useState } from "react";
 
 type Mode = null | "approve" | "reject" | "fix";
@@ -77,6 +79,8 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
 
   const view: DayRow = detail ?? row;
   const locked = view.is_locked;
+  const { orgRole } = useAuth();
+  const readOnly = !!detail?.read_only || isStaff(orgRole);                                  // G38-1: Staf HR looks only
 
   const done = (d: DayDetail) => {
     setDetail(d); setMode(null); setNote(""); setError(null);
@@ -234,7 +238,12 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
           )}
 
           {/* actions */}
-          {!locked && (
+          {readOnly && !locked && (                                                    /* G38-1 */
+            <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px solid var(--line)", fontSize: 13, color: "var(--steel)" }}>
+              Keputusan untuk hari ini (potong, maafkan, lembur) diambil HR.
+            </div>
+          )}
+          {!locked && !readOnly && (
             <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
               <DayResolveBox employeeId={view.employee.id} date={view.date} onSaved={resolved} />
               <button onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}
