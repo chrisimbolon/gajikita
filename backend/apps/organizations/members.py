@@ -15,6 +15,13 @@ G37-1 (21 Des 2026), Pengguna v2:
                                   becomes admin (one owner per company). The company can now own its account.
   deactivate also voids any open link; the list shows "Undangan terkirim" (until when) or "Undangan habis".
 
+G37-2 (21 Des 2026), changing a login e-mail safely (authentication/email_change.py):
+  PATCH ... change_email {email}  has a password: a one-time link goes to the NEW address; the e-mail changes only
+                                  when it is confirmed (the old one keeps working until then). Still invited (no
+                                  password): the address is corrected at once and a fresh invitation goes to it.
+                                  All or nothing: a refused e-mail changes nothing.
+  PATCH ... cancel_email          the pending change stops; the list shows "Email baru belum dikonfirmasi".
+
 Who: an active owner or admin. An owner may add or change admin and hr; an admin only hr. Nobody changes or
 switches off themselves or the owner here. A new user or a reset gets a temporary password that must be changed at
 first login; switching someone off or resetting them signs them out of every device. Every change goes to the audit log.
@@ -25,6 +32,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.authentication import email_change as EC                                     # G37-2
 from apps.authentication import links as L                                              # G37-1
 from apps.authentication.models import AccountLink, CustomUser
 from apps.authentication.passwords import set_password, sign_out_everywhere, temp_password
@@ -53,7 +61,7 @@ def _row(m, me):
             "user": {"id": str(u.pk), "email": u.email, "full_name": u.full_name, "phone": u.phone,
                      "last_login": u.last_login.isoformat() if u.last_login else None,
                      "must_change_password": u.must_change_password},
-            "invite": invite}
+            "invite": invite, "email_change": EC.pending(u) if invite is None else None}      # G37-2
 
 
 def _denied():
@@ -143,6 +151,39 @@ class MemberView(APIView):
             m.refresh_from_db()
             return Response({"success": True, "member": _row(m, request.user),
                              "invite": {"email": sent["email"], "expires_at": sent["expires_at"].isoformat()}})
+        if action == "change_email":                                                     # G37-2
+            if not m.is_active or not user.is_active:
+                return _bad("Aktifkan lagi dulu, lalu ganti emailnya.")
+            email, problem = EC.clean_email(request.data.get("email"))
+            problem = problem or EC.address_problem(user, email)
+            if problem:
+                return _bad(problem)
+            try:
+                if user.has_usable_password():
+                    sent = EC.request_change(user, email, request.user, me.organization)
+                    m.refresh_from_db()
+                    return Response({"success": True, "member": _row(m, request.user),
+                                     "email_change": {"new_email": sent["new_email"],
+                                                      "expires_at": sent["expires_at"].isoformat()}})
+                with transaction.atomic():                       # still invited: correct it, invite the new address
+                    old = user.email
+                    user.email = email
+                    user.save(update_fields=["email"])
+                    L.void_all(user)
+                    record_audit(organization=me.organization, actor=request.user, action="user.email_fix", target=m,
+                                 summary=f"Email undangan {user.full_name} dibetulkan: {old} → {email}",
+                                 before={"email": old}, after={"email": email})
+                    sent = L.send_invite(m, request.user, gap=False)    # refused -> the old address stays
+            except L.LinkError as err:
+                return _bad(err.message, err.status)
+            m.refresh_from_db()
+            m.user.refresh_from_db()
+            return Response({"success": True, "member": _row(m, request.user),
+                             "invite": {"email": sent["email"], "expires_at": sent["expires_at"].isoformat()}})
+        if action == "cancel_email":                                                     # G37-2
+            EC.cancel(user, request.user, me.organization)
+            m.refresh_from_db()
+            return Response({"success": True, "member": _row(m, request.user)})
         if action == "make_owner":                                                       # G37-1
             if me.role != "owner":
                 return _bad("Hanya Pemilik yang bisa menyerahkan perusahaan.", status.HTTP_403_FORBIDDEN)
@@ -178,7 +219,8 @@ class MemberView(APIView):
             elif action == "reset_password":
                 out["temp_password"] = temp_password()
                 set_password(user, out["temp_password"], temporary=True)    # also signs them out everywhere
-                L.void_all(user)                                             # G37-1: a password now, no invitation
+                L.void_all(user, AccountLink.Purpose.INVITE)                 # G37-1: a password now, no invitation
+                                                                             # (G37-2: a pending e-mail change stays)
                 summary = f"Password {user.full_name} direset (password sementara)"
             elif action == "edit":                                                       # G37-1
                 name = (request.data.get("full_name") or "").strip()
