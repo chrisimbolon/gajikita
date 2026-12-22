@@ -32,7 +32,7 @@ from rest_framework.views import APIView
 from apps.core.audit import audit_payload, record_audit
 from apps.core.models import AuditEntry
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, is_staff   # G38-1
 
 from .day_status import STATUS_LABELS
 from .geofence import FLAG_LABELS
@@ -125,7 +125,7 @@ def review_summary(rows):
 
 
 class DailyView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request):
         day = _parse_date(request.query_params.get("date"), timezone.localdate())
@@ -182,11 +182,16 @@ def _day_detail(request, day):
 
 
 class DayDetailView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request, pk):
         day = get_object_or_404(_days_qs(request.hr_org), pk=pk)
-        return Response({"success": True, "day": _day_detail(request, day)})
+        data = _day_detail(request, day)
+        if is_staff(request):                       # G38-1: no overtime pay, and no history (it can name rupiah)
+            data["overtime_pay"] = None
+            data["audit"] = []
+            data["read_only"] = True
+        return Response({"success": True, "day": data})
 
 
 def _snapshot(day):
@@ -321,7 +326,7 @@ class FixTimesView(APIView):
 
 
 class SelfieView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request, pk):
         event = get_object_or_404(ClockEvent, pk=pk, organization=request.hr_org)

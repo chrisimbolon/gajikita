@@ -15,7 +15,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff   # G38-1
 
 from . import fingerprint_import
 from .fingerprint import FileError, read_punches
@@ -26,7 +26,7 @@ MAX_BYTES = 20 * 1024 * 1024
 
 
 class FingerprintImportView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):

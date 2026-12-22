@@ -28,7 +28,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff   # G38-1
 from apps.payroll import engine
 from apps.payroll.models import PayrollSettings
 from apps.payroll.payrun import MONTHS, _days_by_employee, _leaves_by_employee, collect_numbers, employees_in_period
@@ -110,7 +110,7 @@ def _days_header(start, end):
 
 
 class RekapView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request):
         y, m, start, end = period_of(request.hr_org, request.query_params.get("month"))
@@ -146,7 +146,7 @@ SUMMARY_COLS = [("Hadir", lambda s: s["present"]), ("Terlambat (kali)", lambda s
 
 
 class RekapExportView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request):
         from openpyxl import Workbook

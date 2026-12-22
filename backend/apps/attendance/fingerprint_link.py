@@ -19,7 +19,7 @@ from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff   # G38-1
 
 from .fingerprint import clean_id
 from .machine_views import machine_label, resolve_machine
@@ -38,7 +38,7 @@ class LinkSerializer(serializers.Serializer):
 
 
 class FingerprintLinkView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def post(self, request):
         org = request.hr_org

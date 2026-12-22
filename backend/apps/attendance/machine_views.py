@@ -29,7 +29,7 @@ from rest_framework.views import APIView
 from apps.core.audit import record_audit
 from apps.core.models import AuditEntry                                                 # G17-12
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, IsCompanyStaffRead, own_problem   # G38-1
 from apps.sites.models import Site
 
 from .fingerprint import clean_id
@@ -149,7 +149,7 @@ def _snapshot(m):
 
 
 class MachineListView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaffRead]                                     # G38-1: Staf HR too
 
     def get(self, request):
         org = request.hr_org
@@ -290,7 +290,7 @@ class MachineIdsSerializer(serializers.Serializer):
 
 
 class EmployeeMachineIdsView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def _body(self, org, emp):
         emp = Employee.objects.prefetch_related("machine_ids__machine").get(pk=emp.pk)
@@ -308,6 +308,9 @@ class EmployeeMachineIdsView(APIView):
     def put(self, request, pk):
         org = request.hr_org
         emp = get_object_or_404(Employee, pk=pk, organization=org)
+        own = own_problem(request, emp.pk)                                                  # G38-1
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         ser = MachineIdsSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         machines = {m.pk: m for m in FingerprintMachine.objects.filter(organization=org)}
