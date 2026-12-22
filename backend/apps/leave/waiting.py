@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff   # G38-1
 
 from . import half_request, rules
 from .models import HalfDayRequest, LeaveRequest, LeaveSettings
@@ -64,7 +64,7 @@ def waiting_rows(org):
 
 
 class HrLeaveWaitingView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request):
         org = request.hr_org

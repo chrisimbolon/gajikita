@@ -26,7 +26,7 @@ from rest_framework.views import APIView
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
 from apps.organizations.models import Organization
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff   # G38-1
 
 from . import annual
 from .annual_book import company_rules, dmy, num, open_books
@@ -228,7 +228,7 @@ class AnnualOpeningView(APIView):
 
 
 class HrLeavePreviewView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request):
         ser = serializers.UUIDField()

@@ -29,7 +29,7 @@ from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, own_problem   # G38-1
 
 from . import half_request, rules
 from .models import HalfDayRequest, LeaveRequest, LeaveSettings
@@ -50,7 +50,7 @@ class HrDecisionSerializer(serializers.Serializer):
 
 
 class HrLeaveListView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, request):
@@ -96,6 +96,9 @@ class HrLeaveListView(APIView):
         d = ser.validated_data
         emp = get_object_or_404(Employee.objects.select_related("default_shift", "organization"),
                                 pk=d["employee"], organization=request.hr_org)
+        own = own_problem(request, emp.pk)                                                  # G38-1
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         try:
             leave = create_leave(employee=emp, kind=d["kind"], special_reason=d["special_reason"], start=d["start_date"],
                                  end=d["end_date"], reason=d["reason"], attachment=d.get("attachment"),
@@ -107,10 +110,13 @@ class HrLeaveListView(APIView):
 
 
 class HrLeaveDecideView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def post(self, request, pk):
         leave, half = find_request(pk, organization=request.hr_org)
+        own = own_problem(request, (half or leave).employee_id)                             # G38-1
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         ser = HrDecisionSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         try:
@@ -126,7 +132,7 @@ class HrLeaveDecideView(APIView):
 
 
 class HrLeaveAttachmentView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request, pk):
         leave = get_object_or_404(LeaveRequest, pk=pk, organization=request.hr_org)
@@ -192,7 +198,7 @@ class HrLeaveSettingsView(APIView):
 
 
 class HrLeaveBalanceView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request, employee_id):
         emp = get_object_or_404(Employee, pk=employee_id, organization=request.hr_org)

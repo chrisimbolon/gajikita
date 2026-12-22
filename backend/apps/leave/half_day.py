@@ -37,7 +37,7 @@ from rest_framework.views import APIView
 from apps.attendance.models import AttendanceDay
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.permissions import IsCompanyStaff, own_problem   # G38-1
 
 from .models import HalfDayRequest, LeaveRequest
 from .services import ACTIVE, annual_balance, count_days, tidy_days
@@ -105,7 +105,7 @@ class Input(serializers.Serializer):
 
 
 class HalfDayView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def get(self, request):
         org = request.hr_org
@@ -132,6 +132,9 @@ class HalfDayView(APIView):
                              "errors": s.errors}, status=status.HTTP_400_BAD_REQUEST)
         v = s.validated_data
         emp = get_object_or_404(Employee.objects.filter(organization=org), pk=v["employee"])
+        own = own_problem(request, emp.pk)                                                  # G38-1
+        if own:
+            return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
         d, kind, reason = v["date"], v["kind"], v["reason"].strip()
         from . import half_request
         if half_request.waiting(emp, d, d):                                                 # G33-3
@@ -169,13 +172,16 @@ class HalfDayView(APIView):
 
 
 class HalfDayCancelView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaff]                                     # G38-1: Staf HR too
 
     def post(self, request, pk):
         org = request.hr_org
         with transaction.atomic():
             day = get_object_or_404(AttendanceDay.objects.select_for_update().select_related("employee")
                                     .filter(organization=org).exclude(half_day_leave=""), pk=pk)
+            own = own_problem(request, day.employee_id)                                     # G38-1
+            if own:
+                return Response({"success": False, "message": own}, status=status.HTTP_403_FORBIDDEN)
             if day.is_locked:
                 return Response({"success": False, "message": "Tanggal itu sudah masuk payroll yang dikunci."},
                                 status=status.HTTP_400_BAD_REQUEST)
