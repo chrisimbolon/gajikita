@@ -7,13 +7,15 @@
 // G17-9 (18 Nov 2026): three kinds like HR's book (pinjaman baru / yang sudah berjalan / kasbon), the plan in words
 // ("8× Rp 300.000 + 1× Rp 100.000, lunas Mei 2027"), and "Mulai dipotong" starts at the open draft payroll.
 // G37-K (21 Des 2026): "Unduh Excel" — the approved kasbon / pinjaman of a period, for finance (KasbonExport).
+// G40-1 (22 Des 2026): "Upload buku pinjaman" — HR's own Excel loan book, previewed, then saved (LoanBookImport).
 // =============================================================================
 import { Employee, hrApi, readErrors } from "@/lib/api/hr";
 import { Loan, LoanOpenRun, LoanRun, loanApi as payrollApi } from "@/lib/api/payroll";
 import { rupiah } from "@/lib/format";
 import KasbonRequests from "@/components/KasbonRequests";                                   // G29-3
 import KasbonExport from "@/components/KasbonExport";                                       // G37-K
-import { ArrowLeft, Ban, Download, Loader2, Pencil, Plus, X } from "lucide-react";
+import LoanBookImport from "@/components/LoanBookImport";                                   // G40-1
+import { ArrowLeft, Ban, Download, Loader2, Pencil, Plus, Upload, X } from "lucide-react";
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -48,6 +50,7 @@ export default function PinjamanPage() {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [exporting, setExporting] = useState(false);                                  // G37-K
+  const [importing, setImporting] = useState(false);                                  // G40-1
   const [people, setPeople] = useState<Employee[]>([]);
   const [form, setForm] = useState(emptyForm(thisMonth()));
   const [runs, setRuns] = useState<LoanRun[]>([]);
@@ -81,7 +84,7 @@ export default function PinjamanPage() {
     } catch (err) { setError(readErrors(err).summary); }
   }, [showAll]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (adding && people.length === 0) hrApi.employees().then(setPeople).catch(() => undefined); }, [adding, people.length]);
+  useEffect(() => { if ((adding || importing) && people.length === 0) hrApi.employees().then(setPeople).catch(() => undefined); }, [adding, importing, people.length]);
 
   const act = async (fn: () => Promise<unknown>, text: string) => {
     setBusy(true); setError(null); setDone(null);
@@ -128,6 +131,10 @@ export default function PinjamanPage() {
                   style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <Download size={15} /> Unduh Excel
           </button>
+          <button className="btn-ghost" onClick={() => setImporting(!importing)} aria-expanded={importing}
+                  style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Upload size={15} /> Upload buku pinjaman
+          </button>
           <button className="btn-rust" onClick={() => { if (!adding) setForm(emptyForm(openRun?.month ?? thisMonth())); setEdit(null); setAdding(!adding); }}
                   style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <Plus size={15} /> Pinjaman baru
@@ -137,6 +144,7 @@ export default function PinjamanPage() {
 
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
       {exporting && <KasbonExport onClose={() => setExporting(false)} />}
+      {importing && <LoanBookImport people={people} onClose={() => setImporting(false)} onSaved={load} />}
       <KasbonRequests onChanged={load} />{/* G29-3: pengajuan dari HP; a hand-over adds a kasbon below */}
       {done && (
         <div className="card" style={{ padding: "10px 14px", marginBottom: 12, background: "var(--workshop-lt)", color: "var(--workshop)", fontWeight: 700, display: "flex" }}>
@@ -262,7 +270,8 @@ export default function PinjamanPage() {
                   <tr key={l.id}>
                     <td style={{ whiteSpace: "nowrap" }}><div style={{ fontWeight: 600 }}>{l.employee.full_name}</div>
                       <div className="mono" style={{ fontSize: 12, color: "var(--steel)" }}>{l.employee.employee_no}</div></td>
-                    <td style={{ fontSize: 13 }}>{l.kasbon ? "Kasbon" : "Cicilan"}{l.note ? ` · ${l.note}` : ""}</td>
+                    <td style={{ fontSize: 13 }}>{l.kasbon ? "Kasbon" : "Cicilan"}{l.note ? ` · ${l.note}` : ""}
+                      {l.from_book && <div style={{ fontSize: 11.5, color: "var(--steel)" }}>{l.from_book}</div>}</td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{rupiah(l.original_amount ?? l.amount)}
                       {l.original_amount && Number(l.original_amount) !== Number(l.amount) && (
                         <div style={{ fontSize: 12, color: "var(--steel)" }}>{l.kasbon ? `disetujui ${rupiah(l.amount)}` : `sisa saat dicatat ${rupiah(l.amount)}`}</div>

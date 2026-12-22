@@ -18,6 +18,8 @@ from apps.payroll.production import HrProductionDayView, HrProductionDeleteView,
 from apps.payroll.loan_views import LoanDetailView, LoanListView                            # G13 part 2
 from apps.payroll.kasbon import HrKasbonDecideView, HrKasbonListView, HrKasbonPayView        # G29-1
 from apps.payroll.kasbon_export import KasbonExportPeriodsView, KasbonExportView                 # G37-K
+from apps.payroll.loan_book_views import (LoanBookTemplateView, LoanBookUndoView, LoanBookUploadsView,   # G40-1
+                                          LoanBookView)
 from apps.payroll.law_check import LawCheckView                                            # G18-1
 from apps.payroll.opening_views import OpeningImportView, OpeningListView                  # G16-2
 from apps.payroll.final_pay_views import (FinalPayAttachView, FinalPayDetailView,               # G16-4
@@ -153,6 +155,10 @@ urlpatterns = [
     path("payroll/final-pay/<uuid:pk>/attach/",                  FinalPayAttachView.as_view(),  name="hr-payroll-final-pay-attach"),
     path("payroll/loans/",                                       LoanListView.as_view(),       name="hr-payroll-loans"),
     path("payroll/loans/<uuid:pk>/",                             LoanDetailView.as_view(),     name="hr-payroll-loan"),
+    path("payroll/loans/book/",                                  LoanBookView.as_view(),       name="hr-payroll-loan-book"),           # G40-1
+    path("payroll/loans/book/template/",                         LoanBookTemplateView.as_view(), name="hr-payroll-loan-book-template"),
+    path("payroll/loans/book/uploads/",                          LoanBookUploadsView.as_view(), name="hr-payroll-loan-book-uploads"),
+    path("payroll/loans/book/uploads/<uuid:pk>/undo/",           LoanBookUndoView.as_view(),   name="hr-payroll-loan-book-undo"),
     path("payroll/kasbon/",                                      HrKasbonListView.as_view(),   name="hr-payroll-kasbon"),       # G29-1
     path("payroll/kasbon/<uuid:pk>/decide/",                     HrKasbonDecideView.as_view(), name="hr-payroll-kasbon-decide"),
     path("payroll/kasbon/<uuid:pk>/pay/",                        HrKasbonPayView.as_view(),    name="hr-payroll-kasbon-pay"),

@@ -695,15 +695,18 @@ export default function SiapGajianPage() {
       <div className="card" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 6 }}>
         <div style={{ flex: 1, minWidth: 240, fontSize: 13.5 }}>
           {settled === steps ? <b>Semua langkah beres.</b> : <>Langkah yang belum beres <b>mengikuti aturan perusahaan</b>; payroll tetap bisa dihitung dan bisa dihitung ulang kapan saja.</>}
+          {staff && <div style={{ marginTop: 4 }}>Payroll dihitung HR. Sudah selesai meninjau? <b>Beri tahu HR.</b></div>}{/* G38-2b */}
           {data.import.short && (                                                             // G36-3
             <div style={{ color: "var(--hazard-dark)", marginTop: 4 }}><b>Data mesin baru sampai {dayText(data.import.until)}.</b> Tunggu file
               terakhir sebelum menghitung payroll: hari tanpa data terpotong sebagai tidak hadir.</div>
           )}
         </div>
-        <Link href={data.run ? `/dashboard/payroll/run?id=${data.run.id}` : "/dashboard/payroll"} className="btn-rust"
-              style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 6 }}>
-          {data.run ? `Buka ${data.run.name}` : `Hitung payroll ${data.label}`} <ArrowRight size={15} />
-        </Link>
+        {!staff && (                                                                          /* G38-2b: payroll is HR's */
+          <Link href={data.run ? `/dashboard/payroll/run?id=${data.run.id}` : "/dashboard/payroll"} className="btn-rust"
+                style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 6 }}>
+            {data.run ? `Buka ${data.run.name}` : `Hitung payroll ${data.label}`} <ArrowRight size={15} />
+          </Link>
+        )}
       </div>
 
       {importing && <FingerprintImport onClose={() => setImporting(false)} onDone={() => load()} />}

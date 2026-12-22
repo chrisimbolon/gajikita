@@ -194,6 +194,12 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>Tolak</b>: tulis alasannya; karyawan membacanya di HP.</li>
           <li><b>Untuk finance</b>: klik <b>Unduh Excel</b>, pilih periode. Isinya yang disetujui / dicairkan di periode itu
             (dan yang dicatat HR), dengan kolom tanda tangan. Tanpa gaji, NIK, atau nomor rekening.</li>
+          <li><b>Pindah dari buku Excel</b>: klik <b>Upload buku pinjaman</b> dan pilih buku pinjaman HR apa adanya (atau
+            <b> Unduh template SeeGaji</b>). Pilih bulannya: <b>belum digaji</b> (sisa lama + kasbon bulan itu dipotong di
+            payroll bulan itu) atau <b>sudah digaji</b> (hanya sisanya, mulai bulan berikutnya). Periksa pratinjau dan
+            cocokkan totalnya dengan Excel, lalu <b>Simpan</b>. Upload yang sama dua kali tidak menggandakan apa pun, dan
+            upload terakhir bisa <b>Diurungkan</b> selama payroll-nya belum dikunci. Kolom yang tidak dikenal dipilih
+            sekali di <b>Pilih kolom</b>; gaji, rekening dan NIK tidak pernah dibaca.</li>
         </Steps>
         <Note>Pinjaman cicilan (jumlah besar) dicatat HR sendiri: <b>Pinjaman &amp; kasbon → Pinjaman baru</b>.
           Payroll memotong cicilannya setiap bulan dan slip menampilkan sisa pinjaman.</Note>

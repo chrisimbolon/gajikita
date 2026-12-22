@@ -374,6 +374,7 @@ export interface Loan {
   history: { run: string; amount: string; locked: boolean }[];
   plan: string;                    // G17-9: "Berikutnya 6× Rp 300.000 + 1× Rp 100.000, lunas Mei 2027"
   original_amount: string | null;  // G17-9: the full loan / what a kasbon asked for (reading only)
+  from_book?: string | null;       // G40-1: "Dari buku Excel <file>"
 }
 export interface LoanRun { month: string; name: string; locked: boolean }
 export interface LoanOpenRun { run: string; name: string; month: string }
@@ -390,6 +391,70 @@ export const loanApi = {
                                        run?: string; this_month?: string; action?: "cancel" }): Promise<Loan> {
     const { data } = await api.patch(`/api/hr/payroll/loans/${id}/`, body, { timeout: 120000 });
     return data.loan;
+  },
+};
+
+// G40-1: "Upload buku pinjaman". Mirrors backend/apps/payroll/loan_book.py + loan_book_views.py.
+export type BookField = "employee_no" | "name" | "old" | "asked" | "approved" | "deducted" | "remaining" | "installment" | "note";
+export type BookStatus = "baru" | "berubah" | "sama" | "lunas" | "kosong" | "cek" | "isi" | "nama" | "error" | "lewati";
+export interface BookPerson { id: string; employee_no: string; full_name: string }
+export interface BookRow {
+  row: number;
+  file: { name: string; employee_no: string; note: string } & Partial<Record<BookField, string | null>>;
+  employee: BookPerson | null; match: "no" | "exact" | "mirip" | "chosen" | "ambiguous" | "none"; candidates: BookPerson[];
+  status: BookStatus; text: string; warnings: string[]; needs: ("installment" | "installment_new")[];
+  needs_optional?: "installment"[];
+  book: { owed: string; running: string; new: string; deduct: string | null } | null;
+  seegaji: { owed: string; deduct: string } | null;
+}
+export interface BookChoice { employee?: string; installment?: string; installment_new?: string }
+export interface BookOptions {
+  sheet?: string; header_row?: number; columns?: Partial<Record<BookField, number>>; month?: string; paid?: boolean;
+  rows?: Record<string, BookChoice>; remember?: boolean;
+}
+export interface BookUpload {
+  id: string; file: string; sheet: string; kind: string; book_month: string | null; book_label: string | null; paid: boolean;
+  start_label: string; at: string; by: string; created: number; updated: number; typed: number;
+  undone: boolean; undone_at: string | null; can_undo: boolean; why_not: string | null;
+}
+export interface BookResult {
+  success: boolean; file: string; checksum: string; saved: boolean; message?: string;
+  sheets: string[]; sheet: string; header_row: number | null; head_rows: { row: number; text: string }[];
+  headers: { index: number; letter: string; title: string }[];
+  columns: Partial<Record<BookField, number>>; recognised: Partial<Record<BookField, number>>;
+  fields: { key: BookField; label: string }[]; kind: "monthly" | "balance" | null; remembered: boolean;
+  detected_month?: string | null; month?: string; month_label?: string; paid?: boolean; paid_suggested?: boolean;
+  start_month?: string; start_label?: string; open_month?: string; locked_months?: string[];
+  rows: BookRow[]; counts: Partial<Record<BookStatus, number>>; will_save?: number;
+  totals: { owed_file: string; owed_seegaji: string; match: boolean;
+            others: (BookPerson & { owed: string; loans: number })[] } | null;
+  problem: string | null; upload?: BookUpload;
+}
+export const loanBookApi = {
+  async run(file: File, options: BookOptions, commit = false, checksum?: string): Promise<BookResult> {
+    const f = new FormData();
+    f.append("file", file, file.name);
+    f.append("commit", commit ? "1" : "0");
+    f.append("options", JSON.stringify(options));
+    if (checksum) f.append("checksum", checksum);
+    const { data } = await api.post("/api/hr/payroll/loans/book/", f, { timeout: 300000 });
+    return data;
+  },
+  async template(month?: string): Promise<void> {
+    const { data } = await api.get("/api/hr/payroll/loans/book/template/", { params: month ? { month } : {}, responseType: "blob", timeout: 120000 });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(data as Blob);
+    link.download = `Buku_pinjaman_SeeGaji${month ? `_${month}` : ""}.xlsx`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  },
+  async uploads(): Promise<BookUpload[]> {
+    const { data } = await api.get("/api/hr/payroll/loans/book/uploads/");
+    return data.uploads;
+  },
+  async undo(id: string): Promise<{ message: string; upload: BookUpload }> {
+    const { data } = await api.post(`/api/hr/payroll/loans/book/uploads/${id}/undo/`, {}, { timeout: 120000 });
+    return data;
   },
 };
 

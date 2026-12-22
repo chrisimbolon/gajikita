@@ -111,6 +111,7 @@ def describe(loan):
         "this_month": ({"run": str(draft.line.run_id), "run_name": draft.line.run.name, "amount": _money(draft.amount)}
                        if draft else None),
         "history": [{"run": i.line.run.name, "amount": _money(i.amount), "locked": i.line.run.is_locked} for i in reps],
+        "from_book": (f"Dari buku Excel {loan.book_upload.file_name}" if loan.book_upload_id else None),   # G40-1
     }
 
 
@@ -118,7 +119,7 @@ class LoanListView(APIView):
     permission_classes = [IsCompanyHR]
 
     def get(self, request):
-        qs = (EmployeeLoan.objects.filter(organization=request.hr_org).select_related("employee")
+        qs = (EmployeeLoan.objects.filter(organization=request.hr_org).select_related("employee", "book_upload")
               .order_by("employee__full_name", "start_month"))
         rows = [describe(l) for l in qs]
         if request.query_params.get("show") != "all":

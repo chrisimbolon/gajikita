@@ -70,6 +70,9 @@ class PayrollSettings(TenantScopedModel):
     # G29-1 (Anthony, WA 9 Des 2026: "Boleh"): pengajuan kasbon dari HP, switched OFF by default. See kasbon_rules.py.
     kasbon_requests   = models.JSONField(default=dict, blank=True, verbose_name="Pengajuan kasbon dari HP",
                                          help_text='{"enabled": false, "approver": "hr", ...}, see kasbon_rules.py')
+    # G40-1: the columns HR picked once for its own loan book ("Ingat pilihan ini"), by header title, see loan_book.py
+    loan_book_columns = models.JSONField(default=dict, blank=True, verbose_name="Kolom buku pinjaman (Excel)",
+                                         help_text='{"name": "karyawan", "remaining": "saldo hutang", ...}')
     piece_rates       = models.JSONField(default=list, blank=True, verbose_name="Tarif per satuan",
                                          help_text='[{"code": "kubikasi_tm", "label": "Kubikasi TM", "unit": "m3", '
                                                    '"rate": "6000.00"}], see piece_rates.py')
@@ -287,6 +290,33 @@ class PayRunItem(TenantScopedModel):
         return self.line.organization if self.line_id else None
 
 
+class LoanBookUpload(TenantScopedModel):
+    """G40-1 (22 Des 2026): one "Upload buku pinjaman" that was saved: what it did, so it can be shown and undone.
+    `changes` (see loan_book.py): [{"t": "create", "loan": id, "after": {...}}, {"t": "update", "loan": id,
+    "before": {...}, "after": {...}}, {"t": "typed", "line": id, ...item}] — "typed" = a Pinjaman item HR had typed
+    by hand in the draft payroll, replaced by the book."""
+    id          = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    file_name   = models.CharField(max_length=200)
+    checksum    = models.CharField(max_length=64)
+    sheet       = models.CharField(max_length=100, blank=True, default="")
+    kind        = models.CharField(max_length=10)                    # "monthly" | "balance"
+    book_month  = models.DateField(null=True, blank=True, verbose_name="Buku bulan")
+    paid        = models.BooleanField(default=False, verbose_name="Bulan buku sudah digaji")
+    start_month = models.DateField(verbose_name="Mulai berlaku di payroll bulan")
+    summary     = models.JSONField(default=dict, blank=True)
+    changes     = models.JSONField(default=list, blank=True)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    undone_by   = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    undone_at   = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Upload buku pinjaman"
+        ordering = ["-uploaded_at"]
+
+
 class EmployeeLoan(TenantScopedModel):
     """G13 part 2 (15 Nov 2026): a loan or kasbon, entered once. See loans.py."""
     class Status(models.TextChoices):
@@ -308,6 +338,8 @@ class EmployeeLoan(TenantScopedModel):
     created_by  = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                     related_name="+")
     created_at  = models.DateTimeField(auto_now_add=True)
+    book_upload = models.ForeignKey(LoanBookUpload, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="loans", verbose_name="Dari upload buku pinjaman")   # G40-1
 
     class Meta:
         verbose_name = verbose_name_plural = "Pinjaman karyawan"
