@@ -22,6 +22,13 @@ G37-2 (21 Des 2026), changing a login e-mail safely (authentication/email_change
                                   All or nothing: a refused e-mail changes nothing.
   PATCH ... cancel_email          the pending change stops; the list shows "Email baru belum dikonfirmasi".
 
+G38-1 (22 Des 2026), "Staf HR (tanpa uang)" (role "staff"; what it may open: organizations/permissions.py):
+  POST  ... {..., role: "staff", employee: <id>}   a Staf HR is always tied to their own employee record (active,
+                                  in this company, not already tied to another office login)
+  PATCH ... set_role {role: "staff", employee?}    the record is needed the same way (kept when already tied)
+  PATCH ... set_employee {employee}                tie a Staf HR to another record (a mistake, or the old one deleted)
+  GET   ... "employee_options": active employees not tied to an office login yet (name and No. only)
+
 Who: an active owner or admin. An owner may add or change admin and hr; an admin only hr. Nobody changes or
 switches off themselves or the owner here. A new user or a reset gets a temporary password that must be changed at
 first login; switching someone off or resetting them signs them out of every device. Every change goes to the audit log.
@@ -40,8 +47,46 @@ from apps.core.audit import record_audit
 
 from .models import OrganizationMembership
 
-ROLE_LABELS = {"owner": "Pemilik", "admin": "Admin", "hr": "HR"}
-ASSIGNABLE = {"owner": ("admin", "hr"), "admin": ("hr",)}
+ROLE_LABELS = {"owner": "Pemilik", "admin": "Admin", "hr": "HR", "staff": "Staf HR"}
+ASSIGNABLE = {"owner": ("admin", "hr", "staff"), "admin": ("hr", "staff")}                  # G38-1: + Staf HR
+NEEDS_EMPLOYEE = "Pilih data karyawan orang ini. Staf HR selalu terhubung ke data karyawannya sendiri."
+
+
+def _employee_for(org, raw, membership=None):
+    """G38-1: (Employee, None) or (None, the problem). Active, in this company, not tied to another office login."""
+    from apps.employees.models import Employee
+    if not raw:
+        return None, NEEDS_EMPLOYEE
+    emp = Employee.objects.filter(organization=org, pk=str(raw)).first() if _uuid(raw) else None
+    if emp is None:
+        return None, "Data karyawan tidak ditemukan."
+    if emp.status != Employee.Status.ACTIVE:
+        return None, f"{emp.full_name} sudah keluar; pilih karyawan yang aktif."
+    taken = OrganizationMembership.objects.filter(organization=org, employee=emp, is_active=True)
+    if membership is not None:
+        taken = taken.exclude(pk=membership.pk)
+    other = taken.select_related("user").first()
+    if other is not None:
+        return None, f"{emp.full_name} sudah terhubung ke login {other.user.full_name}."
+    return emp, None
+
+
+def _uuid(raw):
+    import uuid
+    try:
+        uuid.UUID(str(raw))
+        return True
+    except ValueError:
+        return False
+
+
+def _employee_options(org):
+    from apps.employees.models import Employee
+    tied = (OrganizationMembership.objects.filter(organization=org, is_active=True, employee__isnull=False)
+            .values_list("employee_id", flat=True))
+    return [{"id": str(e.pk), "full_name": e.full_name, "employee_no": e.employee_no}
+            for e in Employee.objects.filter(organization=org, status=Employee.Status.ACTIVE).exclude(pk__in=tied)
+            .order_by("full_name")]
 
 
 def _manager(user):
@@ -56,7 +101,10 @@ def _row(m, me):
     if not u.has_usable_password():
         link = L.open_link(u, AccountLink.Purpose.INVITE)
         invite = {"open": link is not None, "expires_at": link.expires_at.isoformat() if link else None}
+    emp = m.employee                                                                    # G38-1
     return {"id": str(m.pk), "role": m.role, "role_label": ROLE_LABELS.get(m.role, m.role), "is_active": m.is_active,
+            "employee": ({"id": str(emp.pk), "full_name": emp.full_name, "employee_no": emp.employee_no}
+                         if emp is not None else None),
             "is_me": u.pk == me.pk,
             "user": {"id": str(u.pk), "email": u.email, "full_name": u.full_name, "phone": u.phone,
                      "last_login": u.last_login.isoformat() if u.last_login else None,
@@ -80,10 +128,11 @@ class MembersView(APIView):
         me = _manager(request.user)
         if not me:
             return _denied()
-        rows = (OrganizationMembership.objects.filter(organization=me.organization).select_related("user")
+        rows = (OrganizationMembership.objects.filter(organization=me.organization).select_related("user", "employee")
                 .exclude(user__role=CustomUser.Role.EMPLOYEE).order_by("-is_active", "user__full_name"))
         return Response({"success": True, "my_role": me.role, "can_assign": list(ASSIGNABLE[me.role]),
-                         "members": [_row(m, request.user) for m in rows]})
+                         "members": [_row(m, request.user) for m in rows],
+                         "employee_options": _employee_options(me.organization)})              # G38-1
 
     def post(self, request):
         me = _manager(request.user)
@@ -100,6 +149,11 @@ class MembersView(APIView):
             return _bad(f"Peran {ROLE_LABELS.get(role, role)} tidak bisa diberikan oleh {ROLE_LABELS[me.role]}.")
         if CustomUser.objects.filter(email__iexact=email).exists():
             return _bad("Email ini sudah dipakai akun lain. Pakai email lain.")
+        emp = None
+        if role == "staff":                                                              # G38-1
+            emp, problem = _employee_for(me.organization, request.data.get("employee"))
+            if problem:
+                return _bad(problem)
         invite = request.data.get("invite") is True                                     # G37-1
         password = None if invite else temp_password()
         try:
@@ -109,9 +163,11 @@ class MembersView(APIView):
                 user = CustomUser.objects.create_user(email=email, password=password, full_name=name,
                                                       phone=(request.data.get("phone") or "").strip(),
                                                       role=CustomUser.Role.OWNER, must_change_password=not invite)
-                m = OrganizationMembership.objects.create(organization=me.organization, user=user, role=role, is_active=True)
+                m = OrganizationMembership.objects.create(organization=me.organization, user=user, role=role, is_active=True,
+                                                          employee=emp)
                 record_audit(organization=me.organization, actor=request.user, action="user.add", target=m,
                              summary=f"Pengguna baru {name} ({ROLE_LABELS[role]}), {email}"
+                                     + (f", data karyawan {emp.full_name} ({emp.employee_no})" if emp else "")
                                      + (", diundang lewat email" if invite else ""))
                 sent = L.send_invite(m, request.user) if invite else None              # refused -> nobody is saved
         except L.LinkError as err:
@@ -242,9 +298,26 @@ class MemberView(APIView):
                 if role not in ASSIGNABLE[me.role]:
                     return _bad(f"Peran {ROLE_LABELS.get(role, role)} tidak bisa diberikan oleh {ROLE_LABELS[me.role]}.")
                 before = m.role
+                fields = ["role"]
+                if role == "staff":                                                      # G38-1: tied to a record
+                    raw = request.data.get("employee") or (str(m.employee_id) if m.employee_id else None)
+                    emp, problem = _employee_for(me.organization, raw, m)
+                    if problem:
+                        return _bad(problem)
+                    m.employee = emp
+                    fields.append("employee")
                 m.role = role
-                m.save(update_fields=["role"])
+                m.save(update_fields=fields)
                 summary = f"Peran {user.full_name}: {ROLE_LABELS[before]} → {ROLE_LABELS[role]}"
+            elif action == "set_employee":                                               # G38-1
+                if m.role != "staff":
+                    return _bad("Data karyawan hanya dihubungkan untuk Staf HR.")
+                emp, problem = _employee_for(me.organization, request.data.get("employee"), m)
+                if problem:
+                    return _bad(problem)
+                m.employee = emp
+                m.save(update_fields=["employee"])
+                summary = f"{user.full_name} (Staf HR) dihubungkan ke data karyawan {emp.full_name} ({emp.employee_no})"
             else:
                 return _bad("Aksi tidak dikenal.")
             record_audit(organization=me.organization, actor=request.user, action=f"user.{action}", target=m,

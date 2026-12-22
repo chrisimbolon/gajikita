@@ -131,7 +131,7 @@ class InviteTests(base.UsersTests):
         self.assertEqual(self.client.get(MEMBERS).data["my_role"], "admin")
         self.act(adm["member"]["id"], "make_owner", password=base.OWNER["password"], expect=status.HTTP_403_FORBIDDEN)
         self.login("andi@contoh.id", "Andi-Kantor-88")
-        self.assertEqual(self.client.get(MEMBERS).data["can_assign"], ["admin", "hr"])
+        self.assertEqual(self.client.get(MEMBERS).data["can_assign"], ["admin", "hr", "staff"])        # G38-1
         self.assertTrue(AuditEntry.objects.filter(action="user.make_owner").exists())
 
     def test_admin_may_not_hand_over_or_edit_an_admin(self):

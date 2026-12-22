@@ -99,7 +99,7 @@ class UsersTests(APITestCase):
         self.add(email="ani@contoh.id", role="admin", expect=status.HTTP_400_BAD_REQUEST)
         self.act(owner_row.pk, "deactivate", expect=status.HTTP_403_FORBIDDEN)
         listing = self.client.get(MEMBERS).data
-        self.assertEqual((listing["my_role"], listing["can_assign"]), ("admin", ["hr"]))
+        self.assertEqual((listing["my_role"], listing["can_assign"]), ("admin", ["hr", "staff"]))            # G38-1: + Staf HR
         self.assertEqual(len(listing["members"]), 4)
         # plain HR cannot open the page
         tono = CustomUser.objects.get(email="tono@contoh.id")
