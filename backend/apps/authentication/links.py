@@ -20,6 +20,8 @@ The rules of an invitation:
   - a new link voids the older ones; a used, voided or expired link, a switched-off person or a cancelled
     membership is refused with the same calm sentence;
   - the audit log records who invited whom, to which (masked) address; never the token.
+
+G37-2: the same links confirm a new login e-mail (purpose "email"); see email_change.py.
 """
 import hashlib
 import secrets
@@ -84,8 +86,12 @@ def open_link(user, purpose):
     return _open(AccountLink.objects.filter(user=user, purpose=purpose)).order_by("-created_at").first()
 
 
-def void_all(user):
-    _open(AccountLink.objects.filter(user=user)).update(voided_at=timezone.now())
+def void_all(user, purpose=None):
+    """Every open link of this person stops working (G37-2: or only those of one kind)."""
+    qs = AccountLink.objects.filter(user=user)
+    if purpose:
+        qs = qs.filter(purpose=purpose)
+    _open(qs).update(voided_at=timezone.now())
 
 
 def invite_url(raw):
@@ -129,9 +135,10 @@ def _invite_message(membership, by, raw, expires_at):
     return msg
 
 
-def send_invite(membership, by):
+def send_invite(membership, by, gap=True):
     """Make a fresh link and e-mail it; raise LinkError when not possible. Call inside the caller's atomic block
-    when the person is created in the same request, so a refused e-mail also undoes the new person."""
+    when the person is created in the same request, so a refused e-mail also undoes the new person.
+    gap=False (G37-2): the address was just corrected, so the one-minute wait (one inbox, not spammed) does not apply."""
     from apps.employees.pin_email import _deliver, email_ready, mask_email
     user = membership.user
     if user.has_usable_password():
@@ -139,7 +146,7 @@ def send_invite(membership, by):
     if not email_ready():
         raise LinkError("Pengiriman email belum diatur di server. Hubungi admin SeeGaji.", status.HTTP_503_SERVICE_UNAVAILABLE)
     last = AccountLink.objects.filter(user=user, purpose=AccountLink.Purpose.INVITE).order_by("-created_at").first()
-    if last and last.created_at > timezone.now() - timedelta(seconds=RESEND_GAP_SECONDS):
+    if gap and last and last.created_at > timezone.now() - timedelta(seconds=RESEND_GAP_SECONDS):
         raise LinkError("Undangan baru saja dikirim. Tunggu 1 menit sebelum mengirim lagi.", status.HTTP_429_TOO_MANY_REQUESTS)
     try:
         with transaction.atomic():
