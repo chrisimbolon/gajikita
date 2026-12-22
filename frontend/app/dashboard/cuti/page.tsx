@@ -21,6 +21,8 @@ import { useView } from "@/lib/useView";                                        
 import { AlertTriangle, ChevronLeft, FilePlus2, Info, Loader2, Paperclip, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { isStaff } from "@/lib/staff";                                                        // G38-1
 
 const TABS: { key: LeaveTab; label: string }[] = [
   { key: "pending", label: "Menunggu" },
@@ -367,6 +369,7 @@ export default function CutiPage() {
 }
 
 function CutiTable() {
+  const staff = isStaff(useAuth().orgRole);                                                 // G38-1
   const [tab, setTab] = useState<LeaveTab>("pending");
   const [q, setQ] = useState("");
   const [data, setData] = useState<HrLeaveList | null>(null);
@@ -428,7 +431,7 @@ function CutiTable() {
             sebagai cuti, bukan tidak hadir.
             {data?.sick_needs_hr && " Sakit dari HP: setelah atasan setuju, HR memeriksa surat dokter asli (tanpa surat dokter = tidak dibayar)."}
           </p>
-          <Link href="/dashboard/cuti/pengaturan" style={{ fontSize: 13.5, fontWeight: 600 }}>Pengaturan cuti →</Link>
+          {!staff && <Link href="/dashboard/cuti/pengaturan" style={{ fontSize: 13.5, fontWeight: 600 }}>Pengaturan cuti →</Link>}
         </div>
         <button className="btn-rust" onClick={() => setPaper(true)} disabled={!data}
                 style={{ display: "flex", alignItems: "center", gap: 6 }}><FilePlus2 size={16} /> Catat formulir</button>

@@ -10,6 +10,8 @@
 // G37-2 (21 Des 2026): "Ganti email". Someone with a password gets a one-time link at the NEW address; the e-mail
 // changes when it is pressed ("Email baru belum dikonfirmasi" until then, can be cancelled). Someone still invited
 // gets the address corrected at once and a fresh invitation (the old one stops working).
+// G38-1 (22 Des 2026): the role "Staf HR (tanpa uang)", always tied to that person's own employee record ("Data
+// karyawan orang ini"), so whatever is about themselves is decided by HR. Choosing the role on a row asks for it.
 // =============================================================================
 import { readErrors } from "@/lib/api/hr";
 import { InviteSent, Member, MemberAction, MemberList, MemberRole, ROLE_LABELS, usersApi } from "@/lib/api/users";
@@ -58,11 +60,22 @@ function Sent({ who, sent, onClose }: { who: string; sent: InviteSent; onClose: 
 
 const small: React.CSSProperties = { padding: "5px 9px", fontSize: 12.5 };
 
+/** G38-1: why a Staf HR needs their own employee record. */
+function StaffNote() {
+  return (
+    <div style={{ background: "var(--paper)", borderRadius: 10, padding: "10px 12px", fontSize: 13, margin: "10px 0 0", maxWidth: 620 }}>
+      Dengan data ini, SeeGaji tahu mana absensi dan pengajuan miliknya sendiri. <b>Staf HR tidak bisa memutuskan absensi,
+      izin, atau cuti untuk dirinya sendiri</b>, dan tidak melihat gaji, upah, rekening, BPJS, pajak, kasbon maupun payroll.
+    </div>
+  );
+}
+
 export default function UsersPage() {
   const [data, setData] = useState<MemberList | null>(null);
   const [denied, setDenied] = useState("");
-  const [form, setForm] = useState<{ email: string; full_name: string; phone: string; role: MemberRole }>(
-    { email: "", full_name: "", phone: "", role: "hr" });
+  const [form, setForm] = useState<{ email: string; full_name: string; phone: string; role: MemberRole; employee: string }>(
+    { email: "", full_name: "", phone: "", role: "hr", employee: "" });
+  const [linking, setLinking] = useState<{ id: string; employee: string; makeStaff: boolean } | null>(null);   // G38-1
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [shown, setShown] = useState<{ who: string; password: string } | null>(null);
@@ -84,10 +97,11 @@ export default function UsersPage() {
     setShown(null);
     setSent(null);
     try {
-      const res = await usersApi.add({ ...form, email: form.email.trim(), full_name: form.full_name.trim(), invite });
+      const res = await usersApi.add({ ...form, email: form.email.trim(), full_name: form.full_name.trim(), invite,
+                                       employee: form.role === "staff" ? form.employee : undefined });
       if (res.temp_password) setShown({ who: res.member.user.full_name, password: res.temp_password });
       if (res.invite) setSent({ who: res.member.user.full_name, sent: res.invite });
-      setForm({ email: "", full_name: "", phone: "", role: "hr" });
+      setForm({ email: "", full_name: "", phone: "", role: "hr", employee: "" });
       await load();
     } catch (err) {
       setError(readErrors(err).summary || "Gagal menambah pengguna.");
@@ -104,7 +118,8 @@ export default function UsersPage() {
                   make_owner: `Serahkan pemilik perusahaan kepada ${m.user.full_name}? Anda menjadi Admin, dan hanya `
                               + `${m.user.full_name} yang bisa mengembalikannya.`,
                   cancel_email: `Batalkan ganti email ${m.user.full_name}? Tautan konfirmasinya langsung tidak berlaku.`,
-                  activate: "", set_role: "", resend_invite: "", edit: "", change_email: "" }[action];
+                  activate: "", set_role: "", resend_invite: "", edit: "", change_email: "",
+                  set_employee: "" }[action];                                              // G38-1b: no question
     if (ask && !window.confirm(ask)) return;
     setBusy(m.id + action);
     setError("");
@@ -115,6 +130,7 @@ export default function UsersPage() {
       const res = await usersApi.act(m.id, action, role, extra);
       if (res.email_change) setPending({ who: m.user.full_name, to: res.email_change.new_email, until: res.email_change.expires_at });
       if (action === "change_email") setEmailing(null);
+      if (action === "set_employee" || (action === "set_role" && role === "staff")) setLinking(null);   // G38-1
       if (res.temp_password) setShown({ who: m.user.full_name, password: res.temp_password });
       if (res.invite) setSent({ who: m.user.full_name, sent: res.invite });
       if (action === "edit") setEditing(null);
@@ -130,6 +146,7 @@ export default function UsersPage() {
   if (denied) return <div className="card">{denied}</div>;
   if (!data) return <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} />;
   const canTouch = (m: Member) => !m.is_me && data.can_assign.includes(m.role);
+  const options = data.employee_options ?? [];                                              // G38-1
   const heirs = data.my_role === "owner"                                                   // G37-1: who may become owner
     ? data.members.filter((m) => m.role === "admin" && m.is_active && !m.invite) : [];
 
@@ -171,23 +188,60 @@ export default function UsersPage() {
             <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} style={{ width: "100%" }} /></label>
           <label><div className="label">Peran</div>
             <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as MemberRole })} style={{ width: "100%" }}>
-              {data.can_assign.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+              {data.can_assign.map((r) => <option key={r} value={r}>{r === "staff" ? "Staf HR (tanpa uang)" : ROLE_LABELS[r]}</option>)}
             </select></label>
+          {form.role === "staff" && (                                                         /* G38-1 */
+            <label><div className="label">Data karyawan orang ini</div>
+              <select className="input" value={form.employee} style={{ width: "100%" }}
+                      onChange={(e) => { const o = options.find((x) => x.id === e.target.value);
+                                         setForm({ ...form, employee: e.target.value, full_name: form.full_name || o?.full_name || "" }); }}>
+                <option value="">Pilih…</option>
+                {options.map((o) => <option key={o.id} value={o.id}>{o.full_name} ({o.employee_no})</option>)}
+              </select></label>
+          )}
         </div>
+        {form.role === "staff" && <StaffNote />}
         <div style={{ fontSize: 12.5, color: "var(--steel)", margin: "8px 0 10px" }}>
-          HR: semua halaman kantor. Admin: sama dengan HR, ditambah mengatur pengguna HR. Orangnya menerima email dan
-          membuat password sendiri; tidak ada password yang dilihat orang lain.
+          HR: semua halaman kantor. Admin: sama dengan HR, ditambah mengatur pengguna HR. Staf HR: absensi, cuti dan data
+          karyawan, tanpa gaji dan uang. Orangnya menerima email dan membuat password sendiri; tidak ada password yang
+          dilihat orang lain.
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
-          <button className="btn-rust" disabled={busy === "add" || !form.email || !form.full_name}>
+          <button className="btn-rust" disabled={busy === "add" || !form.email || !form.full_name || (form.role === "staff" && !form.employee)}>
             {busy === "add" ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <Mail size={15} />} Kirim undangan
           </button>
-          <button type="button" className="btn-ghost" disabled={busy === "add" || !form.email || !form.full_name}
+          <button type="button" className="btn-ghost" disabled={busy === "add" || !form.email || !form.full_name || (form.role === "staff" && !form.employee)}
                   onClick={() => add(null, false)} style={{ fontSize: 13 }}>
             Tidak punya email? Buat password sementara
           </button>
         </div>
       </form>
+
+      {linking && (() => {                                                                   /* G38-1 */
+        const m = data.members.find((x) => x.id === linking.id);
+        if (!m) return null;
+        const choices = m.employee && !options.some((o) => o.id === m.employee!.id) ? [m.employee, ...options] : options;
+        return (
+          <form className="card" style={{ marginBottom: 14 }}
+                onSubmit={(e) => { e.preventDefault();
+                                   if (linking.makeStaff) act(m, "set_role", "staff", { employee: linking.employee });
+                                   else act(m, "set_employee", undefined, { employee: linking.employee }); }}>
+            <div style={{ fontWeight: 800, color: "var(--midnight)", marginBottom: 4 }}>
+              {linking.makeStaff ? `Jadikan ${m.user.full_name} Staf HR` : `Data karyawan ${m.user.full_name}`}</div>
+            <label style={{ display: "block", maxWidth: 360 }}><div className="label">Data karyawan orang ini</div>
+              <select className="input" value={linking.employee} onChange={(e) => setLinking({ ...linking, employee: e.target.value })}
+                      style={{ width: "100%" }}>
+                <option value="">Pilih…</option>
+                {choices.map((o) => <option key={o.id} value={o.id}>{o.full_name} ({o.employee_no})</option>)}
+              </select></label>
+            <StaffNote />
+            <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              <button className="btn-rust" disabled={!!busy || !linking.employee}>Simpan</button>
+              <button type="button" className="btn-ghost" onClick={() => setLinking(null)}>Batal</button>
+            </div>
+          </form>
+        );
+      })()}
 
       {editing && (                                                                          /* G37-1: Ubah */
         <form className="card" style={{ marginBottom: 14 }}
@@ -272,6 +326,18 @@ export default function UsersPage() {
                 <td>
                   <div style={{ fontWeight: 700 }}>{m.user.full_name}{m.is_me ? " (saya)" : ""}</div>
                   <div style={{ fontSize: 12.5, color: "var(--steel)" }}>{m.user.email}</div>
+                  {m.role === "staff" && (                                                          /* G38-1 */
+                    <div style={{ fontSize: 12.5, marginTop: 3 }}>
+                      {m.employee
+                        ? <>Data karyawan: <b>{m.employee.full_name}</b> ({m.employee.employee_no})</>
+                        : <span style={{ color: "var(--danger)", fontWeight: 700 }}>Belum terhubung ke data karyawan: belum bisa membuka apa pun</span>}
+                      {canTouch(m) && (
+                        <button className="btn-ghost" disabled={!!busy} style={{ padding: "2px 7px", fontSize: 12, marginLeft: 6 }}
+                                onClick={() => setLinking({ id: m.id, employee: m.employee?.id ?? "", makeStaff: false })}>
+                          {m.employee ? "Ganti" : "Hubungkan"}</button>
+                      )}
+                    </div>
+                  )}
                   {m.email_change && (                                                              /* G37-2 */
                     <div style={{ fontSize: 12.5, marginTop: 3 }}>
                       <span style={{ color: "var(--steel)" }}>→ </span><b>{m.email_change.new_email}</b>{" "}
@@ -287,7 +353,9 @@ export default function UsersPage() {
                 <td>
                   {canTouch(m) && m.is_active && data.can_assign.length > 1 ? (
                     <select className="input" value={m.role} disabled={!!busy}
-                            onChange={(e) => act(m, "set_role", e.target.value as MemberRole)} style={{ padding: "4px 8px" }}>
+                            onChange={(e) => { const r = e.target.value as MemberRole;                 /* G38-1 */
+                                               if (r === "staff" && !m.employee) setLinking({ id: m.id, employee: "", makeStaff: true });
+                                               else act(m, "set_role", r); }} style={{ padding: "4px 8px" }}>
                       {data.can_assign.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                     </select>
                   ) : m.role_label}

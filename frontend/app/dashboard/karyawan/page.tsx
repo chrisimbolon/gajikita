@@ -3,6 +3,9 @@
 // /dashboard/karyawan — HR's Employees page (G2b, 27 Oct 2026).
 // List + search on the left; a panel on the right to add or edit one
 // employee and to turn on their phone + PIN login.
+// G38-1 (22 Des 2026): a Staf HR (tanpa uang) sees the same page without money: no wage column, no pay / BPJS / tax /
+// bank / NIK / NPWP fields, no Excel import, no PIN on screen (only "Kirim PIN ke email"), no Ringkasan or Hak akhir.
+// A new person they add has no wage yet ("Upah belum diisi", for HR). The server refuses all of it anyway.
 // =============================================================================
 import {
   EMPLOYMENT_TYPE_LABEL, Employee, EmployeeInput, MEAL_RULE_OPTIONS, PAY_TYPE_LABEL, PTKP_OPTIONS, Shift, Site, hrApi, readErrors,
@@ -18,6 +21,14 @@ import { FileSpreadsheet, KeyRound, Loader2, Mail, Plus, Save, Search, X } from 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";                                                       // G16-4
 import { ringkasanHref } from "@/lib/api/ringkasan";                                // G21-2
+import { useAuth } from "@/context/AuthContext";
+import { isStaff } from "@/lib/staff";                                              // G38-1
+
+// G38-1: the only fields a Staf HR sends (backend STAFF_FIELDS minus the read-only ones)
+const STAFF_KEYS = ["employee_no", "full_name", "position", "gender", "join_date", "employment_type", "phone",
+                    "fingerprint_id", "probation_end_date", "sites", "default_site", "default_shift", "mandor"] as const;
+/** G38-1: the wage is still empty — HR has to fill it in before payroll. */
+const payMissing = (e: Employee) => e.status === "active" && (e.pay_missing ?? Number(e.base_rate || 0) <= 0);
 
 type Form = Omit<EmployeeInput, "end_date" | "probation_end_date"> & { end_date: string; probation_end_date: string };
 // G17-8.1: someone with a Tanggal keluar in the past has left, even while the status still says Aktif
@@ -71,6 +82,7 @@ function loginPill(e: Employee) {
 }
 
 export default function KaryawanPage() {
+  const staff = isStaff(useAuth().orgRole);                                        // G38-1
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -128,9 +140,11 @@ export default function KaryawanPage() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <button className="btn-ghost" onClick={() => setImporting(true)} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <FileSpreadsheet size={16} /> Import Excel
-          </button>
+          {!staff && (
+            <button className="btn-ghost" onClick={() => setImporting(true)} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <FileSpreadsheet size={16} /> Import Excel
+            </button>
+          )}
           <button className="btn-rust" onClick={() => setEditing("new")}><Plus size={16} /> Tambah Karyawan</button>
         </div>
       </div>
@@ -147,7 +161,7 @@ export default function KaryawanPage() {
                    placeholder="Cari nama, no. karyawan atau no. HP" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           {picked.size > 0 && (
-            <BulkBar picked={picked} employees={employees} onClear={() => setPicked(new Set())} onDone={load} onSlips={setSlips} />
+            <BulkBar picked={picked} employees={employees} onClear={() => setPicked(new Set())} onDone={load} onSlips={setSlips} staff={staff} />
           )}
           {loading ? (
             <div style={{ padding: 30, textAlign: "center", color: "var(--steel)" }}><Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /></div>
@@ -161,7 +175,7 @@ export default function KaryawanPage() {
                 <tr><th style={{ width: 34 }}>
                   <input type="checkbox" aria-label="Pilih semua yang tampil" checked={shown.length > 0 && shown.every((e) => picked.has(e.id))}
                          onChange={(ev) => setPicked(ev.target.checked ? new Set(shown.map((e) => e.id)) : new Set())} /></th>
-                  <th>No.</th><th>Nama</th>{!short && <th>Upah</th>}{!short && <th>Lokasi utama</th>}{!short && <th>Atasan</th>}<th>Login</th></tr>
+                  <th>No.</th><th>Nama</th>{!short && !staff && <th>Upah</th>}{!short && <th>Lokasi utama</th>}{!short && <th>Atasan</th>}<th>Login</th></tr>
               </thead>
               <tbody>
                 {shown.map((e) => (
@@ -179,9 +193,16 @@ export default function KaryawanPage() {
                           DL · {e.attendance_exempt.reason}
                         </span>
                       )}
-                      <Link href={ringkasanHref(e.id)} onClick={(ev) => ev.stopPropagation()} title="Ringkasan bulan ini (hari demi hari)"
-                            style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>Ringkasan</Link></td>
-                    {!short && <td style={{ fontSize: 13, whiteSpace: "nowrap" }}>{PAY_TYPE_LABEL[e.pay_type]} · {rupiah(e.base_rate)}</td>}
+                      {payMissing(e) && (                                                          /* G38-1 */
+                        <span style={{ marginLeft: 8, fontSize: 11.5, fontWeight: 700, padding: "1px 7px", borderRadius: 999,
+                                       background: "var(--hazard-light)", color: "var(--marigold-ink)", whiteSpace: "nowrap" }}>
+                          Upah belum diisi</span>
+                      )}
+                      {!staff && (
+                        <Link href={ringkasanHref(e.id)} onClick={(ev) => ev.stopPropagation()} title="Ringkasan bulan ini (hari demi hari)"
+                              style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>Ringkasan</Link>
+                      )}</td>
+                    {!short && !staff && <td style={{ fontSize: 13, whiteSpace: "nowrap" }}>{PAY_TYPE_LABEL[e.pay_type]} · {rupiah(e.base_rate)}</td>}
                     {!short && <td style={{ fontSize: 13 }}>{e.default_site ? siteName[e.default_site] ?? "-" : "-"}</td>}
                     {!short && <td style={{ fontSize: 13 }}>{e.mandor ? empName[e.mandor] ?? "-" : "-"}</td>}
                     <td style={{ whiteSpace: "nowrap" }}>{loginPill(e)}</td>
@@ -195,7 +216,7 @@ export default function KaryawanPage() {
         {editing && (
           <EmployeePanel key={editing === "new" ? "new" : editing.id} employee={editing === "new" ? null : editing}
                          employees={employees} sites={sites} shifts={shifts} machines={machines}
-                         onClose={() => setEditing(null)} onSaved={onSaved} />
+                         onClose={() => setEditing(null)} onSaved={onSaved} staff={staff} />
         )}
       </div>
     </div>
@@ -204,8 +225,9 @@ export default function KaryawanPage() {
 
 // ── G25-0 (29 Nov 2026): many people at once ──
 // The atasan (SPV) who will order their lembur and approve their izin (G25), and phone login with a sheet of PINs.
-function BulkBar({ picked, employees, onClear, onDone, onSlips }: {
+function BulkBar({ picked, employees, onClear, onDone, onSlips, staff = false }: {
   picked: Set<string>; employees: Employee[]; onClear: () => void; onDone: () => void; onSlips: (r: BulkPhoneResult) => void;
+  staff?: boolean;                                                                   // G38-1: no PIN sheet
 }) {
   const [atasan, setAtasan] = useState("");                    // "" = not chosen yet, "-" = remove the atasan
   const [reset, setReset] = useState(false);
@@ -253,11 +275,11 @@ function BulkBar({ picked, employees, onClear, onDone, onSlips }: {
           {options.map((e) => <option key={e.id} value={e.id}>{e.full_name} ({e.employee_no})</option>)}
         </select>
         <button className="btn-ghost" disabled={busy || !atasan} onClick={saveAtasan} style={{ padding: "5px 12px" }}>Atur atasan</button>
-        <span style={{ color: "var(--line)" }}>|</span>
-        <button className="btn-ghost" disabled={busy} onClick={phones} style={{ padding: "5px 12px", display: "flex", alignItems: "center", gap: 6 }}>
+        {!staff && <span style={{ color: "var(--line)" }}>|</span>}
+        {!staff && <button className="btn-ghost" disabled={busy} onClick={phones} style={{ padding: "5px 12px", display: "flex", alignItems: "center", gap: 6 }}>
           {busy ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <KeyRound size={14} />} Aktifkan HP
-        </button>
-        {withLogin > 0 && (
+        </button>}
+        {!staff && withLogin > 0 && (
           <label style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--steel)" }}>
             <input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} />
             PIN baru juga untuk {withLogin} yang sudah aktif
@@ -267,8 +289,8 @@ function BulkBar({ picked, employees, onClear, onDone, onSlips }: {
       </div>
       {msg && <div style={{ marginTop: 6, color: msg.ok ? "#2E7D4F" : "var(--danger)" }}>{msg.text}</div>}
       <div style={{ marginTop: 4, fontSize: 12, color: "var(--steel)" }}>
-        Atasan (SPV) nanti memberi perintah lembur dan menyetujui izin timnya lewat HP. PIN dibuat untuk yang punya No. HP dan
-        ditampilkan sekali untuk dicetak.
+        Atasan (SPV) nanti memberi perintah lembur dan menyetujui izin timnya lewat HP.
+        {!staff && " PIN dibuat untuk yang punya No. HP dan ditampilkan sekali untuk dicetak."}
       </div>
     </div>
   );
@@ -283,13 +305,14 @@ interface PanelProps {
   machines:  Machine[];
   onClose:   () => void;
   onSaved:   (e: Employee) => void;
+  staff?:    boolean;                                                           // G38-1: without money
 }
 
 type MachineIds = Record<string, string>;      // machine id -> this employee's ID on it ("" = none)
 const toMachineIds = (rows: Employee["machine_ids"] | undefined): MachineIds =>
   Object.fromEntries((rows ?? []).map((r) => [r.machine, r.fingerprint_id]));
 
-function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, onSaved }: PanelProps) {
+function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, onSaved, staff = false }: PanelProps) {
   const [form, setForm] = useState<Form>(employee ? fromEmployee(employee) : blank());
   const [mids, setMids] = useState<MachineIds>(toMachineIds(employee?.machine_ids));   // G12f.1b
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -305,8 +328,10 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
 
   const save = async () => {
     setSaving(true); setErrors({}); setSummary(null);
-    const body: Partial<EmployeeInput> = { ...form, end_date: form.end_date || null, probation_end_date: form.probation_end_date || null, bpjs_wage: form.bpjs_wage || null, base_rate: form.base_rate || "0",
+    const full: Partial<EmployeeInput> = { ...form, end_date: form.end_date || null, probation_end_date: form.probation_end_date || null, bpjs_wage: form.bpjs_wage || null, base_rate: form.base_rate || "0",
                                          fixed_allowance: form.fixed_allowance || "0", attendance_bonus: form.attendance_bonus || "0" };
+    // G38-1: a Staf HR sends only what they may change (anything else would be refused by the server)
+    const body: Partial<EmployeeInput> = staff ? Object.fromEntries(STAFF_KEYS.map((k) => [k, full[k]])) as Partial<EmployeeInput> : full;
     try {
       let emp = employee ? await hrApi.updateEmployee(employee.id, body) : await hrApi.createEmployee(body);
       setMoved(emp.shift_days_moved ?? 0);
@@ -405,26 +430,35 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
       {section("Data diri")}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
         {text("employee_no", "No. karyawan", { placeholder: "BWI-001" })}
-        {select("ptkp_status", "Status PTKP", PTKP_OPTIONS.map((p): [string, string] => [p, p]))}
+        {!staff && select("ptkp_status", "Status PTKP", PTKP_OPTIONS.map((p): [string, string] => [p, p]))}
       </div>
       {/* G16-2 */}
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, margin: "-4px 0 12px" }}>
-        <input type="checkbox" checked={!!form.ptkp_checked} onChange={(e) => set("ptkp_checked", e.target.checked)} />
-        Status PTKP sudah dicek <span style={{ color: "var(--steel)", fontSize: 12.5 }}>(per 1 Januari)</span>
-      </label>
+      {!staff && (
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, margin: "-4px 0 12px" }}>
+          <input type="checkbox" checked={!!form.ptkp_checked} onChange={(e) => set("ptkp_checked", e.target.checked)} />
+          Status PTKP sudah dicek <span style={{ color: "var(--steel)", fontSize: 12.5 }}>(per 1 Januari)</span>
+        </label>
+      )}
       {text("full_name", "Nama lengkap")}
       {select("gender", "Jenis kelamin", [["", "Belum diisi"], ["L", "Laki-laki"], ["P", "Perempuan"]])}
       {text("position", "Jabatan", { placeholder: "Driver TM" })}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
-        {text("nik", "NIK (KTP)", { inputMode: "numeric", maxLength: 16 })}
-        {npwp()}
-      </div>
+      {!staff && (
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
+          {text("nik", "NIK (KTP)", { inputMode: "numeric", maxLength: 16 })}
+          {npwp()}
+        </div>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
         {text("phone", "No. HP", { inputMode: "tel", placeholder: "0812 3456 7890" })}
         {text("fingerprint_id", machines.length ? `ID di ${MAIN_MACHINE_NAME}` : "ID mesin fingerprint", { placeholder: "mis. 15" })}
       </div>
       {/* G31-1: only for "Kirim PIN ke email"; never on reports */}
-      {text("email", "Email (untuk kirim PIN, boleh kosong)", { type: "email", inputMode: "email", autoComplete: "off", placeholder: "nama@gmail.com" })}
+      {staff ? (                                                                     /* G38-1: the PIN e-mail is HR's */
+        <div style={{ marginBottom: 12, fontSize: 13 }}>
+          <div className="label">Email (untuk kirim PIN)</div>
+          {employee?.email || "Belum diisi"} <span style={{ color: "var(--steel)" }}>· diisi atau diganti oleh HR</span>
+        </div>
+      ) : text("email", "Email (untuk kirim PIN, boleh kosong)", { type: "email", inputMode: "email", autoComplete: "off", placeholder: "nama@gmail.com" })}
       {machines.length > 0 && (
         <div style={{ marginBottom: 12 }}>
           <label className="label">ID di mesin lain</label>
@@ -444,7 +478,7 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
           </div>
         </div>
       )}
-      {employee && (
+      {employee && !staff && (                                                       /* G38-1: changes pay: HR */
         <ExemptionCard employeeId={employee.id}
                        onChanged={(current) => onSaved({ ...employee, attendance_exempt: current })} />
       )}
@@ -452,11 +486,17 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
       {section("Pekerjaan")}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
         {text("join_date", "Tanggal masuk", { type: "date" })}
-        {text("end_date", "Tanggal keluar", { type: "date" })}
+        {!staff && text("end_date", "Tanggal keluar", { type: "date" })}
         {text("probation_end_date", "Lolos magang / probation", { type: "date" })}
         {select("employment_type", "Hubungan kerja", Object.entries(EMPLOYMENT_TYPE_LABEL))}
-        {select("pay_type", "Jenis upah", Object.entries(PAY_TYPE_LABEL))}
+        {!staff && select("pay_type", "Jenis upah", Object.entries(PAY_TYPE_LABEL))}
       </div>
+      {staff && (                                                                    /* G38-1 */
+        <div style={{ fontSize: 12.5, color: "var(--steel)", margin: "-4px 0 12px" }}>
+          Upah, lembur, BPJS, pajak dan rekening diisi oleh HR.{employee && payMissing(employee) ? " Upah orang ini belum diisi." : ""}
+        </div>
+      )}
+      {!staff && (<>
       {money("base_rate", form.pay_type === "daily" ? "Upah per hari" : form.pay_type === "piece" ? "Tarif per pekerjaan" : "Gaji pokok sebulan")}
       {money("fixed_allowance", "Tunjangan tetap sebulan")}
       {(() => {                                                         // G18-0: a hint only, saving still works
@@ -531,6 +571,7 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
         Kalau hangus, slip gaji menulis alasannya.
       </div>
       {select("meal_rule", "Uang makan", MEAL_RULE_OPTIONS)}
+      </>)}
       {select("default_shift", "Shift utama", shifts.filter((s) => s.is_active || s.id === form.default_shift)
         .map((s): [string, string] => [s.id, `${s.name} (${hhmm(s.start_time)}-${hhmm(s.end_time)})`]), true)}
       {select("default_site", "Lokasi utama", activeSites.map((s): [string, string] => [s.id, s.name]), true)}
@@ -554,8 +595,9 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
         </div>
       </div>
       {select("mandor", "Atasan (SPV)", mandorOptions.map((e): [string, string] => [e.id, `${e.full_name} (${e.employee_no})`]), true)}
-      {select("status", "Status", [["active", "Aktif"], ["resigned", "Keluar"]])}
+      {!staff && select("status", "Status", [["active", "Aktif"], ["resigned", "Keluar"]])}
 
+      {!staff && (<>
       {section("Bank & BPJS")}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
         {text("bank_name", "Bank", { placeholder: "BCA" })}
@@ -566,6 +608,7 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
         {text("bpjs_kesehatan_no", "No. BPJS Kesehatan")}
         {text("bpjs_tk_no", "No. BPJS Ketenagakerjaan")}
       </div>
+      </>)}
 
       {summary && <div style={{ color: "var(--danger)", fontSize: 13.5, margin: "8px 0" }}>{summary}</div>}
       {saved && !summary && <div style={{ color: "var(--workshop)", fontSize: 13.5, margin: "8px 0", fontWeight: 600 }}>
@@ -576,8 +619,8 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
         {employee ? "Simpan perubahan" : "Simpan karyawan"}
       </button>
 
-      {employee && <LoginBox employee={employee} onSaved={onSaved} />}
-      {employee && (                                                                 // G21-2
+      {employee && <LoginBox employee={employee} onSaved={onSaved} staff={staff} />}
+      {employee && !staff && (                                                       // G21-2
         <div style={{ marginTop: 22, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>Ringkasan karyawan</div>
           <div style={{ fontSize: 13, color: "var(--steel)", marginBottom: 10 }}>
@@ -588,7 +631,7 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
           </Link>
         </div>
       )}
-      {employee && (                                                                 // G16-4
+      {employee && !staff && (                                                       // G16-4
         <div style={{ marginTop: 22, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>Hak akhir</div>
           <div style={{ fontSize: 13, color: "var(--steel)", marginBottom: 10 }}>
@@ -610,7 +653,7 @@ const maskEmail = (a: string) => { const [l, d] = a.split("@"); return l && d ? 
 const whenText = (iso: string) => new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 // ── turn on login / reset PIN ──
-function LoginBox({ employee, onSaved }: { employee: Employee; onSaved: (e: Employee) => void }) {
+function LoginBox({ employee, onSaved, staff = false }: { employee: Employee; onSaved: (e: Employee) => void; staff?: boolean }) {
   const [phone, setPhone] = useState(employee.login_phone ?? employee.phone ?? "");
   const [pin, setPin] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -665,11 +708,13 @@ function LoginBox({ employee, onSaved }: { employee: Employee; onSaved: (e: Empl
       <label className="label">No. HP untuk login</label>
       <input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0812 3456 7890" />
       {error && <div style={{ color: "var(--danger)", fontSize: 13, marginTop: 6 }}>{error}</div>}
-      <button className="btn-ghost" onClick={go} disabled={busy || employee.status !== "active"}
-              style={{ width: "100%", marginTop: 10, display: "flex", justifyContent: "center", alignItems: "center", gap: 6 }}>
-        {busy ? <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /> : <KeyRound size={16} />}
-        {employee.has_login ? "Atur ulang PIN" : "Aktifkan login"}
-      </button>
+      {!staff && (                                                                   /* G38-1: a PIN on screen: HR only */
+        <button className="btn-ghost" onClick={go} disabled={busy || employee.status !== "active"}
+                style={{ width: "100%", marginTop: 10, display: "flex", justifyContent: "center", alignItems: "center", gap: 6 }}>
+          {busy ? <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /> : <KeyRound size={16} />}
+          {employee.has_login ? "Atur ulang PIN" : "Aktifkan login"}
+        </button>
+      )}
       {/* G31-1 */}
       {employee.email ? (
         <button className="btn-ghost" onClick={mail} disabled={mailing || busy || employee.status !== "active"}
@@ -679,7 +724,8 @@ function LoginBox({ employee, onSaved }: { employee: Employee; onSaved: (e: Empl
         </button>
       ) : (
         <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 8 }}>
-          Mau kirim PIN lewat email? Isi <b>Email</b> karyawan di atas, simpan, lalu tombolnya muncul di sini.
+          {staff ? "Belum ada email karyawan. Minta HR mengisinya, atau HR yang mencetak slip PIN."
+                 : <>Mau kirim PIN lewat email? Isi <b>Email</b> karyawan di atas, simpan, lalu tombolnya muncul di sini.</>}
         </div>
       )}
       {!sent && employee.must_change_pin && employee.pin_expires_at && (

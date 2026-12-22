@@ -19,6 +19,8 @@ import { ringkasanHref } from "@/lib/api/ringkasan";                            
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download, Loader2 } from "lucide-react";
 import { CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { isStaff } from "@/lib/staff";                                                        // G38-1
 
 const CODE_STYLE: Record<string, { bg: string; fg: string }> = {
   H:  { bg: "var(--workshop-lt)", fg: "var(--workshop)" },
@@ -77,6 +79,7 @@ function NoteCorner({ color }: { color: string }) {
 }
 
 export default function RekapPage() {
+  const staff = isStaff(useAuth().orgRole);                                                 // G38-1: no Ringkasan link
   const [month, setMonth] = useState<string | undefined>(undefined);
   const [view, setView] = useState<"kode" | "jam">("kode");
   const [q, setQ] = useState("");
@@ -262,9 +265,13 @@ export default function RekapPage() {
                     <tr key={r.employee.id}>
                       <td style={{ position: "sticky", left: 0, background: "var(--card, #fff)", zIndex: 1, minWidth: NAME_W, maxWidth: NAME_W,
                                    padding: "5px 10px", borderBottom: "1px solid var(--line)", borderRight: "1px solid var(--line)" }}>
+                        {staff ? (
+                          <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.employee.full_name}</div>
+                        ) : (
                         <Link href={ringkasanHref(r.employee.id, data.month)} title="Lihat ringkasan karyawan"       // G21-1
                               style={{ display: "block", color: "inherit", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden",
                                        textOverflow: "ellipsis" }}>{r.employee.full_name}</Link>
+                        )}
                         <div className="mono" style={{ fontSize: 11, color: "var(--steel)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                           {r.employee.employee_no}{r.employee.position ? ` · ${r.employee.position}` : ""}
                         </div>

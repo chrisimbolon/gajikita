@@ -3,7 +3,9 @@ import { BackToPhone, PhoneNav, PhoneTop } from "@/components/layout/PhoneNav"; 
 import Sidebar from "@/components/layout/Sidebar";
 import { useAuth } from "@/context/AuthContext";
 import { useView } from "@/lib/useView";                                                     // G34-1
+import { STAFF_HOME, isStaff, staffMayOpen } from "@/lib/staff";                              // G38-1
 import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -19,7 +21,8 @@ function startFolded(): boolean {
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, unreachable, retry } = useAuth();
+  const { user, loading, unreachable, retry, orgRole } = useAuth();
+  const staff = isStaff(orgRole);                                                            // G38-1
   const router = useRouter();
   const pathname = usePathname();
   const view = useView();                                                                    // G34-1
@@ -39,7 +42,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Workers have their own phone page; the office dashboard isn't for them.
     if (!loading && user?.role === "employee") router.replace("/absen");
     if (!loading && mustChange) router.replace("/dashboard/akun");
-  }, [loading, user, unreachable, router, mustChange]);
+    if (!loading && staff && pathname === "/dashboard") router.replace(STAFF_HOME);         // G38-1: no Ringkasan
+  }, [loading, user, unreachable, router, mustChange, staff, pathname]);
 
   if (!loading && unreachable && !user) {                                                        // G33-4
     return (
@@ -52,7 +56,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
     );
   }
-  if (loading || !user || user.role === "employee" || mustChange) {
+  if (loading || !user || user.role === "employee" || mustChange || (staff && pathname === "/dashboard")) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--steel)" }}>
         <Loader2 size={20} style={{ animation: "spin 1s linear infinite" }} />
@@ -69,7 +73,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* folded: the 164 px the menu gives up go to the page. minWidth 0: a wide table scrolls in its own box
           instead of pushing the whole page sideways */}
       <main className={phone ? "phone-main" : undefined}
-            style={phone ? undefined : { flex: 1, minWidth: 0, padding: "32px 40px", maxWidth: folded ? 1264 : 1100 }}>{children}</main>
+            style={phone ? undefined : { flex: 1, minWidth: 0, padding: "32px 40px", maxWidth: folded ? 1264 : 1100 }}>
+        {staff && !staffMayOpen(pathname) ? (                                                   /* G38-1 */
+          <div className="card" style={{ maxWidth: 460 }}>
+            <div style={{ fontWeight: 800, color: "var(--midnight)", marginBottom: 6 }}>Halaman ini hanya untuk HR</div>
+            <div style={{ fontSize: 14, color: "var(--steel)", marginBottom: 14 }}>
+              Staf HR bekerja dengan absensi, cuti &amp; izin, dan data karyawan, tanpa gaji dan uang.
+            </div>
+            <Link href={STAFF_HOME} className="btn-rust" style={{ display: "inline-flex" }}>Ke Absensi</Link>
+          </div>
+        ) : children}
+      </main>
       {phone && <PhoneNav />}
     </div>
     </>

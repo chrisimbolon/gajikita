@@ -3,9 +3,10 @@
 // /dashboard/menu — "Lainnya" on the phone's bottom menu (G34-1, 17 Des 2026): every page of the sidebar as a list
 // (the same GROUPS, so a new page shows up in both), then settings, account, the guide, "Tampilan lengkap" and Keluar.
 // =============================================================================
-import { GROUPS } from "@/components/layout/Sidebar";
+import { groupsFor } from "@/components/layout/Sidebar";                                     // G38-1
 import { useAuth } from "@/context/AuthContext";
 import { SETTINGS_HUB } from "@/lib/settingsNav";
+import { isStaff } from "@/lib/staff";                                                        // G38-1
 import { setFullView, useView } from "@/lib/useView";
 import { BookOpen, ChevronRight, KeyRound, LogOut, Monitor, Settings } from "lucide-react";
 import Link from "next/link";
@@ -16,15 +17,17 @@ const row: CSSProperties = { display: "flex", alignItems: "center", gap: 13, wid
                              fontWeight: 600, textAlign: "left", textDecoration: "none", color: "var(--ink)", background: "none",
                              border: "none", borderTop: "1px solid #E6EDF2" };
 const IN_BAR = new Set(["/dashboard", "/dashboard/cuti", "/dashboard/karyawan"]);        // already in the bottom menu
+const STAFF_TABS = new Set(["/dashboard/absensi", "/dashboard/cuti", "/dashboard/karyawan"]);   // G38-1: Staf HR's bar
 
 export default function MenuPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, orgRole } = useAuth();
+  const staff = isStaff(orgRole);                                                             // G38-1
   const router = useRouter();
   const view = useView();
   const groups = [
-    ...GROUPS.map((g) => ({ title: g.title, items: g.items.filter((x) => !IN_BAR.has(x.href)) })),
+    ...groupsFor(orgRole).map((g) => ({ title: g.title, items: g.items.filter((x) => !(staff ? STAFF_TABS : IN_BAR).has(x.href)) })),
     { title: "Pengaturan & bantuan", items: [
-      { href: SETTINGS_HUB, icon: Settings, label: "Pengaturan" },
+      ...(staff ? [] : [{ href: SETTINGS_HUB, icon: Settings, label: "Pengaturan" }]),
       { href: "/dashboard/akun", icon: KeyRound, label: "Akun saya · ubah password" },
       { href: "/dashboard/panduan", icon: BookOpen, label: "Panduan" },
     ] },
