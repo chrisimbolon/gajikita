@@ -65,6 +65,7 @@ def start_choices(rules, today):
 def rule_json(r, today):
     return {"start": r.start.isoformat(), "monthly": r.monthly, "credit": r.credit, "carry_months": r.carry_months,
             "opening": r.opening, "newcomer": r.newcomer, "period_day": r.period_day,                  # G41
+            "zero_from": r.zero_from.isoformat() if r.zero_from else None,                           # G41c
             "begins": begins(r).isoformat(), "started": begins(r) <= today}
 
 
@@ -139,7 +140,8 @@ def rule_words(r):
 
 def _facts(r):
     return {"start": r.start.isoformat(), "monthly": r.monthly, "credit": r.credit, "carry_months": r.carry_months,
-            "opening": r.opening, "newcomer": r.newcomer, "period_day": r.period_day}
+            "opening": r.opening, "newcomer": r.newcomer, "period_day": r.period_day,
+            "zero_from": r.zero_from.isoformat() if r.zero_from else None}                            # G41c
 
 
 class AnnualRuleSaveView(APIView):
@@ -172,6 +174,11 @@ class AnnualRuleSaveView(APIView):
                 setattr(r, k, v[k])
             if not (running and before.get("credit") == r.credit == AnnualLeaveRule.Credit.PERIOD):
                 r.period_day = period_day       # G41: a running "period" rule keeps its day (days given stay put)
+            first_rule = not rows or r is rows[0] or r.start < rows[0].start
+            if not (first_rule and r.opening == AnnualLeaveRule.Opening.ZERO):
+                r.zero_from = None                                                     # G41c
+            elif not (before.get("opening") == AnnualLeaveRule.Opening.ZERO and r.zero_from):
+                r.zero_from = today             # G41c: «Mulai dari 0» counts from today (the old count stops)
             if _facts(r) != before:
                 r.save()
                 record_audit(organization=org, actor=request.user, action="leave.annual_rule", target=org,
@@ -269,3 +276,34 @@ class HrLeavePreviewView(APIView):
             return Response({"success": True, "preview": None})
         emp = get_object_or_404(Employee, pk=pk, organization=request.hr_org)
         return Response({"success": True, "preview": preview(emp, request.query_params)})
+
+
+# ── G41c (23 Des 2026): Cuti & Izin → «Sisa cuti» (HR and Staf HR: days only, no rupiah) ──────────────────────────
+
+class AnnualBalancesView(APIView):
+    """GET annual/balances/ : everyone's sisa cuti today; ?download=xlsx : the same as an Excel file.
+    (G41c-1: not ?format=, which DRF keeps for choosing its own renderer and answers 404 for "xlsx".)"""
+    permission_classes = [IsCompanyStaff]
+
+    def get(self, request):
+        from django.http import HttpResponse
+        from . import annual_list
+        today = timezone.localdate()
+        if request.query_params.get("download") == "xlsx":
+            r = HttpResponse(annual_list.workbook(request.hr_org, today),
+                             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            r["Content-Disposition"] = f'attachment; filename="Sisa_cuti_SeeGaji_{today:%Y-%m-%d}.xlsx"'
+            return r
+        return Response(annual_list.rows(request.hr_org, today))
+
+
+class AnnualLedgerView(APIView):
+    """GET annual/balances/<employee>/ : the lines behind one worker's number."""
+    permission_classes = [IsCompanyStaff]
+
+    def get(self, request, employee_id):
+        from . import annual_list
+        e = Employee.objects.filter(organization=request.hr_org, pk=employee_id).select_related("organization").first()
+        if e is None:
+            return Response({"success": False, "message": "Karyawan tidak ditemukan."}, status=404)
+        return Response(annual_list.ledger(e, timezone.localdate()))
