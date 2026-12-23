@@ -55,7 +55,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
     );
   }
-  if (loading || !user || user.role === "employee" || mustChange || (staff && pathname === "/dashboard")) {
+  // G38-3a: no more "(staff && pathname === '/dashboard')" here: Ringkasan is open to Staf HR since G38-3, and the
+  // redirect that used to take her away was removed, so that test kept her on this spinner forever.
+  if (loading || !user || user.role === "employee" || mustChange) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--steel)" }}>
         <Loader2 size={20} style={{ animation: "spin 1s linear infinite" }} />
