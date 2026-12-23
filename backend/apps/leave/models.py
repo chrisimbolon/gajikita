@@ -212,6 +212,9 @@ class AnnualLeaveRule(TenantScopedModel):
                                     verbose_name="Sisa cuti sebelum aturan ini")
     newcomer     = models.CharField(max_length=10, choices=Newcomer.choices, default=Newcomer.LUMP,
                                     verbose_name="Karyawan baru")
+    # G41c (23 Des 2026): «Mulai dari 0» counts from the day HR saved it: from then until the rule's first day the
+    # old count has nothing left either (DKCB: the 2026 cuti was already settled on paper)
+    zero_from    = models.DateField(null=True, blank=True, verbose_name="Sisa lama 0 sejak")
     updated_at   = models.DateTimeField(auto_now=True)
 
     class Meta:
