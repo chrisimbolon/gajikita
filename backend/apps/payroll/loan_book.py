@@ -305,7 +305,10 @@ def _same_person(book, emp):
     short, long_ = (a, b) if len(a) <= len(b) else (b, a)
     if not any(len(t) >= 3 for t in short):
         return False
-    return all(any(t == u or (len(t) == 1 and u.startswith(t)) or (len(u) == 1 and t.startswith(u)) or _near(t, u)
+    # G40-1e: a one-word name must be written exactly ("Basri" is not "Syaiful Bahri"); one letter off only counts
+    # when there are more words to back it up ("Marganda Hutasoid" = "Marganda Hutasoit")
+    near = _near if len(short) >= 2 else (lambda x, y: False)
+    return all(any(t == u or (len(t) == 1 and u.startswith(t)) or (len(u) == 1 and t.startswith(u)) or near(t, u)
                    for u in long_) for t in short)
 
 
@@ -736,8 +739,25 @@ def plan(org, rows, s, choices):
     for r in out:
         if r["employee"] and r["status"] not in ("lewati",):
             seen.setdefault(r["employee"]["id"], []).append(r)
-    for same in seen.values():
+    for emp_id, same in seen.items():
         if len(same) > 1:
+            # G40-1e: a sure match (No. karyawan, the exact name, HR's choice) keeps the person; a row that was only
+            # "nama mirip" goes back to «Pilih karyawan» instead of making both rows wait
+            sure = [r for r in same if r["match"] in ("no", "exact", "chosen")]
+            if len(sure) == 1:
+                for r in same:
+                    if r is sure[0]:
+                        continue
+                    owes = bool(r["book"]) and (Decimal(r["book"]["owed"]) > 0
+                                                or bool(r["book"]["deduct"] and Decimal(r["book"]["deduct"]) > 0))
+                    name = sure[0]["employee"]["full_name"]
+                    r.update(employee=None, match="none", candidates=[], do=[], typed=None, seegaji=None,
+                             status="nama" if owes else "kosong",
+                             text=(f"Mirip {name}, tetapi {name} sudah ada di baris {sure[0]['row']}. "
+                                   + ("Pilih karyawannya (atau lewati)." if owes else "Tidak ada sisa: diabaikan.")))
+                same = sure
+            if len(same) < 2:
+                continue
             for r in same:
                 r.update(status="cek", do=[], text=f"Ada di {len(same)} baris (baris "
                                                    f"{', '.join(str(x['row']) for x in same)}). Lewati salah satunya.")
