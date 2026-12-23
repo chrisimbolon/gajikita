@@ -189,13 +189,29 @@ class AnnualLeaveRule(TenantScopedModel):
     1 January, gone on 31 December. A new rule gets its own row and start, so earlier years keep the rule they had.
     """
     class Credit(models.TextChoices):
-        END   = "end",   "Akhir bulan"
-        START = "start", "Awal bulan"
+        END    = "end",    "Akhir bulan"
+        START  = "start",  "Awal bulan"
+        PERIOD = "period", "Awal periode gaji"                  # G41: the payroll period's first day (DKCB: the 26th)
+
+    class Opening(models.TextChoices):                          # G41: what happens to the days from before the rule
+        CARRY = "carry", "Dibawa (saldo awal diisi HR)"
+        ZERO  = "zero",  "Mulai dari 0 untuk semua"
+
+    class Newcomer(models.TextChoices):                         # G41: a worker who reaches 12 months under the rule
+        LUMP    = "lump",    "12 hari sekaligus setelah 12 bulan"
+        MONTHLY = "monthly", "Setelah 12 bulan: 1 hari setiap bulan"
 
     start        = models.DateField(verbose_name="Mulai berlaku")
     monthly      = models.BooleanField(default=False, verbose_name="1 hari setiap bulan")
-    credit       = models.CharField(max_length=5, choices=Credit.choices, default=Credit.END, verbose_name="Hari cuti masuk")
+    credit       = models.CharField(max_length=10, choices=Credit.choices, default=Credit.END, verbose_name="Hari cuti masuk")
     carry_months = models.PositiveSmallIntegerField(default=0, verbose_name="Sisa berlaku sampai (bulan setelah 31 Desember)")
+    # G41 (23 Des 2026): the payroll period's first day, kept with the rule when it is saved (credit "period"), so a later
+    # change of the payroll period never moves days that were already given
+    period_day   = models.PositiveSmallIntegerField(default=0, verbose_name="Tanggal awal periode gaji")
+    opening      = models.CharField(max_length=10, choices=Opening.choices, default=Opening.CARRY,
+                                    verbose_name="Sisa cuti sebelum aturan ini")
+    newcomer     = models.CharField(max_length=10, choices=Newcomer.choices, default=Newcomer.LUMP,
+                                    verbose_name="Karyawan baru")
     updated_at   = models.DateTimeField(auto_now=True)
 
     class Meta:
