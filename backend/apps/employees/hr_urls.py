@@ -27,7 +27,7 @@ from apps.payroll.final_pay_views import (FinalPayAttachView, FinalPayDetailView
 from apps.leave.hr_views import HrLeaveAttachmentView, HrLeaveBalanceView, HrLeaveDecideView, HrLeaveListView
 from apps.leave.hr_views import HrLeaveSettingsView                                      # G14-1
 from apps.leave.annual_views import (AnnualOpeningView, AnnualRuleCancelView, AnnualRuleSaveView, AnnualRulesView,   # G36-1
-                                     HrLeavePreviewView)
+                                     HrLeavePreviewView, AnnualBalancesView, AnnualLedgerView)          # G41c
 from apps.leave.half_day import HalfDayCancelView, HalfDayView                             # G27-8
 from apps.leave.waiting import HrLeaveWaitingView                                          # G34-2
 
@@ -139,6 +139,8 @@ urlpatterns = [
     path("leave/annual/rule/",                 AnnualRuleSaveView.as_view(),    name="hr-leave-annual-rule"),
     path("leave/annual/rule/cancel/",          AnnualRuleCancelView.as_view(),  name="hr-leave-annual-rule-cancel"),
     path("leave/annual/opening/",              AnnualOpeningView.as_view(),     name="hr-leave-annual-opening"),
+    path("leave/annual/balances/",             AnnualBalancesView.as_view(),    name="hr-leave-annual-balances"),   # G41c
+    path("leave/annual/balances/<uuid:employee_id>/", AnnualLedgerView.as_view(), name="hr-leave-annual-ledger"),
     path("leave/preview/",                     HrLeavePreviewView.as_view(),    name="hr-leave-preview"),    # G36-1
     path("leave/half-day/",                    HalfDayView.as_view(),           name="hr-leave-half-day"),   # G27-8
     path("leave/half-day/<uuid:pk>/cancel/",   HalfDayCancelView.as_view(),     name="hr-leave-half-day-cancel"),

@@ -95,7 +95,8 @@ class LeaveApiTests(APITestCase):
                                                                 "long_rest": {"on": True, "from_date": None,
                                                                               "next_date": "2030-01-06", "days": 0,
                                                                               "taken": 0, "left": 0},
-                                                                "from_date": "2026-01-06"})
+                                                                "from_date": "2026-01-06",
+                                                                "zeroed_on": None, "earned": 12})   # G41c
 
     def test_only_the_workers_own_mandor_can_decide(self):
         leave_id = self.ask(self.budi).data["leave"]["id"]
