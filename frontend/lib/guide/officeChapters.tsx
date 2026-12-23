@@ -141,12 +141,15 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li>Buka <L href="/dashboard/cuti/pengaturan">Pengaturan cuti</L> → <b>Jatah cuti tahunan</b>. Pilih cara memberikan
             cuti, sampai kapan sisanya berlaku, dan mulai kapan. Klik <b>Simpan aturan cuti</b>.</li>
           <li>Isi <b>Saldo awal</b>: sisa cuti setiap orang pada hari sebelum aturan mulai. Bisa ditempel dari Excel. Semua mulai
-            dari nol? Klik <b>Semua mulai dari 0</b>, lalu simpan.</li>
+            dari nol? Pilih <b>Mulai dari 0 untuk semua</b> di aturan cuti, maka saldo awal tidak perlu diisi.</li>
           <li>Selesai. Sesudah itu SeeGaji menghitung sendiri; karyawan melihat sisanya di HP.</li>
         </Steps>
         <ul style={{ paddingLeft: 20, lineHeight: 1.65 }}>
           <li>Cuti yang paling dulu hangus selalu dipakai paling dulu.</li>
-          <li>Karyawan baru mendapat 12 hari setelah 12 bulan bekerja, lalu mengikuti aturan perusahaan.</li>
+          <li><b>Awal periode gaji</b>: cuti bertambah 1 hari setiap tanggal awal periode gaji (misalnya tanggal 26). Hari tanggal
+            26 Desember masuk ke cuti tahun berikutnya, karena periode gajinya Januari.</li>
+          <li>Karyawan baru mendapat 12 hari setelah 12 bulan bekerja, lalu mengikuti aturan perusahaan. Atau pilih <b>Setelah
+            12 bulan: 1 hari setiap bulan</b>; ini di bawah batas UU, jadi harus tertulis di Peraturan Perusahaan.</li>
           <li>Cuti untuk bulan depan boleh diajukan memakai hari yang baru masuk sebelum tanggal cutinya.</li>
           <li>Saldo awal yang belum diisi bukan 0 dan bukan 12: orang itu belum bisa mengajukan cuti tahunan.</li>
           <li>Aturan berganti di tahun lain? Pilih 1 Januari tahun itu. Cuti tahun sebelumnya tetap memakai aturan lama.</li>

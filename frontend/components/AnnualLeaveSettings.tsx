@@ -5,11 +5,15 @@
 // from when) and "Saldo awal" (what everyone still had when the rule started). Each has its own Simpan: they change
 // everyone's sisa cuti, so they never go along with another setting by accident.
 // Without a rule the company keeps "12 hari setiap 1 Januari, hangus 31 Desember".
+// G41 (23 Des 2026): "Awal periode gaji" (the day arrives on the payroll period's first day, e.g. the 26th, and belongs
+// to that period's pay month: 26 Des 2026 = cuti 2027), "Sisa cuti sebelum aturan ini" (dibawa / mulai dari 0) and
+// "Karyawan baru" (12 hari sekaligus / 1 hari setiap bulan setelah 12 bulan, with the UU warning).
 // =============================================================================
 import { readErrors } from "@/lib/api/hr";
-import { AnnualPage, AnnualRule, CARRY_CHOICES, annualLeaveApi, lastDay, longDate } from "@/lib/api/annualLeave";
+import { AnnualPage, AnnualRule, CARRY_CHOICES, SavedRule, annualLeaveApi, lastDay, longDate, periodBegins, periodLabel }
+  from "@/lib/api/annualLeave";
 import { daysNumber, parseDays } from "@/lib/pasteDays";
-import { Info, Loader2, Save } from "lucide-react";
+import { AlertTriangle, Info, Loader2, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -21,15 +25,27 @@ const Spin = () => <Loader2 size={15} style={{ animation: "spin 1s linear infini
 const Said = ({ m }: { m: Msg }) => (m
   ? <div role="status" style={{ marginTop: 10, fontSize: 14, color: m.ok ? "var(--workshop)" : "var(--danger)" }}>{m.text}</div> : null);
 
-const gives = (r: AnnualRule) => (r.monthly ? `1 hari setiap ${r.credit === "end" ? "akhir" : "awal"} bulan` : "12 hari setiap 1 Januari");
+const gives = (r: AnnualRule, day: number) => (!r.monthly ? "12 hari setiap 1 Januari"
+  : r.credit === "period" ? (day > 1 ? `1 hari setiap tanggal ${day} (awal periode gaji)` : "1 hari setiap awal bulan")
+  : `1 hari setiap ${r.credit === "end" ? "akhir" : "awal"} bulan`);
+const amber = { background: "#FFF4E0", color: "#8A5A00", borderRadius: 8, padding: "8px 10px", fontSize: 12, marginTop: 6,
+                display: "flex", gap: 6, alignItems: "flex-start" } as const;
 
 /** What HR starts from: the last rule, or (none yet) the next 1 January. */
 function firstForm(p: AnnualPage): AnnualRule {
   const last = p.rules[p.rules.length - 1];
-  if (last) return { start: last.start, monthly: last.monthly, credit: last.credit, carry_months: last.carry_months };
+  if (last) return { start: last.start, monthly: last.monthly, credit: last.credit, carry_months: last.carry_months,
+                     opening: last.opening ?? "carry", newcomer: last.newcomer ?? "lump" };
   const january = p.starts.find((d) => d > p.today && d.slice(5) === "01-01") ?? p.starts[p.starts.length - 1];
-  return { start: january, monthly: false, credit: "end", carry_months: 0 };
+  return { start: january, monthly: false, credit: "end", carry_months: 0, opening: "carry", newcomer: "lump" };
 }
+
+/** G41: the payroll day a rule uses: its own (saved, running) or Pengaturan payroll's today. */
+function dayOf(page: AnnualPage, form: AnnualRule, same?: SavedRule): number {
+  if (form.credit !== "period" || !form.monthly) return 0;
+  return same?.started && same.credit === "period" ? same.period_day : page.period_day;
+}
+const beginsOf = (form: AnnualRule, day: number) => (day ? periodBegins(form.start, day) : form.start);
 
 export default function AnnualLeaveSettings() {
   const [page, setPage] = useState<AnnualPage | null>(null);
@@ -54,9 +70,20 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
   const last = page.rules[page.rules.length - 1];
   const running = [...page.rules].reverse().find((r) => r.started);
   const same = page.rules.find((r) => r.start === form.start);
+  const firstRule = page.rules.length === 0 || form.start <= page.rules[0].start;
   const changed = !same || same.monthly !== form.monthly || same.carry_months !== form.carry_months
-                  || (form.monthly && same.credit !== form.credit);
+                  || (form.monthly && same.credit !== form.credit)
+                  || (firstRule && (same.opening ?? "carry") !== form.opening)
+                  || (form.monthly && (same.newcomer ?? "lump") !== form.newcomer);
   const year = Number(form.start.slice(0, 4));
+  const day = dayOf(page, form, same);
+  const begins = beginsOf(form, day);
+  const zero = firstRule && form.opening === "zero";
+  const slow = form.monthly && form.newcomer === "monthly";
+  const drift = page.rules.find((r) => r.started && r.credit === "period" && r.monthly && r.period_day !== page.period_day);
+  const body = (): AnnualRule => ({ ...form, credit: form.monthly ? form.credit : "end",
+                                    newcomer: form.monthly ? form.newcomer : "lump",
+                                    opening: firstRule ? form.opening : (same?.opening ?? "carry") });
 
   const run = async (go: () => Promise<AnnualPage>, text: string) => {
     setBusy(true); setMsg(null);
@@ -65,12 +92,12 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
     setBusy(false); setMsg({ ok: true, text });
   };
   const save = () => {
-    if (same?.started && !window.confirm(`Aturan ini sudah berjalan sejak ${longDate(form.start)}. `
+    if (same?.started && !window.confirm(`Aturan ini sudah berjalan sejak ${longDate(same.begins ?? form.start)}. `
         + "Sisa cuti semua karyawan dihitung ulang sejak tanggal itu. Lanjutkan?")) return;
-    run(() => annualLeaveApi.saveRule(form), "Aturan cuti tahunan disimpan.");
+    run(() => annualLeaveApi.saveRule(body()), "Aturan cuti tahunan disimpan.");
   };
   const undo = () => {
-    if (!last || !window.confirm(`Batalkan aturan yang mulai ${longDate(last.start)}?`)) return;
+    if (!last || !window.confirm(`Batalkan aturan yang mulai ${longDate(last.begins ?? last.start)}?`)) return;
     run(() => annualLeaveApi.cancelRule(), "Aturan dibatalkan.");
   };
 
@@ -81,10 +108,19 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
         {page.rules.length === 0
           ? "Sekarang: 12 hari setiap 1 Januari, dan sisanya hangus 31 Desember. Pilih aturan lain di sini bila perlu."
           : page.rules.map((r) => (
-              <div key={r.start}>{r.started ? "Berjalan sejak" : "Mulai"} <b>{longDate(r.start)}</b>: {gives(r)}, sisa {
-                r.carry_months ? `berlaku ${r.carry_months} bulan setelah tahunnya` : "hangus 31 Desember"}</div>
+              <div key={r.start}>{r.started ? "Berjalan sejak" : "Mulai"} <b>{longDate(r.begins ?? r.start)}</b>: {
+                gives(r, r.period_day)}, sisa {r.carry_months ? `berlaku ${r.carry_months} bulan setelah tahunnya` : "hangus 31 Desember"}
+                {r.opening === "zero" && ", sisa sebelumnya tidak dibawa"}
+                {r.monthly && r.newcomer === "monthly" && ", karyawan baru: 1 hari setiap bulan setelah 12 bulan"}</div>
             ))}
       </div>
+      {drift && (
+        <div style={{ ...amber, marginBottom: 10 }}>
+          <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>Periode gaji sekarang mulai tanggal {page.period_day}, tetapi cuti masih bertambah setiap tanggal {drift.period_day}.
+            Hari cuti yang sudah diberikan tidak berpindah. Untuk ikut tanggal baru, buat aturan baru mulai 1 Januari.</span>
+        </div>
+      )}
 
       <label className="label" htmlFor="al-gives">Cuti tahunan diberikan</label>
       <select id="al-gives" className="input" style={{ width: "100%" }} value={form.monthly ? "month" : "year"}
@@ -98,9 +134,16 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
           <label className="label" htmlFor="al-credit" style={{ marginTop: 12 }}>Hari cuti masuk</label>
           <select id="al-credit" className="input" style={{ width: "100%" }} value={form.credit}
                   onChange={(e) => setForm({ ...form, credit: e.target.value as AnnualRule["credit"] })}>
+            <option value="period">Awal periode gaji (tanggal {dayOf(page, { ...form, credit: "period" }, same) || 1})</option>
             <option value="end">Akhir bulan (setelah bulan itu selesai)</option>
             <option value="start">Awal bulan (tanggal 1)</option>
           </select>
+          {form.credit === "period" && (
+            <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 4 }}>
+              Ikut periode gaji di Pengaturan payroll. Hari cuti tanggal {day || 1} masuk ke cuti tahun bulan gajinya
+              {day > 1 && ` (tanggal ${day} Desember = cuti tahun berikutnya)`}.
+            </div>
+          )}
         </>
       )}
 
@@ -113,21 +156,59 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
       <label className="label" htmlFor="al-start" style={{ marginTop: 12 }}>Aturan ini mulai</label>
       <select id="al-start" className="input" style={{ width: "100%" }} value={form.start}
               onChange={(e) => setForm({ ...form, start: e.target.value })}>
-        {page.starts.map((d) => <option key={d} value={d}>{longDate(d)}</option>)}
+        {page.starts.map((d) => <option key={d} value={d}>{day ? periodLabel(d, day) : longDate(d)}</option>)}
       </select>
       {running && form.start !== running.start && (
         <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 4 }}>
-          Aturan baru. Cuti sebelum {longDate(form.start)} tetap mengikuti aturan lama.
+          Aturan baru. Cuti sebelum {longDate(begins)} tetap mengikuti aturan lama.
         </div>
       )}
 
+      {firstRule && (
+        <fieldset style={{ border: 0, padding: 0, margin: "12px 0 0" }}>
+          <legend className="label">Sisa cuti sebelum aturan ini</legend>
+          {([["carry", "Dibawa (HR mengisi saldo awal setiap karyawan)"], ["zero", "Mulai dari 0 untuk semua"]] as const).map(([v, text]) => (
+            <label key={v} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 4 }}>
+              <input type="radio" name="al-opening" checked={form.opening === v} onChange={() => setForm({ ...form, opening: v })} />
+              {text}
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {form.monthly && (
+        <fieldset style={{ border: 0, padding: 0, margin: "12px 0 0" }}>
+          <legend className="label">Karyawan baru</legend>
+          {([["lump", "12 hari sekaligus setelah 12 bulan bekerja"],
+             ["monthly", `Setelah 12 bulan: ${gives({ ...form, monthly: true }, day)}`]] as const).map(([v, text]) => (
+            <label key={v} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 4 }}>
+              <input type="radio" name="al-newcomer" checked={form.newcomer === v} onChange={() => setForm({ ...form, newcomer: v })} />
+              {text}
+            </label>
+          ))}
+          {slow && (
+            <div style={amber}>
+              <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>UU No. 27/2026 Pasal 118: paling sedikit 12 hari setelah 12 bulan bekerja. Cara ini memberi 1 hari
+                setiap bulan, jadi pastikan tertulis di perjanjian kerja, Peraturan Perusahaan, atau PKB.</span>
+            </div>
+          )}
+        </fieldset>
+      )}
+
       <div style={{ background: "var(--paper-2)", borderRadius: 10, padding: "10px 14px", marginTop: 14, fontSize: 14, lineHeight: 1.6 }}>
-        {(page.rules.length === 0 || form.start <= page.rules[0].start) && form.carry_months > 0 && (
+        {zero ? (
+          <div>Sisa cuti sebelum {longDate(begins)}: <b>0 untuk semua</b> (tidak dibawa)</div>
+        ) : firstRule && form.carry_months > 0 && (
           <div>Cuti {year - 1} → bisa dipakai sampai <b>{longDate(lastDay(year - 1, form.carry_months))}</b></div>
+        )}
+        {form.monthly && (
+          <div>{longDate(begins)}: <b>+1 hari</b> untuk karyawan yang sudah 12 bulan bekerja (cuti {year})</div>
         )}
         <div>Cuti {year} → bisa dipakai sampai <b>{longDate(lastDay(year, form.carry_months))}</b></div>
         <div style={hint}>
-          Karyawan baru: 12 hari setelah 12 bulan bekerja, lalu {form.monthly ? "1 hari setiap bulan" : "12 hari setiap 1 Januari"}.
+          Karyawan baru: {slow ? `belum ada cuti sampai 12 bulan bekerja, lalu ${gives(form, day)}`
+            : `12 hari setelah 12 bulan bekerja, lalu ${form.monthly ? "1 hari setiap bulan" : "12 hari setiap 1 Januari"}`}.
           Cuti yang paling dulu hangus dipakai paling dulu.
         </div>
       </div>
@@ -140,7 +221,7 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
         <button className="btn-rust" onClick={save} disabled={busy || !changed} style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {busy ? <Spin /> : <Save size={15} />} Simpan aturan cuti
         </button>
-        {last && !last.started && <button className="btn-ghost" onClick={undo} disabled={busy}>Batalkan aturan {longDate(last.start)}</button>}
+        {last && !last.started && <button className="btn-ghost" onClick={undo} disabled={busy}>Batalkan aturan {longDate(last.begins ?? last.start)}</button>}
       </div>
       <Said m={msg} />
     </div>
@@ -210,7 +291,7 @@ function OpeningCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPag
       </div>
       {empty > 0 && (
         <div style={{ background: "var(--hazard-light)", color: "var(--hazard-dark)", borderRadius: 10, padding: "9px 12px", fontSize: 13.5, marginBottom: 10 }}>
-          <b>{empty} orang belum diisi.</b> {running ? "Mereka belum bisa mengajukan cuti tahunan." : `Isi sebelum ${longDate(page.rules[0].start)}, supaya mereka bisa mengajukan cuti.`}
+          <b>{empty} orang belum diisi.</b> {running ? "Mereka belum bisa mengajukan cuti tahunan." : `Isi sebelum ${longDate(page.rules[0].begins ?? page.rules[0].start)}, supaya mereka bisa mengajukan cuti.`}
         </div>
       )}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
