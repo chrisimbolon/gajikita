@@ -152,8 +152,16 @@ def annual_leave_row(days=12, rule=None, changed=""):
     """rule G36-1: the company's own rule in force today (leave/annual.py Rule), None = SeeGaji's default."""
     if rule is not None:
         gives = "1 hari setiap bulan (12 hari setahun)" if rule.monthly else f"{days} hari setiap 1 Januari"
+        if rule.monthly and getattr(rule, "period_day", 0) > 1:                                  # G41
+            gives = f"1 hari setiap tanggal {rule.period_day} (awal periode gaji, 12 hari setahun)"
         stays = (f"sisa berlaku sampai {rule.carry_months} bulan setelah akhir tahun" if rule.carry_months
                  else "sisa hangus di akhir tahun")
+        if getattr(rule, "newcomer_monthly", False):                                              # G41
+            return Row("annual_leave", DIFFERS, "Cuti tahunan karyawan baru",
+                       f"Setelah 12 bulan bekerja: {gives}, tanpa 12 hari sekaligus; {stays}",
+                       "Paling sedikit 12 hari kerja setelah 12 bulan bekerja terus-menerus; pelaksanaannya harus tertulis "
+                       "di perjanjian kerja, Peraturan Perusahaan, atau PKB. Pastikan cara ini tertulis dan sudah dicek "
+                       "konsultan Anda", "Pasal 118 ayat 5 dan 7", link=LEAVE_LINK, changed=changed)
         return Row("annual_leave", OK, "Cuti tahunan", f"{days} hari setelah 12 bulan bekerja, lalu {gives}; {stays}",
                    "Paling sedikit 12 hari kerja setelah 12 bulan bekerja terus-menerus; pelaksanaannya harus tertulis "
                    "di perjanjian kerja, Peraturan Perusahaan, atau PKB", "Pasal 118 ayat 5 dan 7", link=LEAVE_LINK,

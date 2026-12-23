@@ -30,9 +30,27 @@ def num(x):
     return str(tidy_days(x)).replace(".", ",")
 
 
+def to_rule(r):
+    """An AnnualLeaveRule row as annual.Rule (G41: the payroll period, "start from 0", how a new worker starts)."""
+    period = r.monthly and r.credit == AnnualLeaveRule.Credit.PERIOD
+    return annual.Rule(r.start, r.monthly, r.credit == AnnualLeaveRule.Credit.END, r.carry_months,
+                       period_day=max(1, r.period_day) if period else 0,
+                       zero_before=r.opening == AnnualLeaveRule.Opening.ZERO,
+                       newcomer_monthly=r.monthly and r.newcomer == AnnualLeaveRule.Newcomer.MONTHLY)
+
+
+def starts_for(company, join_date):
+    """G41b: the day cuti tahunan really starts for him: 12 months, or (a rule giving 1 day a month after 12 months)
+    the first day that comes after them. Pure: the phone shows it even while the rule has not started yet."""
+    one = rules.one_year_after(join_date)
+    at_one = annual.rule_on(company, one)
+    if at_one is None or not (at_one.monthly and at_one.newcomer_monthly):
+        return one
+    return next((l.day for l in annual.lots(company, join_date, {}, one + timedelta(days=400)) if l.day >= one), one)
+
+
 def company_rules(organization):
-    return [annual.Rule(r.start, r.monthly, r.credit == AnnualLeaveRule.Credit.END, r.carry_months)
-            for r in AnnualLeaveRule.objects.filter(organization=organization).order_by("start")]
+    return [to_rule(r) for r in AnnualLeaveRule.objects.filter(organization=organization).order_by("start")]
 
 
 def spread(dates, days, end):
@@ -47,6 +65,7 @@ class Book:
         self.entries = sorted(uses, key=lambda u: u[0])                  # [(date, days, id of the request or None)]
         self.one = rules.one_year_after(employee.join_date)
         self.missing = openings is None and annual.needs_opening(company, employee.join_date)
+        self.starts = starts_for(company, employee.join_date)            # G41: 12 months, or the first day after
 
     def uses(self, without=None):
         return [(d, n) for d, n, ref in self.entries if without is None or ref != without]
@@ -72,7 +91,7 @@ class Book:
         counted = annual.count(lots, uses)
         owed = 0 if self.missing else annual.count(lots, uses, on=on).debt.get(on.year, 0)
         coming = next((l for l in lots if l.day > on), None)
-        entitled = 0 if self.missing else rules.ANNUAL_DAYS if any(l.day <= on for l in lots) or on >= self.one else 0
+        entitled = 0 if self.missing else rules.ANNUAL_DAYS if any(l.day <= on for l in lots) or on >= self.starts else 0
         return {
             "mode": "jar", "year": on.year, "entitled": entitled, "left": free,
             "used": tidy_days(sum(n for d, n in uses if d.year == on.year)),
@@ -83,7 +102,7 @@ class Book:
             "booked": tidy_days(sum(n for d, n in uses if d > on)),
             "debt": tidy_days(owed),
             "next": {"date": coming.day.isoformat(), "days": tidy_days(coming.days)} if coming else None,
-            "from_date": self.one.isoformat(),
+            "from_date": self.starts.isoformat(),                       # G41: monthly after 12 months = that day
             "collective": len([1 for d, _, ref in self.entries if ref == "collective" and d.year == on.year]),
             "long_rest_year": on.year in self.rest_years,
             "long_rest": long_rest_balance(self.employee, on, self.cfg),
@@ -99,8 +118,8 @@ class Book:
         lots, uses = self.lots(end), self.uses()
         if annual.fits(lots, uses, new):
             return None
-        if start < self.one and not any(l.day <= start for l in lots):
-            return f"Cuti tahunan mulai {dmy(self.one)} (setelah 12 bulan bekerja)."
+        if start < self.starts and not any(l.day <= start for l in lots):
+            return f"Cuti tahunan mulai {dmy(self.starts)} (setelah 12 bulan bekerja)."
         free = self.free(start)
         if free >= days:                                                 # enough on the first day, not on the last
             return (f"Sebagian sisa cuti hangus sebelum {dmy(end)}, jadi tidak cukup untuk semua tanggal itu. "
@@ -122,22 +141,23 @@ def open_books(organization, employees, on=None):
     if not company or (on is not None and annual.rule_on(company, on) is None):
         return {}
     employees = list(employees)
-    cfg, first = LeaveSettings.for_org(organization), company[0].start
+    cfg, first = LeaveSettings.for_org(organization), company[0].start   # first: the key of the saldo awal
+    begins = annual.begin(company[0])                                    # G41: from this day the jars count
     ids = [e.pk for e in employees]
     openings, uses, rests = {}, {i: [] for i in ids}, {i: set() for i in ids}
     for o in AnnualLeaveOpening.objects.filter(employee_id__in=ids, starts_on=first):
         openings.setdefault(o.employee_id, {})[o.jar_year] = float(o.days)
     whole = {}
-    for l in LeaveRequest.objects.filter(employee_id__in=ids, status__in=ACTIVE, end_date__gte=first,
+    for l in LeaveRequest.objects.filter(employee_id__in=ids, status__in=ACTIVE, end_date__gte=begins,
                                          kind__in=(rules.ANNUAL, rules.LONG_REST)):
         if l.kind == rules.ANNUAL:
             whole.setdefault(l.employee_id, []).append(l)
         elif l.start_date >= first.replace(month=1):
             rests[l.employee_id].add(l.start_date.year)
-    for emp_id, d in AttendanceDay.objects.filter(employee_id__in=ids, date__gte=first,
+    for emp_id, d in AttendanceDay.objects.filter(employee_id__in=ids, date__gte=begins,
                                                   half_day_leave="paid").values_list("employee_id", "date"):
         uses[emp_id].append((d, 0.5, None))
-    for x in HalfDayRequest.objects.filter(employee_id__in=ids, date__gte=first, kind=HalfDayRequest.Kind.PAID,
+    for x in HalfDayRequest.objects.filter(employee_id__in=ids, date__gte=begins, kind=HalfDayRequest.Kind.PAID,
                                            status=HalfDayRequest.Status.PENDING):
         uses[x.employee_id].append((x.date, 0.5, x.pk))
     out = {}
@@ -148,11 +168,11 @@ def open_books(organization, employees, on=None):
             off = holiday_dates(e, min(l.start_date for l in asked), max(l.end_date for l in asked))
             for l in asked:
                 dates = [d for d in rules.working_dates(l.start_date, l.end_date, working_days_of(e)) if d not in off]
-                mine += [(d, 1, l.pk) for d in spread(dates, l.days, l.end_date) if d >= first]
+                mine += [(d, 1, l.pk) for d in spread(dates, l.days, l.end_date) if d >= begins]
         if cfg.collective_leave_reduces_annual:
             last = max([d.year for d, _, _ in mine] + [(on or first).year]) + 1
-            for year in range(first.year, last + 1):
-                mine += [(d, 1, "collective") for d in collective_dates(e, year, cfg) if d >= first]
+            for year in range(begins.year, last + 1):
+                mine += [(d, 1, "collective") for d in collective_dates(e, year, cfg) if d >= begins]
         out[e.pk] = Book(e, cfg, company, openings.get(e.pk), mine, rests[e.pk])
     return out
 
@@ -164,11 +184,15 @@ def open_book(employee, on):
 def coming_rule(organization, on):
     """The first rule when it has not started yet on `on` (the phone announces it), else None."""
     company = company_rules(organization)
-    return company[0] if company and company[0].start > on else None
+    return company[0] if company and annual.begin(company[0]) > on else None
 
 
 def rule_text(r):
     """One sentence for the worker."""
-    gives = ("cuti tahunan bertambah 1 hari setiap " + ("akhir" if r.credit_end else "awal") + " bulan" if r.monthly
-             else "cuti tahunan 12 hari setiap 1 Januari")
-    return f"Mulai {dmy(r.start)}: {gives}."
+    if annual.by_period(r):                                              # G41
+        gives = (f"cuti tahunan bertambah 1 hari setiap tanggal {r.period_day}" if r.period_day > 1
+                 else "cuti tahunan bertambah 1 hari setiap awal bulan")
+    else:
+        gives = ("cuti tahunan bertambah 1 hari setiap " + ("akhir" if r.credit_end else "awal") + " bulan"
+                 if r.monthly else "cuti tahunan 12 hari setiap 1 Januari")
+    return f"Mulai {dmy(annual.begin(r))}: {gives}."
