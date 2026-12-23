@@ -5,7 +5,10 @@
 G36-1 (19 Des 2026) — Pengaturan cuti → Jatah cuti tahunan, and the saldo awal. All under /api/hr/leave/.
 
   GET  annual/               the company's rules, the dates a rule may start, and every worker's saldo awal
-  POST annual/rule/          {start, monthly, credit, carry_months}. A rule that has not started is changed or moved.
+  POST annual/rule/          {start, monthly, credit, carry_months, opening, newcomer}. A rule that has not started is
+                             changed or moved. G41: credit "period" = the payroll period's first day (kept with the
+                             rule: Pengaturan payroll's day when it is saved); opening "zero" = nothing carried;
+                             newcomer "monthly" = after 12 months the days just start coming.
                              Once a rule has started, the same start corrects it; another start (1 January, later) is a
                              NEW rule that takes over from that day, and the years before it stay as they were
   POST annual/rule/cancel/   take back the last rule while it has not started yet
@@ -29,7 +32,7 @@ from apps.organizations.models import Organization
 from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff   # G38-1
 
 from . import annual
-from .annual_book import company_rules, dmy, num, open_books
+from .annual_book import company_rules, dmy, num, open_books, to_rule
 from .models import AnnualLeaveOpening, AnnualLeaveRule
 from .rules import one_year_after
 from .services import tidy_days
@@ -42,10 +45,15 @@ def refuse(message):
     return Response({"success": False, "message": message}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def begins(r):
+    """G41: the first day a rule row counts (its start, or its first payroll period's first day)."""
+    return annual.begin(to_rule(r))
+
+
 def start_choices(rules, today):
     """The dates HR may choose for "Aturan ini mulai" (rules: AnnualLeaveRule rows, oldest first)."""
     last = rules[-1] if rules else None
-    before = [r for r in rules if r.start <= today]
+    before = [r for r in rules if begins(r) <= today]
     if before:                                              # one is running: correct it, or a new one from a 1 January
         januaries = [Date(y, 1, 1) for y in range(today.year, today.year + 3) if Date(y, 1, 1) > before[-1].start]
         return sorted({before[-1].start, *januaries, *([last.start] if last else [])})
@@ -56,7 +64,8 @@ def start_choices(rules, today):
 
 def rule_json(r, today):
     return {"start": r.start.isoformat(), "monthly": r.monthly, "credit": r.credit, "carry_months": r.carry_months,
-            "started": r.start <= today}
+            "opening": r.opening, "newcomer": r.newcomer, "period_day": r.period_day,                  # G41
+            "begins": begins(r).isoformat(), "started": begins(r) <= today}
 
 
 def people(org, first):
@@ -69,14 +78,16 @@ def people(org, first):
 
 def page(org):
     today, rows = timezone.localdate(), list(AnnualLeaveRule.objects.filter(organization=org).order_by("start"))
+    from apps.payroll.models import PayrollSettings                                    # G41: the period's first day
     out = {"success": True, "today": today.isoformat(), "rules": [rule_json(r, today) for r in rows],
+           "period_day": PayrollSettings.for_org(org).period_start_day,
            "starts": [d.isoformat() for d in start_choices(rows, today)], "years": [], "as_of": None, "people": [],
            "missing": 0}
     company = company_rules(org)
     if not company or not annual.opening_years(company):
         return out
     first, years = company[0].start, annual.opening_years(company)
-    staff = list(people(org, first))
+    staff = list(people(org, annual.begin(company[0])))                                  # G41: who works by then
     given = {}
     for o in AnnualLeaveOpening.objects.filter(organization=org, starts_on=first):
         given.setdefault(o.employee_id, {})[str(o.jar_year)] = tidy_days(o.days)
@@ -92,7 +103,7 @@ def page(org):
         })
         out["missing"] += needs and e.pk not in given
     out["years"] = [{"year": y, "until": annual.last_day(company, y).isoformat()} for y in years]
-    out["as_of"] = (first - annual.ONE_DAY).isoformat()
+    out["as_of"] = (annual.begin(company[0]) - annual.ONE_DAY).isoformat()
     return out
 
 
@@ -108,16 +119,27 @@ class RuleInput(serializers.Serializer):
     monthly = serializers.BooleanField()
     credit = serializers.ChoiceField(choices=AnnualLeaveRule.Credit.choices)
     carry_months = serializers.IntegerField(min_value=0, max_value=annual.MAX_CARRY)
+    opening = serializers.ChoiceField(choices=AnnualLeaveRule.Opening.choices, required=False,          # G41
+                                      default=AnnualLeaveRule.Opening.CARRY)
+    newcomer = serializers.ChoiceField(choices=AnnualLeaveRule.Newcomer.choices, required=False,
+                                       default=AnnualLeaveRule.Newcomer.LUMP)
 
 
 def rule_words(r):
-    gives = f"1 hari setiap {'akhir' if r.credit == 'end' else 'awal'} bulan" if r.monthly else "12 hari setiap 1 Januari"
+    if r.monthly and r.credit == AnnualLeaveRule.Credit.PERIOD:                                       # G41
+        gives = f"1 hari setiap tanggal {r.period_day} (awal periode gaji)" if r.period_day > 1 else "1 hari setiap awal bulan"
+    else:
+        gives = f"1 hari setiap {'akhir' if r.credit == 'end' else 'awal'} bulan" if r.monthly else "12 hari setiap 1 Januari"
     stays = f"sisa berlaku {r.carry_months} bulan setelah tahunnya" if r.carry_months else "sisa hangus 31 Desember"
-    return f"mulai {dmy(r.start)}: {gives}, {stays}"
+    extra = (", sisa sebelumnya tidak dibawa" if r.opening == AnnualLeaveRule.Opening.ZERO else "") + (
+        ", karyawan baru: 1 hari setiap bulan setelah 12 bulan" if r.monthly and r.newcomer == AnnualLeaveRule.Newcomer.MONTHLY
+        else "")
+    return f"mulai {dmy(begins(r))}: {gives}, {stays}{extra}"
 
 
 def _facts(r):
-    return {"start": r.start.isoformat(), "monthly": r.monthly, "credit": r.credit, "carry_months": r.carry_months}
+    return {"start": r.start.isoformat(), "monthly": r.monthly, "credit": r.credit, "carry_months": r.carry_months,
+            "opening": r.opening, "newcomer": r.newcomer, "period_day": r.period_day}
 
 
 class AnnualRuleSaveView(APIView):
@@ -129,18 +151,27 @@ class AnnualRuleSaveView(APIView):
         if not ser.is_valid():
             return refuse("Periksa pilihan aturan cuti tahunan.")
         v = ser.validated_data
+        if v["credit"] == AnnualLeaveRule.Credit.PERIOD and not v["monthly"]:                           # G41
+            return refuse("«Awal periode gaji» hanya untuk «1 hari setiap bulan».")
+        if not v["monthly"]:                                    # 12 at once: these choices mean nothing, keep them plain
+            v["newcomer"] = AnnualLeaveRule.Newcomer.LUMP
+        from apps.payroll.models import PayrollSettings
+        period_day = (PayrollSettings.for_org(org).period_start_day
+                      if v["credit"] == AnnualLeaveRule.Credit.PERIOD else 0)
         with transaction.atomic():
             Organization.objects.select_for_update().get(pk=org.pk)                          # two tabs: one at a time
             rows = list(AnnualLeaveRule.objects.filter(organization=org).order_by("start"))
             if v["start"] not in start_choices(rows, today):
                 return refuse("Tanggal mulai itu tidak bisa dipilih. Muat ulang halaman ini.")
             same = next((r for r in rows if r.start == v["start"]), None)
-            waiting = rows[-1] if rows and rows[-1].start > today else None
+            waiting = rows[-1] if rows and begins(rows[-1]) > today else None
             r = same or waiting or AnnualLeaveRule(organization=org)
             before, moved = (_facts(r) if r.pk else {}), bool(r.pk) and r.start != v["start"] and r is rows[0]
-            old = r.start
-            for k in ("start", "monthly", "credit", "carry_months"):
+            old, running = r.start, bool(r.pk) and begins(r) <= today
+            for k in ("start", "monthly", "credit", "carry_months", "opening", "newcomer"):
                 setattr(r, k, v[k])
+            if not (running and before.get("credit") == r.credit == AnnualLeaveRule.Credit.PERIOD):
+                r.period_day = period_day       # G41: a running "period" rule keeps its day (days given stay put)
             if _facts(r) != before:
                 r.save()
                 record_audit(organization=org, actor=request.user, action="leave.annual_rule", target=org,
@@ -158,7 +189,7 @@ class AnnualRuleCancelView(APIView):
         with transaction.atomic():
             Organization.objects.select_for_update().get(pk=org.pk)
             r = AnnualLeaveRule.objects.filter(organization=org).order_by("-start").first()
-            if r is None or r.start <= timezone.localdate():
+            if r is None or begins(r) <= timezone.localdate():
                 return refuse("Aturan yang sudah berjalan tidak bisa dibatalkan. Ubah aturannya, atau buat aturan baru "
                               "mulai 1 Januari.")
             before, words = _facts(r), rule_words(r)
