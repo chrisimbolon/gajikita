@@ -95,9 +95,12 @@ def collective_dates(employee, year, cfg=None):
 
 
 def jars_from(employee):
-    """G36-1: from this date the company's rule counts cuti tahunan in jars (annual_book.py); None = it has no rule."""
-    return (AnnualLeaveRule.objects.filter(organization_id=employee.organization_id).order_by("start")
-            .values_list("start", flat=True).first())
+    """G36-1: from this date the company's rule counts cuti tahunan in jars (annual_book.py); None = it has no rule.
+    G41: a rule on the payroll period counts from its first period's first day (26 Dec for a rule from January)."""
+    from .annual import begin
+    from .annual_book import to_rule
+    r = AnnualLeaveRule.objects.filter(organization_id=employee.organization_id).order_by("start").first()
+    return begin(to_rule(r)) if r is not None else None
 
 
 def _before_jars(rows, employee):
@@ -218,8 +221,19 @@ def annual_balance(employee, on_date, end=None):
         "long_rest": long_rest_balance(employee, on_date),
         "year": on_date.year, "entitled": entitled, "used": used, "left": tidy_days(max(0, entitled - used)),
         "collective": len(collective_dates(employee, on_date.year)),                            # G14-1
-        "from_date": rules.one_year_after(employee.join_date).isoformat(),
+        "from_date": _from_date(employee, on_date).isoformat(),                                  # G41b
     }
+
+
+def _from_date(employee, on_date):
+    """G41b: 12 months after he joined; when the company's coming rule gives a new worker 1 day a month after that,
+    the first such day (26 Sep 2027 for 3 Sep 2026, not 3 Sep 2027), so the phone says the same before and after
+    the rule starts."""
+    one = rules.one_year_after(employee.join_date)
+    if one <= on_date or not AnnualLeaveRule.objects.filter(organization_id=employee.organization_id).exists():
+        return one
+    from .annual_book import company_rules, starts_for
+    return starts_for(company_rules(employee.organization), employee.join_date)
 
 
 def annual_left_at_exit(employee, end_date):
@@ -253,7 +267,8 @@ def annual_check(employee, start, end, half=False):
         return {"days": 0, "before": None, "after": None, "problem": "Tanggal itu hari libur, tidak perlu cuti."}
     n = 0.5 if half else 1
     days, book = tidy_days(len(dates) * n), open_book(employee, dates[-1])
-    first = book.rules[0].start if book is not None else None
+    from .annual import begin
+    first = begin(book.rules[0]) if book is not None else None                          # G41
     old = [d for d in dates if first is None or d < first]
     new = [(d, n) for d in dates if first is not None and d >= first]
     problem, before, after = None, None, None
@@ -335,7 +350,8 @@ def create_leave(*, employee, kind, start, end, actor, special_reason="", reason
         jars = None                                                                       # G36-1
         if kind == rules.ANNUAL and end >= start:
             annual_left = tidy_days(max(0, annual_entitled(employee, start) - annual_used(employee, start.year)))
-            if AnnualLeaveRule.objects.filter(organization=employee.organization, start__lte=end).exists():
+            jar_day = jars_from(employee)                                            # G41: 26 Dec for a period rule
+            if jar_day is not None and jar_day <= end:
                 jars, annual_left = annual_check(employee, start, end), days                # the jars decide below
         cfg = LeaveSettings.for_org(employee.organization)                               # G14-1
         errors = rules.check_request(kind=kind, special_reason=special_reason, start=start, end=end, days=days,
