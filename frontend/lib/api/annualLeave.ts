@@ -19,6 +19,7 @@ export interface SavedRule extends AnnualRule {
   started:    boolean;
   period_day: number;                    // G41: the payroll day kept with the rule ("period"), 0 otherwise
   begins:     string;                    // G41: the first day it counts (26 Dec 2026 for periode Januari 2027)
+  zero_from?: string | null;             // G41c: «Mulai dari 0» saved on this day: the old count is 0 from then
 }
 export interface OpeningPerson {
   employee:      { id: string; employee_no: string; full_name: string };
@@ -55,7 +56,42 @@ export const annualLeaveApi = {
     const { data } = await api.post("/api/hr/leave/annual/opening/", { rows });
     return data;
   },
+  // G41c: Cuti & Izin → «Sisa cuti»
+  async balances(): Promise<BalancesPage> {
+    const { data } = await api.get("/api/hr/leave/annual/balances/", { timeout: 120000 });
+    return data;
+  },
+  async ledger(employeeId: string): Promise<Ledger> {
+    const { data } = await api.get(`/api/hr/leave/annual/balances/${employeeId}/`);
+    return data;
+  },
+  async download(today: string): Promise<void> {
+    const { data } = await api.get("/api/hr/leave/annual/balances/", { params: { download: "xlsx" }, responseType: "blob", timeout: 120000 });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(data as Blob);
+    link.download = `Sisa_cuti_SeeGaji_${today}.xlsx`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  },
 };
+
+// G41c (23 Des 2026): mirrors backend/apps/leave/annual_list.py
+export interface Jar { year: number; left: number; until: string }
+export interface ShortBalance { left: number; jars: Jar[]; next: { date: string; days: number } | null;
+                                needs_opening: boolean; not_yet: boolean }
+export interface BalanceRow extends ShortBalance {
+  employee: { id: string; employee_no: string; full_name: string; join_date: string | null };
+  mode: "year" | "jar"; year: number; used: number; booked: number; from_date: string;
+  zeroed_on: string | null; long_rest_year: boolean;
+  coming?: ShortBalance;                 // what he has on the first day of a rule that has not started yet
+}
+export interface BalancesPage { today: string; rows: BalanceRow[]; coming: { date: string; zero: boolean } | null }
+export interface LedgerLine { date: string | null; days: number | null; text: string;
+                              kind: "info" | "add" | "use" | "lost" | "total"; later: boolean }
+export interface Ledger extends ShortBalance {
+  today: string; employee: BalanceRow["employee"]; from_date: string; zeroed_on: string | null;
+  coming: (ShortBalance & { date: string }) | null; lines: LedgerLine[];
+}
 
 const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
                 "November", "Desember"];

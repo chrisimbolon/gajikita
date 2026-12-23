@@ -141,7 +141,10 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li>Buka <L href="/dashboard/cuti/pengaturan">Pengaturan cuti</L> → <b>Jatah cuti tahunan</b>. Pilih cara memberikan
             cuti, sampai kapan sisanya berlaku, dan mulai kapan. Klik <b>Simpan aturan cuti</b>.</li>
           <li>Isi <b>Saldo awal</b>: sisa cuti setiap orang pada hari sebelum aturan mulai. Bisa ditempel dari Excel. Semua mulai
-            dari nol? Pilih <b>Mulai dari 0 untuk semua</b> di aturan cuti, maka saldo awal tidak perlu diisi.</li>
+            dari nol? Pilih <b>Mulai dari 0 untuk semua</b> di aturan cuti, maka saldo awal tidak perlu diisi. Sisa lama
+            langsung 0 sejak aturan itu disimpan.</li>
+          <li>Lihat sisa cuti semua karyawan di <b>Cuti &amp; Izin → Sisa cuti</b>. Klik nama untuk melihat dari mana
+            angkanya (+ hari yang masuk, − cuti yang dipakai, − yang hangus). <b>Unduh Excel</b> untuk arsip HR.</li>
           <li>Selesai. Sesudah itu SeeGaji menghitung sendiri; karyawan melihat sisanya di HP.</li>
         </Steps>
         <ul style={{ paddingLeft: 20, lineHeight: 1.65 }}>

@@ -61,7 +61,9 @@ export interface AnnualBalance { year: number; entitled: number; used: number; l
                                  // G36-1: "jar" = the company has its own rule: "left" is what can be taken today
                                  mode?: "year" | "jar"; needs_opening?: boolean; over?: boolean;
                                  jars?: { year: number; left: number; until: string }[];
-                                 booked?: number; debt?: number; next?: { date: string; days: number } | null }
+                                 booked?: number; debt?: number; next?: { date: string; days: number } | null;
+                                 // G41c: «Mulai dari 0» saved for the coming rule: the old count is 0 from this day
+                                 zeroed_on?: string | null; earned?: number }
 
 /** G36-1: what a cuti tahunan would do. problem = why it can't be asked; null answer = the dates can't be used. */
 export interface AnnualPreview { days: number; before: number | null; after: number | null; problem: string | null }
