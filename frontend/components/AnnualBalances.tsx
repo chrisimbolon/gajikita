@@ -22,8 +22,10 @@ function jarsText(b: ShortBalance): string {
   return b.jars.map((j) => `cuti ${j.year} · s/d ${day(j.until)}`).join(" + ");
 }
 
-function Left({ b, year, green }: { b: ShortBalance; year?: number; green?: boolean }) {
-  const words = jarsText(b) || (year ? `cuti ${year}` : "");
+function Left({ b, year, green, compact }: { b: ShortBalance; year?: number; green?: boolean; compact?: boolean }) {
+  // compact (G41c-2): the jar's year only, so a row stays two lines; the panel says until when
+  const words = (compact && !b.not_yet && !b.needs_opening ? b.jars.map((j) => `cuti ${j.year}`).join(" + ") : jarsText(b))
+                || (year ? `cuti ${year}` : "");
   return (
     <>
       <b className="mono" style={{ fontSize: 16, color: b.not_yet ? "var(--steel)" : green ? "var(--workshop)" : "var(--midnight)" }}>
@@ -100,12 +102,12 @@ export default function AnnualBalances({ q }: { q: string }) {
                       {r.needs_opening && <span className="pill due" style={{ marginLeft: 6 }}>Saldo awal belum diisi</span>}
                       <div className="mono" style={sub}>{r.employee.employee_no}</div>
                     </td>
-                    <td>{r.zeroed_on ? <><b className="mono" style={{ fontSize: 16 }}>0</b> <span style={sub}>hari</span>
-                          <div style={sub}>sisa {r.year} · 0 sejak {day(r.zeroed_on)}</div></>
+                    <td>{r.zeroed_on && !r.not_yet ? <><b className="mono" style={{ fontSize: 16 }}>0</b> <span style={sub}>hari</span>
+                          <div style={sub}>sisa lama tidak dibawa</div></>
                         : <Left b={r} year={r.mode === "year" ? r.year : undefined} />}</td>
                     <td className="mono">{n(r.used)}</td>
                     <td className="mono">{r.booked ? n(r.booked) : "-"}</td>
-                    {coming && <td>{r.coming ? <Left b={r.coming} green /> : "-"}</td>}
+                    {coming && <td>{r.coming ? <Left b={r.coming} green compact /> : "-"}</td>}
                     <td style={{ fontSize: 13 }}>
                       {starts ? `Mulai ${day(r.from_date)}` : nxt ? `+${n(nxt.days)} · ${day(nxt.date)}` : "-"}
                     </td>
