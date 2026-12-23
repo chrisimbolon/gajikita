@@ -165,9 +165,21 @@ def took_long_rest(employee, year):
                                        start_date__year=year).exists()
 
 
+def zeroed_on(employee, on_date):
+    """G41c: the day HR saved «Mulai dari 0», when on_date falls between it and the first day of the rule (the old
+    count has nothing left then); None otherwise."""
+    r = AnnualLeaveRule.objects.filter(organization_id=employee.organization_id).order_by("start").first()
+    if r is None or r.opening != AnnualLeaveRule.Opening.ZERO or r.zero_from is None or on_date < r.zero_from:
+        return None
+    from .annual import begin
+    from .annual_book import to_rule
+    return r.zero_from if on_date < begin(to_rule(r)) else None
+
+
 def annual_entitled(employee, on_date):
-    """12 days after 12 months; none in a year with istirahat panjang (G14-2, Pasal 118 ayat 4)."""
-    if took_long_rest(employee, on_date.year):
+    """12 days after 12 months; none in a year with istirahat panjang (G14-2, Pasal 118 ayat 4).
+    G41c: none either once HR saved «Mulai dari 0» for the coming rule (the old count stops that day)."""
+    if took_long_rest(employee, on_date.year) or zeroed_on(employee, on_date):
         return 0
     return rules.annual_entitlement(employee.join_date, on_date)
 
@@ -222,6 +234,8 @@ def annual_balance(employee, on_date, end=None):
         "year": on_date.year, "entitled": entitled, "used": used, "left": tidy_days(max(0, entitled - used)),
         "collective": len(collective_dates(employee, on_date.year)),                            # G14-1
         "from_date": _from_date(employee, on_date).isoformat(),                                  # G41b
+        "zeroed_on": (lambda z: z.isoformat() if z else None)(zeroed_on(employee, on_date)),        # G41c
+        "earned": rules.annual_entitlement(employee.join_date, on_date),                          # G41c: before 0
     }
 
 
@@ -279,6 +293,13 @@ def annual_check(employee, start, end, half=False):
             part = "" if not new else f" (untuk tanggal sebelum {first:%d-%m-%Y})"
             problem = (f"Sisa cuti tahunan {num(before)} hari, pengajuan ini {num(len(old) * n)} hari{part}."
                        if before > 0 else f"Belum ada sisa cuti tahunan{part}.")
+            if before <= 0 and first is None and zeroed_on(employee, old[0]):                       # G41c
+                from .annual import begin
+                from .annual_book import company_rules
+                problem = (f"Sisa cuti tahunan {old[0].year} sudah 0 (aturan baru: mulai dari 0). Cuti tahunan "
+                           f"bertambah lagi mulai {begin(company_rules(employee.organization)[0]):%d-%m-%Y}.")
+            elif before <= 0 and zeroed_on(employee, old[0]):
+                problem = f"Sisa cuti tahunan {old[0].year} sudah 0 (aturan baru: mulai dari 0){part}."
     if new:
         problem = problem or book.problem(new, total=len(new) * n)
         before = book.free(new[0][0]) if before is None else before
@@ -351,8 +372,9 @@ def create_leave(*, employee, kind, start, end, actor, special_reason="", reason
         if kind == rules.ANNUAL and end >= start:
             annual_left = tidy_days(max(0, annual_entitled(employee, start) - annual_used(employee, start.year)))
             jar_day = jars_from(employee)                                            # G41: 26 Dec for a period rule
-            if jar_day is not None and jar_day <= end:
+            if (jar_day is not None and jar_day <= end) or (not annual_left and zeroed_on(employee, start)):
                 jars, annual_left = annual_check(employee, start, end), days                # the jars decide below
+                # (G41c: «Mulai dari 0» saved: annual_check says why there is nothing left, and from when)
         cfg = LeaveSettings.for_org(employee.organization)                               # G14-1
         errors = rules.check_request(kind=kind, special_reason=special_reason, start=start, end=end, days=days,
                                      annual_left=annual_left, today=today, by_worker=by_worker,
