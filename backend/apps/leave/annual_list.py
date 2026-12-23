@@ -191,7 +191,7 @@ def ledger(e, today):
     if starts is None or today < starts:                                 # the old count runs today
         old, earned = _old_lines(e, today, starts)
         lines += old
-        z = zeroed_on(e, today)
+        z = zeroed_on(e, today) if earned else None                     # G41c-2: nothing to drop for a new worker
         if z:
             gone = tidy_days(max(0, earned - annual_used(e, today.year)))
             lines.append(_line(z, -gone if gone else None, f"Sisa {today.year} tidak dibawa: aturan baru «Mulai dari "
@@ -200,7 +200,7 @@ def ledger(e, today):
             book = open_books(e.organization, [e], starts).get(e.pk)
             if book is not None:
                 later = _book_lines(book, today, starts, False)
-                if zero and not z:
+                if zero and not z and earned:
                     later.insert(0, _line(starts - timedelta(days=1), None, f"Sisa {today.year} tidak dibawa: aturan "
                                           "baru «Mulai dari 0»", "lost", today))
                 lines += [x for x in later if x["kind"] != "use" or x["later"]]
@@ -256,13 +256,13 @@ def workbook(org, today):
         note = []
         if r["not_yet"]:
             note.append(f"Cuti tahunan mulai {short(Date.fromisoformat(r['from_date']))}")
-        if r["zeroed_on"]:
-            note.append(f"Sisa {today.year} 0 sejak {short(Date.fromisoformat(r['zeroed_on']))} (aturan baru)")
         if r["long_rest_year"]:
             note.append("Tahun ini istirahat panjang")
         ws.append([e["employee_no"], e["full_name"],
                    Date.fromisoformat(e["join_date"]) if e["join_date"] else None, r["left"],
-                   _jars_text(r) if r["mode"] == "jar" else ("Belum 12 bulan" if r["not_yet"] else f"cuti {r['year']}"),
+                   _jars_text(r) if r["mode"] == "jar" else ("Belum 12 bulan" if r["not_yet"]
+                   else f"Sisa {r['year']}: 0 sejak {short(Date.fromisoformat(r['zeroed_on']))} (aturan baru)"
+                   if r["zeroed_on"] else f"cuti {r['year']}"),
                    r["used"], r["booked"],
                    *([r["coming"]["left"] if r.get("coming") else None] if coming else []),
                    f"+{num(nxt['days'])} pada {short(Date.fromisoformat(nxt['date']))}" if nxt else "",

@@ -227,6 +227,7 @@ def annual_balance(employee, on_date, end=None):
         return book.balance(on_date, end)
     entitled = annual_entitled(employee, on_date)                                       # G14-2
     used = annual_used(employee, on_date.year)
+    earned = rules.annual_entitlement(employee.join_date, on_date)                         # G41c
     return {
         "mode": "year", "over": used > entitled, "needs_opening": False,                   # G36-1
         "long_rest_year": took_long_rest(employee, on_date.year),                          # G14-2
@@ -234,8 +235,9 @@ def annual_balance(employee, on_date, end=None):
         "year": on_date.year, "entitled": entitled, "used": used, "left": tidy_days(max(0, entitled - used)),
         "collective": len(collective_dates(employee, on_date.year)),                            # G14-1
         "from_date": _from_date(employee, on_date).isoformat(),                                  # G41b
-        "zeroed_on": (lambda z: z.isoformat() if z else None)(zeroed_on(employee, on_date)),        # G41c
-        "earned": rules.annual_entitlement(employee.join_date, on_date),                          # G41c: before 0
+        # G41c: before «Mulai dari 0» (G41c-2: only for who had cuti; a new worker keeps "mulai <his first day>")
+        "zeroed_on": (lambda z: z.isoformat() if z and earned else None)(zeroed_on(employee, on_date)),
+        "earned": earned,
     }
 
 

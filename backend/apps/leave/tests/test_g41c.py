@@ -55,6 +55,10 @@ class SisaCutiTests(g36.AnnualRuleTests):
         self.assertEqual(rudi["coming"]["jars"], [{"year": 2027, "left": 1, "until": "2028-06-30"}])
         self.assertEqual(rudi["coming"]["next"], {"date": "2027-01-26", "days": 1})
         self.assertEqual((citra["not_yet"], citra["from_date"], citra["coming"]["left"]), (True, "2027-06-26", 0))
+        self.assertIsNone(citra["zeroed_on"])                     # G41c-2: she had nothing to drop; phone: "mulai 26 Jun"
+        lines = self.get(BAL + f"{self.citra.pk}/").data["lines"]
+        self.assertEqual([(l["date"], l["kind"], l["days"], l["later"]) for l in lines],
+                         [("2026-12-23", "total", 0, False), ("2027-06-26", "add", 1, True)])     # her first day
         x = self.get(BAL + "?download=xlsx")
         self.assertIn("spreadsheetml", x["Content-Type"])
         self.assertTrue(x.content.startswith(b"PK"))
