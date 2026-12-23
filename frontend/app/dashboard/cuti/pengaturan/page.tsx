@@ -10,6 +10,7 @@ import { LeaveSettings, leaveSettingsApi } from "@/lib/api/leave";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ReadOnly, ReadOnlyNote, useStaffView } from "@/components/StaffReadOnly";        // G38-3
 
 // G25-4: mirrors backend/apps/leave/rules.py NOTICE_CHOICES
 const NOTICE: [number, string][] = [
@@ -30,6 +31,7 @@ function Law({ ok, text }: { ok: boolean; text: string }) {
 }
 
 export default function LeaveSettingsPage() {
+  const staff = useStaffView();                                    // G38-3: Staf HR reads the rules; changing: HR
   const [form, setForm] = useState<LeaveSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -58,13 +60,15 @@ export default function LeaveSettingsPage() {
       </Link>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 6 }}>
         <h1 className="display" style={{ fontSize: 28, textTransform: "none" }}>Pengaturan cuti</h1>
-        <Link href="/dashboard/payroll/aturan-uu" style={{ fontSize: 13.5, fontWeight: 600 }}>Aturan perusahaan vs UU →</Link>
+        {!staff && <Link href="/dashboard/payroll/aturan-uu" style={{ fontSize: 13.5, fontWeight: 600 }}>Aturan perusahaan vs UU →</Link>}
       </div>
       <p style={{ color: "var(--steel)", fontSize: 14, margin: "0 0 14px" }}>
         Bawaan SeeGaji mengikuti UU No. 27 Tahun 2026. Perusahaan boleh memilih lain; SeeGaji mencatat siapa yang mengubah.
       </p>
 
-      <AnnualLeaveSettings />
+      {staff && <ReadOnlyNote what="aturan cuti" />}
+      <ReadOnly on={staff}>
+      <AnnualLeaveSettings readOnly={staff} />
 
       {!form && !message && <div style={{ padding: 24 }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>}
       {form && (
@@ -196,13 +200,14 @@ export default function LeaveSettingsPage() {
             </select>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          {!staff && <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <button className="btn-rust" onClick={save} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 6 }}>
               {busy ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <Save size={15} />} Simpan
             </button>
-          </div>
+          </div>}
         </>
       )}
+      </ReadOnly>
       {message && (
         <div style={{ marginTop: 12, fontSize: 14, color: message.ok ? "var(--workshop)" : "var(--danger)" }}>{message.text}</div>
       )}

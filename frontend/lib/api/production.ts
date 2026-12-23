@@ -21,9 +21,10 @@ export interface DayBody { code: string; date: string; rows: { employee: string;
 
 /** HR: one period */
 export interface HrJenis {
-  code: string; label: string; unit: string; rate: string; operators: string[]; eligible: ProdPerson[];
-  people: { employee: ProdPerson; eligible: boolean; quantity: string; amount: string; entries: number }[];
-  total_quantity: string; total_amount: string; entries: ProdEntry[];
+  // G38-3: rate / amount / total_amount are not sent to a Staf HR
+  code: string; label: string; unit: string; rate?: string; operators: string[]; eligible: ProdPerson[];
+  people: { employee: ProdPerson; eligible: boolean; quantity: string; amount?: string; entries: number }[];
+  total_quantity: string; total_amount?: string; entries: ProdEntry[];
 }
 export interface HrProduction {
   period: { start: string; end: string; locked: boolean; run: { id: string; name: string } | null };

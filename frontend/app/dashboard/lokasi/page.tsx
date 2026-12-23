@@ -13,6 +13,7 @@ import { dateTimeWIB } from "@/lib/format";
 import { ArrowLeft, Crosshair, Loader2, MapPin, Plus, Save } from "lucide-react";
 import Link from "next/link";                                                                   // G30-1
 import { useCallback, useEffect, useState } from "react";
+import { ReadOnly, ReadOnlyNote, useStaffView } from "@/components/StaffReadOnly";        // G38-3
 
 const RADIUS_PRESETS = [100, 150, 300, 500];
 const KIND_HELP: Record<SiteKind, string> = {
@@ -23,6 +24,7 @@ const KIND_HELP: Record<SiteKind, string> = {
 };
 
 export default function LokasiPage() {
+  const staff = useStaffView();                                    // G38-3: Staf HR reads; adding and changing: HR
   const [sites, setSites] = useState<Site[]>([]);
   const [selected, setSelected] = useState<Site | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,11 +84,12 @@ export default function LokasiPage() {
         Tempat karyawan absen. Absen di luar radius tetap tercatat, tapi ditandai untuk ditinjau HR.
       </p>
       {pageError && <div className="card" style={{ color: "var(--danger)", marginBottom: 16 }}>{pageError}</div>}
+      {staff && <ReadOnlyNote what="lokasi dan mesin finger" />}
 
       <div style={{ display: "grid", gridTemplateColumns: "280px minmax(0, 1fr)", gap: 18, alignItems: "start" }}>
         {/* site list + add */}
         <div>
-          <form onSubmit={add} className="card" style={{ padding: 14, marginBottom: 12 }}>
+          {!staff && <form onSubmit={add} className="card" style={{ padding: 14, marginBottom: 12 }}>
             <label className="label">Lokasi baru</label>
             <input className="input" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="mis. Proyek Jalan Lintas Barat" required />
             <select className="input" value={newKind} onChange={(e) => setNewKind(e.target.value as SiteKind)} style={{ marginTop: 8 }}>
@@ -96,7 +99,7 @@ export default function LokasiPage() {
             <button className="btn-rust" disabled={adding || !newName.trim()} style={{ width: "100%", justifyContent: "center", marginTop: 10, padding: "8px 0" }}>
               {adding ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <Plus size={15} />} Tambah
             </button>
-          </form>
+          </form>}
 
           {loading ? (
             <div style={{ color: "var(--steel)", padding: 10 }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>
@@ -120,20 +123,20 @@ export default function LokasiPage() {
         </div>
 
         {/* the selected site */}
-        {selected ? <SiteEditor key={selected.id} site={selected} onChanged={onChanged} /> : (
-          <div className="card" style={{ color: "var(--steel)" }}>Tambahkan lokasi pertama di sebelah kiri.</div>
+        {selected ? <ReadOnly on={staff}><SiteEditor key={selected.id} site={selected} onChanged={onChanged} readOnly={staff} /></ReadOnly> : (
+          <div className="card" style={{ color: "var(--steel)" }}>{staff ? "Belum ada lokasi." : "Tambahkan lokasi pertama di sebelah kiri."}</div>
         )}
       </div>
 
-      {/* G25-0: Masuk / Pulang on the phone, or the fingerprint machine only */}
-      <PhoneClockCard />
-      {/* G12f.1b: the fingerprint machines of this company */}
-      <MachinesCard sites={sites} />
+      {/* G25-0: Masuk / Pulang on the phone, or the fingerprint machine only (HR's setting: not for Staf HR) */}
+      {!staff && <PhoneClockCard />}
+      {/* G12f.1b: the fingerprint machines of this company (G38-3: Staf HR sees them, changes nothing) */}
+      <ReadOnly on={staff}><MachinesCard sites={sites} /></ReadOnly>
     </div>
   );
 }
 
-function SiteEditor({ site, onChanged }: { site: Site; onChanged: (s: Site) => void }) {
+function SiteEditor({ site, onChanged, readOnly = false }: { site: Site; onChanged: (s: Site) => void; readOnly?: boolean }) {
   const [draft, setDraft] = useState<MapPoint | null>(site.location ? { lat: site.location.latitude, lng: site.location.longitude } : null);
   const [radius, setRadius] = useState<number>(site.location?.radius_m ?? 150);
   const [name, setName] = useState(site.name);
@@ -205,25 +208,26 @@ function SiteEditor({ site, onChanged }: { site: Site; onChanged: (s: Site) => v
           <label className="label">Kode proyek</label>
           <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="opsional" />
         </div>
-        <button className="btn-ghost" disabled={!infoChanged || busy !== null}
+        {!readOnly && <button className="btn-ghost" disabled={!infoChanged || busy !== null}
                 onClick={() => saveInfo({ name, kind, project_code: code })} style={{ padding: "8px 14px" }}>
           Simpan
-        </button>
+        </button>}
       </div>
       <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 14 }}>{KIND_HELP[kind]}</div>
 
-      <SiteMap pin={draft} radius={radius} focusKey={site.id} onPick={(lat, lng) => { setDraft({ lat, lng }); setMsg(null); }} />
+      <SiteMap pin={draft} radius={radius} focusKey={site.id}
+               onPick={(lat, lng) => { if (readOnly) return; setDraft({ lat, lng }); setMsg(null); }} />{/* G38-3 */}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginTop: 12 }}>
         <div style={{ fontSize: 13, color: "var(--ink-soft)", flex: "1 1 220px" }}>
           <MapPin size={14} style={{ verticalAlign: "-2px" }} />{" "}
-          {draft ? `${draft.lat.toFixed(6)}, ${draft.lng.toFixed(6)}` : "Klik peta untuk menaruh titik"}
+          {draft ? `${draft.lat.toFixed(6)}, ${draft.lng.toFixed(6)}` : readOnly ? "Belum ada titik" : "Klik peta untuk menaruh titik"}
           {!fenced && " (opsional untuk jenis ini)"}
         </div>
-        <button className="btn-ghost" onClick={useMyLocation} disabled={busy !== null} style={{ padding: "7px 12px", fontSize: 13 }}>
+        {!readOnly && <button className="btn-ghost" onClick={useMyLocation} disabled={busy !== null} style={{ padding: "7px 12px", fontSize: 13 }}>
           {busy === "gps" ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite", verticalAlign: "-2px" }} />
                           : <Crosshair size={14} style={{ verticalAlign: "-2px" }} />} Lokasi saya
-        </button>
+        </button>}
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginTop: 12 }}>
@@ -238,20 +242,20 @@ function SiteEditor({ site, onChanged }: { site: Site; onChanged: (s: Site) => v
         <input className="input" type="number" min={20} max={5000} value={radius}
                onChange={(e) => setRadius(Math.max(0, Number(e.target.value) || 0))} style={{ width: 100 }} />
         <span style={{ fontSize: 13, color: "var(--steel)" }}>meter (20-5000)</span>
-        <button className="btn-rust" onClick={savePin} disabled={!draft || !pinChanged || busy !== null || radius < 20 || radius > 5000}
+        {!readOnly && <button className="btn-rust" onClick={savePin} disabled={!draft || !pinChanged || busy !== null || radius < 20 || radius > 5000}
                 style={{ marginLeft: "auto" }}>
           {busy === "pin" ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <Save size={15} />} Simpan titik
-        </button>
+        </button>}
       </div>
 
       {msg && <div style={{ marginTop: 12, fontSize: 13.5, fontWeight: 600, color: msg.ok ? "var(--workshop)" : "var(--danger)" }}>{msg.text}</div>}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 20, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
         <div className="label" style={{ margin: 0 }}>Riwayat titik</div>
-        <button className="btn-ghost" onClick={() => saveInfo({ is_active: !site.is_active })} disabled={busy !== null}
+        {!readOnly && <button className="btn-ghost" onClick={() => saveInfo({ is_active: !site.is_active })} disabled={busy !== null}
                 style={{ padding: "5px 12px", fontSize: 12.5 }}>
           {site.is_active ? "Nonaktifkan lokasi" : "Aktifkan lagi"}
-        </button>
+        </button>}
       </div>
       {(site.history ?? []).length === 0 ? (
         <div style={{ fontSize: 13, color: "var(--steel)", marginTop: 8 }}>Belum ada titik.</div>

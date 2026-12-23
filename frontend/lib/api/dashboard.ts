@@ -20,10 +20,10 @@ export interface Summary {
     month:   string;
     start?:  string;   // G17-10: the pay period
     end?:    string;
-    amount:  string;
+    amount?: string;        // G38-3: not sent to a Staf HR (minutes only)
     minutes: number;
     people:  number;
-    sites:   { site: string; minutes: number; amount: string; share: number }[];
+    sites:   { site: string; minutes: number; amount?: string; share: number }[];
   };
 }
 

@@ -9,6 +9,7 @@ import { DAY_NAMES, hhmm } from "@/lib/format";
 import { ArrowLeft, Loader2, Moon, Plus, Save } from "lucide-react";
 import Link from "next/link";                                                                   // G30-1
 import { useCallback, useEffect, useState } from "react";
+import { ReadOnly, ReadOnlyNote, useStaffView } from "@/components/StaffReadOnly";        // G38-3
 
 interface Form { name: string; start_time: string; end_time: string; grace_minutes: number; working_days: string; is_active: boolean;
                  saturday_end_time: string | null }   // G17-5
@@ -17,6 +18,7 @@ const blank: Form = { name: "", start_time: "08:00", end_time: "17:00", grace_mi
                       saturday_end_time: null };
 
 export default function ShiftPage() {
+  const staff = useStaffView();                                    // G38-3: Staf HR reads; changing: HR
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -64,6 +66,7 @@ export default function ShiftPage() {
   };
 
   const night = form.end_time <= form.start_time;
+  if (staff && !editId && shifts[0]) edit(shifts[0]);      // G38-3: she reads the first shift, never a blank "Shift baru"
 
   return (
     <div>
@@ -75,13 +78,14 @@ export default function ShiftPage() {
         Jam kerja yang direncanakan. Terlambat dihitung dari jam mulai ditambah toleransi.
       </p>
       {pageError && <div className="card" style={{ color: "var(--danger)", marginBottom: 16 }}>{pageError}</div>}
+      {staff && <ReadOnlyNote what="shift" />}
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gap: 18, alignItems: "start" }}>
         <div className="card" style={{ padding: 0 }}>
           {loading ? (
             <div style={{ padding: 24, color: "var(--steel)" }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>
           ) : shifts.length === 0 ? (
-            <div style={{ padding: 24, color: "var(--steel)", fontSize: 14 }}>Belum ada shift. Buat yang pertama di sebelah kanan.</div>
+            <div style={{ padding: 24, color: "var(--steel)", fontSize: 14 }}>{staff ? "Belum ada shift." : "Belum ada shift. Buat yang pertama di sebelah kanan."}</div>
           ) : (
             <table className="data-table">
               <thead><tr><th>Nama</th><th>Jam</th><th>Toleransi</th><th>Hari kerja</th></tr></thead>
@@ -106,10 +110,10 @@ export default function ShiftPage() {
           )}
         </div>
 
-        <form onSubmit={save} className="card" style={{ padding: 18 }}>
+        <form onSubmit={save} className="card" style={{ padding: 18 }}><ReadOnly on={staff}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <div style={{ fontWeight: 700 }}>{editId ? "Ubah shift" : "Shift baru"}</div>
-            {editId && (
+            <div style={{ fontWeight: 700 }}>{staff ? "Detail shift" : editId ? "Ubah shift" : "Shift baru"}</div>
+            {editId && !staff && (
               <button type="button" className="btn-ghost" onClick={() => edit(null)} style={{ padding: "4px 10px", fontSize: 12.5 }}>
                 <Plus size={13} style={{ verticalAlign: "-2px" }} /> Baru
               </button>
@@ -171,10 +175,10 @@ export default function ShiftPage() {
           </label>
 
           {msg && <div style={{ marginTop: 10, fontSize: 13.5, fontWeight: 600, color: msg.ok ? "var(--workshop)" : "var(--danger)" }}>{msg.text}</div>}
-          <button className="btn-rust" disabled={saving} style={{ width: "100%", justifyContent: "center", marginTop: 14 }}>
+          {!staff && <button className="btn-rust" disabled={saving} style={{ width: "100%", justifyContent: "center", marginTop: 14 }}>
             {saving ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <Save size={15} />} Simpan shift
-          </button>
-        </form>
+          </button>}
+        </ReadOnly></form>
       </div>
     </div>
   );

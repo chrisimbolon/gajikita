@@ -6,6 +6,7 @@
 // =============================================================================
 import { useAuth } from "@/context/AuthContext";
 import { SETTINGS_GROUPS, SettingsCard } from "@/lib/settingsNav";
+import { isStaff, staffMayOpen } from "@/lib/staff";                                          // G38-3
 import { BookOpen, Building2, CalendarOff, ChevronRight, Clock, Landmark, MapPin, ShieldCheck, UserCog, Wallet } from "lucide-react";
 import Link from "next/link";
 
@@ -18,15 +19,17 @@ const ICONS: Record<SettingsCard["icon"], typeof Wallet> = {
 export default function PengaturanPage() {
   const { orgRole } = useAuth();
   const manager = orgRole === "owner" || orgRole === "admin";
+  const staff = isStaff(orgRole);                                                             // G38-3
   return (
     <div style={{ maxWidth: 960 }}>
       <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Pengaturan</h1>
       <p style={{ color: "var(--steel)", margin: "0 0 18px", fontSize: 14, maxWidth: 680 }}>
         Yang diatur sekali untuk perusahaan: akses, lokasi dan jam kerja, aturan gaji, dan cuti.
         Perubahan berlaku untuk payroll yang masih draft; payroll yang sudah dikunci tidak berubah.
+        {staff && " Staf HR hanya melihat; yang mengubah HR."}
       </p>
       {SETTINGS_GROUPS.map((g) => {
-        const cards = g.cards.filter((c) => !c.managersOnly || manager);
+        const cards = g.cards.filter((c) => (!c.managersOnly || manager) && (!staff || staffMayOpen(c.href)));   // G38-3
         if (cards.length === 0) return null;
         return (
           <section key={g.title} style={{ marginBottom: 22 }}>

@@ -159,11 +159,9 @@ export default function Sidebar({ folded, onToggle }: { folded: boolean; onToggl
             ))}
           </div>
         ))}
-        {!staff && (
-          <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: 10, marginTop: "auto" }}>
-            <NavLink href={SETTINGS_HUB} icon={Settings} label="Pengaturan" active={isSettingsPath(pathname)} folded={folded} />
-          </div>
-        )}
+        <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: 10, marginTop: "auto" }}>
+          <NavLink href={SETTINGS_HUB} icon={Settings} label="Pengaturan" active={isSettingsPath(pathname)} folded={folded} />
+        </div>{/* G38-3: Staf HR too (Lokasi, Shift, Pengaturan cuti: only to read) */}
       </nav>
       <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: folded ? 10 : 16, marginTop: 12 }}>
         {!folded && <>

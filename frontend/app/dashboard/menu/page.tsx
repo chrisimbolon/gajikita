@@ -27,7 +27,7 @@ export default function MenuPage() {
   const groups = [
     ...groupsFor(orgRole).map((g) => ({ title: g.title, items: g.items.filter((x) => !(staff ? STAFF_TABS : IN_BAR).has(x.href)) })),
     { title: "Pengaturan & bantuan", items: [
-      ...(staff ? [] : [{ href: SETTINGS_HUB, icon: Settings, label: "Pengaturan" }]),
+      { href: SETTINGS_HUB, icon: Settings, label: "Pengaturan" },                              // G38-3: Staf HR too
       { href: "/dashboard/akun", icon: KeyRound, label: "Akun saya · ubah password" },
       { href: "/dashboard/panduan", icon: BookOpen, label: "Panduan" },
     ] },

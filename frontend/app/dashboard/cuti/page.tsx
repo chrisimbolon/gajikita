@@ -434,7 +434,7 @@ function CutiTable() {
             sebagai cuti, bukan tidak hadir.
             {data?.sick_needs_hr && " Sakit dari HP: setelah atasan setuju, HR memeriksa surat dokter asli (tanpa surat dokter = tidak dibayar)."}
           </p>
-          {!staff && <Link href="/dashboard/cuti/pengaturan" style={{ fontSize: 13.5, fontWeight: 600 }}>Pengaturan cuti →</Link>}
+          <Link href="/dashboard/cuti/pengaturan" style={{ fontSize: 13.5, fontWeight: 600 }}>Pengaturan cuti →</Link>{/* G38-3 */}
         </div>
         <button className="btn-rust" onClick={() => setPaper(true)} disabled={!data}
                 style={{ display: "flex", alignItems: "center", gap: 6 }}><FilePlus2 size={16} /> Catat formulir</button>

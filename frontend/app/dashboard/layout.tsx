@@ -42,7 +42,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Workers have their own phone page; the office dashboard isn't for them.
     if (!loading && user?.role === "employee") router.replace("/absen");
     if (!loading && mustChange) router.replace("/dashboard/akun");
-    if (!loading && staff && pathname === "/dashboard") router.replace(STAFF_HOME);         // G38-1: no Ringkasan
   }, [loading, user, unreachable, router, mustChange, staff, pathname]);
 
   if (!loading && unreachable && !user) {                                                        // G33-4

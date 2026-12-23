@@ -47,7 +47,9 @@ function dayOf(page: AnnualPage, form: AnnualRule, same?: SavedRule): number {
 }
 const beginsOf = (form: AnnualRule, day: number) => (day ? periodBegins(form.start, day) : form.start);
 
-export default function AnnualLeaveSettings() {
+/** readOnly (G38-3): a Staf HR reads the rule and the saldo awal; the page puts it in a disabled fieldset and the
+ *  buttons that change something are left out. */
+export default function AnnualLeaveSettings({ readOnly = false }: { readOnly?: boolean }) {
   const [page, setPage] = useState<AnnualPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { annualLeaveApi.get().then(setPage).catch((e) => setError(readErrors(e).summary)); }, []);
@@ -55,15 +57,15 @@ export default function AnnualLeaveSettings() {
   if (!page) return <div className="card" style={{ marginBottom: 14 }}><Spin /></div>;
   return (
     <>
-      <RuleCard page={page} onPage={setPage} />
+      <RuleCard page={page} onPage={setPage} readOnly={readOnly} />
       {page.years.length > 0 && (
-        <OpeningCard key={`${page.as_of}|${page.years.map((y) => y.year).join()}`} page={page} onPage={setPage} />
+        <OpeningCard key={`${page.as_of}|${page.years.map((y) => y.year).join()}`} page={page} onPage={setPage} readOnly={readOnly} />
       )}
     </>
   );
 }
 
-function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) => void }) {
+function RuleCard({ page, onPage, readOnly }: { page: AnnualPage; onPage: (p: AnnualPage) => void; readOnly: boolean }) {
   const [form, setForm] = useState<AnnualRule>(() => firstForm(page));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -218,12 +220,12 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
         bekerja. Cara memberikan dan kapan hangus harus tertulis di perjanjian kerja, Peraturan Perusahaan, atau PKB.
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 14 }}>
+      {!readOnly && <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 14 }}>
         <button className="btn-rust" onClick={save} disabled={busy || !changed} style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {busy ? <Spin /> : <Save size={15} />} Simpan aturan cuti
         </button>
         {last && !last.started && <button className="btn-ghost" onClick={undo} disabled={busy}>Batalkan aturan {longDate(last.begins ?? last.start)}</button>}
-      </div>
+      </div>}
       <Said m={msg} />
     </div>
   );
@@ -239,7 +241,7 @@ function typed(text: string): number | null | undefined {
 const fill = (p: AnnualPage) => Object.fromEntries(p.people.flatMap((x) => p.years.map(
   (y) => [keyOf(x.employee.id, y.year), show(x.days[String(y.year)])])));
 
-function OpeningCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) => void }) {
+function OpeningCard({ page, onPage, readOnly }: { page: AnnualPage; onPage: (p: AnnualPage) => void; readOnly: boolean }) {
   const [text, setText] = useState<Record<string, string>>(() => fill(page));
   const [paste, setPaste] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -295,10 +297,10 @@ function OpeningCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPag
           <b>{empty} orang belum diisi.</b> {running ? "Mereka belum bisa mengajukan cuti tahunan." : `Isi sebelum ${longDate(page.rules[0].begins ?? page.rules[0].start)}, supaya mereka bisa mengajukan cuti.`}
         </div>
       )}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+      {!readOnly && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
         <button className="btn-ghost" onClick={zeros} disabled={busy}>Semua mulai dari 0</button>
         <button className="btn-ghost" onClick={() => setPaste(paste === null ? "" : null)} disabled={busy}>Tempel dari Excel</button>
-      </div>
+      </div>}
       {paste !== null && (
         <div style={{ marginBottom: 12 }}>
           <label className="label" htmlFor="al-paste">
@@ -350,10 +352,10 @@ function OpeningCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPag
           Periksa {wrong.map((p) => p.employee.full_name).join(", ")}: angka 0 sampai 60, per ½ hari (mis. 4 atau 4,5).
         </div>
       )}
-      <button className="btn-rust" onClick={save} disabled={busy || rows.length === 0 || wrong.length > 0}
+      {!readOnly && <button className="btn-rust" onClick={save} disabled={busy || rows.length === 0 || wrong.length > 0}
               style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 12 }}>
         {busy ? <Spin /> : <Save size={15} />} Simpan saldo awal
-      </button>
+      </button>}
       <Said m={msg} />
     </div>
   );

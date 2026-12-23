@@ -14,6 +14,7 @@ import { Summary, dashboardApi } from "@/lib/api/dashboard";
 import { readErrors } from "@/lib/api/hr";
 import { rupiah } from "@/lib/format";
 import { useView } from "@/lib/useView";
+import { useStaffView } from "@/components/StaffReadOnly";                                  // G38-3
 import { CalendarOff, CheckCircle2, ChevronRight, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -47,10 +48,11 @@ const card = { background: "#FFFFFF", border: "1px solid #D5E0E8", borderRadius:
 
 /** G34-1: on a phone HR gets a screen of its own, one that asks for decisions. */
 export default function RingkasanPage() {
-  return useView() === "phone" ? <PhoneHome /> : <RingkasanLaptop />;
+  const staff = useStaffView();                       // G38-3: Staf HR reads Ringkasan (PhoneHome decides, she doesn't)
+  return useView() === "phone" && !staff ? <PhoneHome /> : <RingkasanLaptop staff={staff} />;
 }
 
-function RingkasanLaptop() {
+function RingkasanLaptop({ staff }: { staff: boolean }) {
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,7 +81,7 @@ function RingkasanLaptop() {
         </div>
       </div>
 
-      <SetupCard sitesActive={data.sites_active} employeesActive={data.employees_active} onChanged={load} />
+      {!staff && <SetupCard sitesActive={data.sites_active} employeesActive={data.employees_active} onChanged={load} />}
 
       {data.employees_active === 0 ? null : (
         <>
@@ -172,10 +174,19 @@ function RingkasanLaptop() {
                   <span style={{ fontWeight: 400 }}> ({Number(data.overtime.start.slice(8, 10))}/{Number(data.overtime.start.slice(5, 7))} – {Number(data.overtime.end.slice(8, 10))}/{Number(data.overtime.end.slice(5, 7))})</span>
                 )}
               </div>
-              <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.02em" }}>{rupiah(data.overtime.amount)}</div>
-              <div style={{ fontSize: 13, color: "var(--on-dark-muted)" }}>
-                {minutesText(data.overtime.minutes)} · {data.overtime.people} karyawan · sesuai PP 35/2021
-              </div>
+              {data.overtime.amount !== undefined ? (
+                <>
+                  <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.02em" }}>{rupiah(data.overtime.amount)}</div>
+                  <div style={{ fontSize: 13, color: "var(--on-dark-muted)" }}>
+                    {minutesText(data.overtime.minutes)} · {data.overtime.people} karyawan · sesuai PP 35/2021
+                  </div>
+                </>
+              ) : (                                                                            /* G38-3: Staf HR, no rupiah */
+                <>
+                  <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.02em" }}>{minutesText(data.overtime.minutes)}</div>
+                  <div style={{ fontSize: 13, color: "var(--on-dark-muted)" }}>{data.overtime.people} karyawan</div>
+                </>
+              )}
               {data.overtime.sites.length === 0 ? (
                 <div style={{ fontSize: 13, color: "var(--on-dark-muted)" }}>Belum ada lembur yang disetujui di periode ini.</div>
               ) : (
@@ -184,7 +195,7 @@ function RingkasanLaptop() {
                     <div key={s.site}>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginBottom: 4, gap: 8 }}>
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.site}</span>
-                        <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{rupiah(s.amount)}</span>
+                        <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{s.amount !== undefined ? rupiah(s.amount) : minutesText(s.minutes)}</span>
                       </div>
                       <div style={{ height: 8, borderRadius: 999, background: "rgba(255,255,255,0.14)" }}>
                         <div style={{ height: 8, borderRadius: 999, width: `${Math.max(4, s.share)}%`, background: "var(--marigold)" }} />

@@ -12,12 +12,14 @@ import { periodText } from "@/lib/api/leave";
 import { DayBody, EntryBody, HrJenis, HrProduction, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
 import { dateTimeWIB, rupiah, todayISO } from "@/lib/format";
 import { Loader2, Lock, X } from "lucide-react";
+import { ReadOnlyNote, useStaffView } from "@/components/StaffReadOnly";                   // G38-3
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 const small: React.CSSProperties = { fontSize: 12.5, color: "var(--steel)" };
 
 export default function ProduksiHrPage() {
+  const staff = useStaffView();                       // G38-3: Staf HR reads the quantities; the server sends no rupiah
   const [month, setMonth] = useState("");
   const [data, setData] = useState<HrProduction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,16 +64,17 @@ export default function ProduksiHrPage() {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
         <div>
           <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>{j.label}</div>
-          <div style={small}>{rupiah(j.rate)} per {j.unit} · operator: {j.operators.length ? j.operators.join(", ") : "belum ada (hanya HR)"}</div>
+          <div style={small}>{j.rate !== undefined ? `${rupiah(j.rate)} per ${j.unit} · ` : `per ${j.unit} · `}
+            operator: {j.operators.length ? j.operators.join(", ") : "belum ada (hanya HR)"}</div>
         </div>
         <div style={{ textAlign: "right" }}>
           <div style={{ fontWeight: 800 }}>{qtyText(j.total_quantity)} {j.unit}</div>
-          <div style={small}>{rupiah(j.total_amount)}</div>
+          {j.total_amount !== undefined && <div style={small}>{rupiah(j.total_amount)}</div>}
         </div>
       </div>
 
       <table className="data-table" style={{ marginTop: 10 }}>
-        <thead><tr><th>Karyawan</th><th style={{ textAlign: "right" }}>Jumlah</th><th style={{ textAlign: "right" }}>Dibayar</th>
+        <thead><tr><th>Karyawan</th><th style={{ textAlign: "right" }}>Jumlah</th>{!staff && <th style={{ textAlign: "right" }}>Dibayar</th>}
           <th style={{ textAlign: "right" }}>Catatan</th></tr></thead>
         <tbody>
           {j.people.map((r) => (
@@ -79,14 +82,14 @@ export default function ProduksiHrPage() {
               <td>{r.employee.full_name} <span className="mono" style={small}>{r.employee.employee_no}</span>
                 {!r.eligible && <span style={{ ...small, color: "var(--danger)" }}> · tidak lagi berhak</span>}</td>
               <td style={{ textAlign: "right" }}>{Number(r.quantity) ? `${qtyText(r.quantity)} ${j.unit}` : "-"}</td>
-              <td style={{ textAlign: "right" }}>{Number(r.amount) ? rupiah(r.amount) : "-"}</td>
+              {!staff && <td style={{ textAlign: "right" }}>{Number(r.amount) ? rupiah(r.amount ?? 0) : "-"}</td>}
               <td style={{ textAlign: "right" }}>{r.entries || "-"}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
-      {!p.locked && (adding?.startsWith(`${j.code}|`) ? (
+      {!p.locked && !staff && (adding?.startsWith(`${j.code}|`) ? (
         <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 12, marginTop: 12, maxWidth: 520 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <b>{adding === `${j.code}|day` ? "Isi per hari" : "Tambah catatan"} {j.label}</b>
@@ -137,7 +140,7 @@ export default function ProduksiHrPage() {
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14, maxWidth: 680 }}>
             Kubikasi dan bongkar semen yang dicatat operator per hari. Payroll menjumlahkan sendiri per periode; slip
             menampilkan jumlahnya. Tarif, operator dan yang berhak diatur di{" "}
-            <Link href="/dashboard/payroll/pengaturan">Pengaturan payroll</Link>.
+            {staff ? "Pengaturan payroll (HR)" : <Link href="/dashboard/payroll/pengaturan">Pengaturan payroll</Link>}.
           </p>
         </div>
         <label style={{ fontSize: 13.5 }}>
@@ -148,8 +151,9 @@ export default function ProduksiHrPage() {
       </div>
 
       <div style={{ ...small, fontSize: 13.5, marginBottom: 12 }}>
-        Periode {periodText(p.start, p.end)}{p.run ? <> · <Link href={`/dashboard/payroll/run?id=${p.run.id}`}>{p.run.name}</Link></> : " · payroll belum dibuat"}
+        Periode {periodText(p.start, p.end)}{p.run ? <> · {staff ? p.run.name : <Link href={`/dashboard/payroll/run?id=${p.run.id}`}>{p.run.name}</Link>}</> : " · payroll belum dibuat"}
       </div>
+      {staff && <ReadOnlyNote what="Produksi (tanpa tarif dan rupiah)" />}
       {p.locked && (
         <div style={{ background: "var(--workshop-lt)", color: "var(--workshop)", borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 12 }}>
           <Lock size={14} style={{ verticalAlign: "-2px" }} /> Payroll periode ini sudah dikunci: hanya bisa dilihat.
@@ -160,8 +164,9 @@ export default function ProduksiHrPage() {
 
       {data.jenis.length === 0 ? (
         <div className="card">
+          {staff ? "Belum ada jenis yang diisi lewat Produksi. HR mengaturnya di Pengaturan payroll." : <>
           Belum ada tarif yang diisi lewat Produksi. Buka <Link href="/dashboard/payroll/pengaturan">Pengaturan payroll</Link> →
-          Tarif per satuan, lalu pilih <b>Diisi lewat: Produksi</b>, operatornya dan siapa yang berhak.
+          Tarif per satuan, lalu pilih <b>Diisi lewat: Produksi</b>, operatornya dan siapa yang berhak.</>}
         </div>
       ) : data.jenis.map(jenisCard)}
     </div>
