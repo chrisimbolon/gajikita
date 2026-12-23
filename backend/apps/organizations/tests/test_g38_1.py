@@ -37,7 +37,11 @@ OPEN = {"hr-employees", "hr-employee", "hr-employee-pin-email", "hr-employees-bu
         "hr-leave-annual-balances", "hr-leave-annual-ledger"}                     # G41c: Sisa cuti (days only)
 READ = {"hr-fp-machines", "hr-sites", "hr-shifts",                     # Staf HR reads, HR changes
         # G38-3: Ringkasan, Produksi (no rupiah), Lokasi, Pengaturan cuti
-        "hr-summary", "hr-production", "hr-site", "hr-leave-settings", "hr-leave-annual"}
+        "hr-summary", "hr-production", "hr-site", "hr-leave-settings", "hr-leave-annual",
+        # G39-0: changing screens of those areas, reachable with «Ubah» (access.py); with the built-in role only
+        # «Lihat», so reading answers (405: they have nothing to read) and every change is refused
+        "hr-production-day", "hr-production-entry", "hr-site-pin", "hr-fp-machine-main", "hr-fp-machine-fill-site",
+        "hr-fp-machine", "hr-shift", "hr-leave-annual-rule", "hr-leave-annual-rule-cancel", "hr-leave-annual-opening"}
 # the made-up people's secrets: none of these may reach a Staf HR
 SECRETS = ["4321987", "4.321.987", "3765432", "3.765.432", "778899001122", "3201999988887777", "123456789012345",
            "99887766554", "rina.staf@gmail.com", "Rp ", "Rp\u00a0", "base_rate", "bank_account", "npwp", "\"nik\""]

@@ -27,6 +27,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.organizations import access                                                      # G39-0
 from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, is_staff, own_problem   # G38-1
 from apps.sites.models import Shift, Site
 
@@ -159,6 +160,20 @@ class StaffEmployeeSerializer(EmployeeSerializer):
         return mask_email(obj.email) if obj.email else ""
 
 
+# G39-0: with «Detail karyawan: Tidak» the list keeps what other pages need (name, No., site, shift, login state) and
+# empties the personal fields; empty, not missing, so every page that reads them keeps working.
+PERSONAL = ("phone", "email", "gender", "position", "fingerprint_id", "machine_ids", "login_phone",
+            "probation_end_date", "pin_expires_at")
+
+
+def _list_only(row):
+    out = dict(row)
+    for k in PERSONAL:
+        if k in out:
+            out[k] = [] if isinstance(out[k], list) else ("" if isinstance(out[k], str) else None)
+    return out
+
+
 def _serializer(request):
     return StaffEmployeeSerializer if is_staff(request) else EmployeeSerializer
 
@@ -198,6 +213,8 @@ class EmployeeListView(APIView):
         if request.query_params.get("status") in (Employee.Status.ACTIVE, Employee.Status.RESIGNED):
             qs = qs.filter(status=request.query_params["status"])
         data = _serializer(request)(qs.order_by("full_name"), many=True, context={"org": request.hr_org}).data
+        if access.level(request, "karyawan_detail") == access.NONE:                          # G39-0
+            data = [_list_only(row) for row in data]
         return Response({"success": True, "employees": data})
 
     def post(self, request):

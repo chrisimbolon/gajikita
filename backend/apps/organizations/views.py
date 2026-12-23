@@ -66,7 +66,13 @@ class MyOrganizationView(APIView):
         m = active_membership(request.user)
         if not m:
             return _no(NO_ORG, status.HTTP_404_NOT_FOUND)
-        return Response({"success": True, "organization": OrganizationSerializer(m.organization).data, "role": m.role})
+        from . import access                                                                # G39-0
+        staff = m.role == "staff"
+        return Response({"success": True, "organization": OrganizationSerializer(m.organization).data, "role": m.role,
+                         # G39-0: Tidak / Lihat / Ubah per area for a staff login (None = HR: everything)
+                         "access": access.levels_of(m) if staff else None,
+                         "access_role": (m.access_role.name if staff and m.access_role_id else
+                                         access.TEMPLATES[access.STAF_HR][0] if staff else None)})
 
     def patch(self, request):
         m, refused = _manager(request)

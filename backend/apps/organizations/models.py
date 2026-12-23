@@ -57,6 +57,30 @@ class Organization(models.Model):
         return code[:10] or "ORG"
 
 
+class AccessRole(models.Model):
+    """G39-0 (23 Des 2026): a staff role of a company (Pengaturan → Akses pengguna): Tidak / Lihat / Ubah per area.
+    The areas and what each level opens live in organizations/access.py; a membership without a role has the
+    built-in «Staf HR (tanpa uang)». Money, payroll and Pengguna are never in a role (access.py, money.py)."""
+    id           = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="access_roles")
+    name         = models.CharField(max_length=60, verbose_name="Nama peran")
+    template     = models.CharField(max_length=20, default="staf_hr", verbose_name="Dibuat dari")
+    levels       = models.JSONField(default=dict, blank=True, verbose_name="Tidak / Lihat / Ubah per area")
+    # ready for "only these lokasi" (not used yet): True = every site
+    all_sites    = models.BooleanField(default=True, verbose_name="Semua lokasi")
+    created_at   = models.DateTimeField(auto_now_add=True)
+    updated_at   = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name        = "Access Role"
+        verbose_name_plural = "Access Roles"
+        unique_together     = [("organization", "name")]
+        ordering            = ["created_at"]
+
+    def __str__(self):
+        return f"{self.name} @ {self.organization}"
+
+
 class OrganizationMembership(models.Model):
     """Who belongs to which company, and with what role. TenantScopedAPIView
     reads this to decide which rows a request may touch."""
@@ -70,6 +94,9 @@ class OrganizationMembership(models.Model):
     # by HR (organizations/permissions.py own_problem). Empty for owner / admin / hr.
     employee     = models.ForeignKey("employees.Employee", null=True, blank=True, on_delete=models.SET_NULL,
                                      related_name="office_memberships", verbose_name="Data karyawan orang ini")
+    # G39-0: the staff role (Akses pengguna); empty = the built-in «Staf HR (tanpa uang)»
+    access_role  = models.ForeignKey(AccessRole, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="memberships", verbose_name="Peran akses")
 
     class Meta:
         verbose_name        = "Organization Membership"

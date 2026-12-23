@@ -46,7 +46,8 @@ from rest_framework.views import APIView
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
 from apps.organizations.money import NoMoneyForStaff                                      # G38-3
-from apps.organizations.permissions import IsCompanyHR, IsCompanyStaffRead, is_staff
+from apps.organizations import access                                                      # G39-0
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaffRead, own_problem
 
 from . import engine
 from . import piece_rates as P
@@ -463,7 +464,7 @@ class HrProductionView(NoMoneyForStaff, APIView):
         else:
             start, end = period_containing(timezone.localdate(), cfg.period_start_day)
         data = hr_payload(org, cfg, start, end)
-        if is_staff(request):                                                    # G38-3: she reads, never deletes
+        if access.level(request, "produksi") != access.EDIT:     # G38-3 / G39-0: only «Ubah» deletes
             for j in data["jenis"]:
                 for x in j["entries"]:
                     x["can_delete"] = False
@@ -475,6 +476,9 @@ class HrProductionView(NoMoneyForStaff, APIView):
         rate = production_rates(PayrollSettings.for_org(org)).get(str(body.get("code") or ""))
         if rate is None:
             return _bad("Jenis itu tidak diisi lewat Produksi. Atur di Pengaturan payroll.")
+        mine = own_problem(request, body.get("employee"))                     # G39-0: a staff role, never her own
+        if mine:
+            return _bad(mine, status.HTTP_403_FORBIDDEN)
         x, problem = add_entry(org=org, user=request.user, by_name=_user_name(request.user),
                                source=ProductionEntry.Source.HR, rate=rate, body=body, today=timezone.localdate(),
                                by_operator=False)
@@ -511,8 +515,9 @@ class ProductionDayView(APIView):
         return Response(out)
 
 
-class HrProductionDayView(APIView):
-    """G26-3: HR saves one date for every entitled person at once (any past date)."""
+class HrProductionDayView(NoMoneyForStaff, APIView):
+    """G26-3: HR saves one date for every entitled person at once (any past date).
+    G39-0: a staff role with Produksi «Ubah» too (organizations/access.py), never with her own row."""
     permission_classes = [IsCompanyHR]
 
     def post(self, request):
@@ -521,6 +526,10 @@ class HrProductionDayView(APIView):
         rate = production_rates(PayrollSettings.for_org(org)).get(str(body.get("code") or ""))
         if rate is None:
             return _bad("Jenis itu tidak diisi lewat Produksi. Atur di Pengaturan payroll.")
+        rows = body.get("rows") if isinstance(body.get("rows"), list) else []
+        mine = own_problem(request, *[(r or {}).get("employee") for r in rows if isinstance(r, dict)])   # G39-0
+        if mine:
+            return _bad(mine, status.HTTP_403_FORBIDDEN)
         n, problem, errors = save_day(org=org, user=request.user, by_name=_user_name(request.user),
                                       source=ProductionEntry.Source.HR, rate=rate, body=body,
                                       today=timezone.localdate(), by_operator=False)
@@ -530,11 +539,14 @@ class HrProductionDayView(APIView):
                          "message": _day_message(n, f"{Date.fromisoformat(body['date']):%d-%m-%Y}")})
 
 
-class HrProductionDeleteView(APIView):
-    permission_classes = [IsCompanyHR]
+class HrProductionDeleteView(NoMoneyForStaff, APIView):
+    permission_classes = [IsCompanyHR]                     # G39-0: + a staff role with Produksi «Ubah» (access.py)
 
     def delete(self, request, pk):
         x = get_object_or_404(ProductionEntry.objects.select_related("employee"), pk=pk, organization=request.hr_org)
+        mine = own_problem(request, x.employee_id)
+        if mine:
+            return _bad(mine, status.HTTP_403_FORBIDDEN)
         problem = remove_entry(org=request.hr_org, user=request.user, by_name=_user_name(request.user), x=x)
         if problem:
             return _bad(problem)
