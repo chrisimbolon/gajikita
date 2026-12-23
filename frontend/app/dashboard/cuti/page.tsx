@@ -16,6 +16,7 @@ import {
 } from "@/lib/api/leave";
 import { AnnualEffect, JarLines, useAnnualPreview } from "@/components/AnnualLeft";              // G36-1
 import PhoneLeave from "@/components/PhoneLeave";                                          // G34-2
+import AnnualBalances from "@/components/AnnualBalances";                                  // G41c
 import { dateTimeWIB, todayISO } from "@/lib/format";
 import { useView } from "@/lib/useView";                                                  // G34-2
 import { AlertTriangle, ChevronLeft, FilePlus2, Info, Loader2, Paperclip, Search, X } from "lucide-react";
@@ -165,6 +166,7 @@ function PaperFormDialog({ data, onClose, onDone }: { data: HrLeaveList; onClose
           {kind === "annual" && balance && (
             <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 4 }}>
               {balance.mode === "jar" && (balance.entitled > 0 || balance.needs_opening) ? <JarLines a={balance} />   /* G36-1 */
+                : balance.zeroed_on ? `Sisa cuti tahunan ${balance.year}: 0 (aturan baru: mulai dari 0)`            /* G41c */
                 : balance.long_rest_year ? `Tahun ${balance.year} ada istirahat panjang: tidak ada cuti tahunan (Pasal 118 ayat 4)`
                 : balance.entitled > 0 ? `Sisa cuti tahunan ${balance.year}: ${String(balance.left).replace(".", ",")} dari ${balance.entitled} hari`
                                        : `Belum berhak cuti tahunan (mulai ${periodText(balance.from_date, balance.from_date)})`}
@@ -381,6 +383,7 @@ function CutiTable() {
   const [viewing, setViewing] = useState<Leave | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [halfReload, setHalfReload] = useState(0);                                          // G27-8
+  const [sisa, setSisa] = useState(false);                                                  // G41c: «Sisa cuti»
 
   const load = useCallback(async (t: LeaveTab, query: string) => {
     setLoading(true);
@@ -440,10 +443,10 @@ function CutiTable() {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {TABS.filter((t) => t.key !== "waiting_hr" || data?.sick_needs_hr || (data?.counts.waiting_hr ?? 0) > 0).map((t) => {
-            const on = tab === t.key;
+            const on = !sisa && tab === t.key;
             const n = data && t.key !== "all" ? (t.key === "waiting_hr" ? data.counts.waiting_hr ?? 0 : data.counts[t.key]) : null;
             return (
-              <button key={t.key} onClick={() => setTab(t.key)} style={{
+              <button key={t.key} onClick={() => { setSisa(false); setTab(t.key); }} style={{
                 padding: "7px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 700, cursor: "pointer",
                 border: on ? "1px solid var(--midnight)" : "1px solid var(--line)",
                 background: on ? "var(--midnight)" : "#FFFFFF", color: on ? "#FFFFFF" : "var(--ink)",
@@ -457,6 +460,11 @@ function CutiTable() {
               </button>
             );
           })}
+          <button onClick={() => setSisa(true)} style={{                                                    /* G41c */
+            padding: "7px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 700, cursor: "pointer",
+            border: sisa ? "1px solid var(--midnight)" : "1px solid var(--line)",
+            background: sisa ? "var(--midnight)" : "#FFFFFF", color: sisa ? "#FFFFFF" : "var(--ink)",
+          }}>Sisa cuti</button>
         </div>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", left: 10, top: 11, color: "var(--steel)" }} />
@@ -469,7 +477,7 @@ function CutiTable() {
                               fontWeight: 600, fontSize: 14, marginBottom: 12 }}>{flash}</div>}
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
 
-      {loading && !data ? (
+      {sisa ? <AnnualBalances q={q} /> : loading && !data ? (
         <div style={{ padding: 24, color: "var(--steel)" }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>
       ) : data && data.requests.length === 0 ? (
         <div className="card" style={{ color: "var(--steel)", fontSize: 14 }}>
@@ -562,7 +570,7 @@ function CutiTable() {
         </div>
       )}
 
-      <HalfDays reload={halfReload} onDone={done} onError={(m) => { setFlash(null); setError(m); }} />
+      {!sisa && <HalfDays reload={halfReload} onDone={done} onError={(m) => { setFlash(null); setError(m); }} />}
 
       {noteFor && <NoteDialog leave={noteFor.leave} action={noteFor.action} onClose={() => setNoteFor(null)} onDone={done} />}
       {paper && data && <PaperFormDialog data={data} onClose={() => setPaper(false)} onDone={done} />}

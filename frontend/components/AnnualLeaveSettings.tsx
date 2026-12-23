@@ -111,6 +111,7 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
               <div key={r.start}>{r.started ? "Berjalan sejak" : "Mulai"} <b>{longDate(r.begins ?? r.start)}</b>: {
                 gives(r, r.period_day)}, sisa {r.carry_months ? `berlaku ${r.carry_months} bulan setelah tahunnya` : "hangus 31 Desember"}
                 {r.opening === "zero" && ", sisa sebelumnya tidak dibawa"}
+                {r.opening === "zero" && r.zero_from && !r.started && ` (sisa lama sudah 0 sejak ${longDate(r.zero_from)})`}
                 {r.monthly && r.newcomer === "monthly" && ", karyawan baru: 1 hari setiap bulan setelah 12 bulan"}</div>
             ))}
       </div>
@@ -167,7 +168,7 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
       {firstRule && (
         <fieldset style={{ border: 0, padding: 0, margin: "12px 0 0" }}>
           <legend className="label">Sisa cuti sebelum aturan ini</legend>
-          {([["carry", "Dibawa (HR mengisi saldo awal setiap karyawan)"], ["zero", "Mulai dari 0 untuk semua"]] as const).map(([v, text]) => (
+          {([["carry", "Dibawa (HR mengisi saldo awal setiap karyawan)"], ["zero", "Mulai dari 0 untuk semua (sisa lama langsung 0 sejak disimpan)"]] as const).map(([v, text]) => (
             <label key={v} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 4 }}>
               <input type="radio" name="al-opening" checked={form.opening === v} onChange={() => setForm({ ...form, opening: v })} />
               {text}
@@ -198,7 +199,7 @@ function RuleCard({ page, onPage }: { page: AnnualPage; onPage: (p: AnnualPage) 
 
       <div style={{ background: "var(--paper-2)", borderRadius: 10, padding: "10px 14px", marginTop: 14, fontSize: 14, lineHeight: 1.6 }}>
         {zero ? (
-          <div>Sisa cuti sebelum {longDate(begins)}: <b>0 untuk semua</b> (tidak dibawa)</div>
+          <div>Sisa cuti lama: <b>0 untuk semua</b> sejak aturan ini disimpan (tidak dibawa)</div>
         ) : firstRule && form.carry_months > 0 && (
           <div>Cuti {year - 1} → bisa dipakai sampai <b>{longDate(lastDay(year - 1, form.carry_months))}</b></div>
         )}
