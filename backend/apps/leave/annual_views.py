@@ -29,7 +29,7 @@ from rest_framework.views import APIView
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
 from apps.organizations.models import Organization
-from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff   # G38-1
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, IsCompanyStaffRead   # G38-1, G38-3
 
 from . import annual
 from .annual_book import company_rules, dmy, num, open_books, to_rule
@@ -109,7 +109,7 @@ def page(org):
 
 
 class AnnualRulesView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaffRead]                                    # G38-3: Staf HR reads the rule
 
     def get(self, request):
         return Response(page(request.hr_org))

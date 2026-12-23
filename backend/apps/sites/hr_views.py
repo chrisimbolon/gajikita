@@ -93,7 +93,7 @@ class SiteListView(APIView):
 
 
 class SiteDetailView(APIView):
-    permission_classes = [IsCompanyHR]
+    permission_classes = [IsCompanyStaffRead]                                    # G38-3: Staf HR reads, HR changes
 
     def _site(self, request, pk):
         return get_object_or_404(Site, pk=pk, organization=request.hr_org)

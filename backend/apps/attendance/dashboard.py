@@ -14,7 +14,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.money import NoMoneyForStaff                                      # G38-3
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaffRead, is_staff
 from apps.payroll.views import overtime_month
 from apps.sites.models import Site
 from apps.leave.models import HalfDayRequest, LeaveRequest
@@ -27,8 +28,9 @@ _ORDER = {"no_clock_out": 0, "no_clock_in": 0, "absent": 1, "late": 2, "early_ou
           "not_yet": 6, "working": 7, "on_time": 8, "present": 8, "leave": 9, "day_off": 9}
 
 
-class SummaryView(APIView):
-    permission_classes = [IsCompanyHR]
+class SummaryView(NoMoneyForStaff, APIView):
+    """G38-3: Staf HR reads Ringkasan too: the overtime panel by minutes, its rupiah stripped (money.py)."""
+    permission_classes = [IsCompanyStaffRead]
 
     def get(self, request):
         org = request.hr_org
@@ -44,10 +46,11 @@ class SummaryView(APIView):
         from apps.payroll.models import PayrollSettings                              # G17-10: the pay period
         from apps.payroll.views import PERIOD, current_pay_month
         ot = overtime_month(org, current_pay_month(today, PayrollSettings.for_org(org).period_start_day), PERIOD)
-        top = sorted(ot["sites"], key=lambda s: Decimal(s["amount"]), reverse=True)[:4]
-        biggest = Decimal(top[0]["amount"]) if top else Decimal("0")
+        size = (lambda s: Decimal(s["minutes"])) if is_staff(request) else (lambda s: Decimal(s["amount"]))   # G38-3
+        top = sorted(ot["sites"], key=size, reverse=True)[:4]
+        biggest = size(top[0]) if top else Decimal("0")
         for s in top:
-            s["share"] = int(Decimal(s["amount"]) * 100 / biggest) if biggest else 0
+            s["share"] = int(size(s) * 100 / biggest) if biggest else 0
 
         return Response({
             "success": True,

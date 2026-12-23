@@ -29,7 +29,8 @@ from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, own_problem   # G38-1
+from apps.organizations.money import NoMoneyForStaff                                      # G38-3
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, IsCompanyStaffRead, own_problem   # G38-1
 
 from . import half_request, rules
 from .models import HalfDayRequest, LeaveRequest, LeaveSettings
@@ -172,9 +173,10 @@ class LeaveSettingsInput(serializers.Serializer):
     sick_needs_hr = serializers.BooleanField(required=False)                                         # G25-5b-1
 
 
-class HrLeaveSettingsView(APIView):
-    """G14-1: GET/PATCH /api/hr/leave/settings/. Every change goes to the audit log (shown on Aturan perusahaan vs UU)."""
-    permission_classes = [IsCompanyHR]
+class HrLeaveSettingsView(NoMoneyForStaff, APIView):
+    """G14-1: GET/PATCH /api/hr/leave/settings/. Every change goes to the audit log (shown on Aturan perusahaan vs UU).
+    G38-3: Staf HR reads it; changing stays with HR."""
+    permission_classes = [IsCompanyStaffRead]
 
     def get(self, request):
         return Response({"success": True, "settings": settings_json(LeaveSettings.for_org(request.hr_org))})

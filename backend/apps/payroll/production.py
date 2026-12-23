@@ -45,7 +45,8 @@ from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
-from apps.organizations.permissions import IsCompanyHR
+from apps.organizations.money import NoMoneyForStaff                                      # G38-3
+from apps.organizations.permissions import IsCompanyHR, IsCompanyStaffRead, is_staff
 
 from . import engine
 from . import piece_rates as P
@@ -448,8 +449,9 @@ class ProductionDeleteView(APIView):
 
 
 # ── views: HR ────────────────────────────────────────────────────────────────────────────────────────────────────
-class HrProductionView(APIView):
-    permission_classes = [IsCompanyHR]
+class HrProductionView(NoMoneyForStaff, APIView):
+    """G38-3: Staf HR reads the quantities (rates and rupiah stripped, money.py); adding stays with HR."""
+    permission_classes = [IsCompanyStaffRead]
 
     def get(self, request):
         org = request.hr_org
@@ -460,7 +462,12 @@ class HrProductionView(APIView):
             start, end = engine.period_for(int(m.group(1)), int(m.group(2)), cfg.period_start_day)
         else:
             start, end = period_containing(timezone.localdate(), cfg.period_start_day)
-        return Response(hr_payload(org, cfg, start, end))
+        data = hr_payload(org, cfg, start, end)
+        if is_staff(request):                                                    # G38-3: she reads, never deletes
+            for j in data["jenis"]:
+                for x in j["entries"]:
+                    x["can_delete"] = False
+        return Response(data)
 
     def post(self, request):
         org = request.hr_org

@@ -35,7 +35,9 @@ OPEN = {"hr-employees", "hr-employee", "hr-employee-pin-email", "hr-employees-bu
         "hr-day-notes-delete", "hr-att-hr-notes-template", "hr-att-hr-notes-import", "hr-events", "hr-event", "hr-spl",
         "hr-spl-detail", "hr-spl-cancel", "hr-spl-attachment", "hr-att-log", "hr-overtime",
         "hr-leave-annual-balances", "hr-leave-annual-ledger"}                     # G41c: Sisa cuti (days only)
-READ = {"hr-fp-machines", "hr-sites", "hr-shifts"}                     # Staf HR reads, HR changes
+READ = {"hr-fp-machines", "hr-sites", "hr-shifts",                     # Staf HR reads, HR changes
+        # G38-3: Ringkasan, Produksi (no rupiah), Lokasi, Pengaturan cuti
+        "hr-summary", "hr-production", "hr-site", "hr-leave-settings", "hr-leave-annual"}
 # the made-up people's secrets: none of these may reach a Staf HR
 SECRETS = ["4321987", "4.321.987", "3765432", "3.765.432", "778899001122", "3201999988887777", "123456789012345",
            "99887766554", "rina.staf@gmail.com", "Rp ", "Rp\u00a0", "base_rate", "bank_account", "npwp", "\"nik\""]
@@ -134,7 +136,8 @@ class StaffHrTests(base.UsersTests):
                     f"{HR}attendance/daily/", f"{HR}attendance/days/{d}/", f"{HR}attendance/rekap/",
                     f"{HR}attendance/rekap/export/", f"{HR}leave/?status=all", f"{HR}leave/waiting/",
                     f"{HR}leave/balance/{a}/", f"{HR}leave/preview/?employee={a}", f"{HR}leave/half-day/",
-                    f"{HR}leave/annual/balances/", f"{HR}leave/annual/balances/{a}/"]:            # G41c
+                    f"{HR}leave/annual/balances/", f"{HR}leave/annual/balances/{a}/",            # G41c
+                    f"{HR}summary/", f"{HR}production/", f"{HR}leave/settings/", f"{HR}leave/annual/"]:   # G38-3
             r = self.client.get(url)
             self.assertEqual(r.status_code, 200, url)
             body = self.text(r)
