@@ -78,6 +78,8 @@ class ReadingTests(SimpleTestCase):
         self.assertTrue(B._same_person("M Iqbal Hidayat", "Muhammad Iqbal Hidayat"))
         self.assertTrue(B._same_person("Hernisah (Rony)", "Hernisah"))
         self.assertTrue(B._same_person("Marganda Hutasoid", "Marganda Hutasoit"))
+        self.assertFalse(B._same_person("Basri", "Syaiful Bahri"))                 # G40-1e: one word, exact only
+        self.assertTrue(B._same_person("Bahri", "Syaiful Bahri"))
         self.assertFalse(B._same_person("Andi Contoh", "Budi Contoh"))
 
 
@@ -304,6 +306,19 @@ class LoanBookTests(APITestCase):
                          ("baru", "chosen"))
         d = self.send(book, rows={"6": {"employee": "skip"}})
         self.assertEqual(self.row(d, "Citra Tidak Ada")["status"], "lewati")
+
+    def test_a_look_alike_row_never_blocks_the_real_one(self):                  # G40-1e
+        Employee.objects.create(organization=self.org, employee_no="P-4", full_name="Syaiful Bahri",
+                                join_date=date(2025, 1, 6), base_rate=Decimal("2800000"), bpjs_tk_enrolled=False)
+        book = dkcb("October 2026", [("Syaiful Bahri", 0, 500000, 500000, 500000, ""),
+                                     ("Basri", 0, 500000, 500000, 500000, ""),
+                                     ("Syaiful Bahrii", 0, 500000, 500000, 500000, "")])
+        d = self.send(book)
+        self.assertEqual(self.row(d, "Syaiful Bahri")["status"], "baru")
+        self.assertEqual(self.row(d, "Basri")["status"], "nama")                    # never «Syaiful Bahri»
+        r = self.row(d, "Syaiful Bahrii")                                          # looked alike: back to the choice
+        self.assertEqual((r["status"], r["employee"]), ("nama", None))
+        self.assertIn("sudah ada di baris 6", r["text"])
 
     def test_another_companys_people_are_never_matched(self):
         other = Organization.objects.create(name="PT Lain")
