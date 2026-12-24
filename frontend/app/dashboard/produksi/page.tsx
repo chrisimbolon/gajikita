@@ -68,13 +68,15 @@ export default function ProduksiHrPage() {
   const jenisCard = (j: HrJenis) => {
     const paidUnit = j.paid_unit ?? j.unit;                                                   // G43-1a: hari (paid) vs trip (entered)
     const byDay = paidUnit !== j.unit;
+    const routeName = (code?: string) => j.routes?.find((r) => r.code === code)?.name ?? code ?? "";   // G43-2b
     const tools = Array.from(new Set(j.entries.map((x) => x.tool).filter((t): t is string => !!t)));
     return (
     <div key={j.code} className="card" style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
         <div>
           <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>{j.label}</div>
-          <div style={small}>{j.rate !== undefined ? `${rupiah(j.rate)} per ${paidUnit} · ` : `per ${paidUnit} · `}
+          <div style={small}>{j.shared ? `bagi hasil ${qtyText(j.share ?? 0)}% dari (ongkos − solar) · isi solar di Per karyawan · `
+            : j.rate !== undefined ? `${rupiah(j.rate)} per ${paidUnit} · ` : `per ${paidUnit} · `}
             {byDay && `dicatat dalam ${j.unit}: ${j.rule} · `}
             operator: {j.operators.length ? j.operators.join(", ") : "belum ada (hanya HR)"}</div>
         </div>
@@ -113,11 +115,12 @@ export default function ProduksiHrPage() {
             ? <ProductionDayGrid key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} entries={j.entries}
                                  today={maxDate} earliest={p.start} onSave={saveDay} />
             : <ProductionEntryForm key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} today={maxDate}
-                                   earliest={p.start} onSave={save} askTool={!!j.ask_tool} tools={tools} />}
+                                   earliest={p.start} onSave={save} askTool={!!j.ask_tool} tools={tools}
+                                   routes={j.shared ? j.routes ?? [] : []} />}
         </div>
       ) : (
         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-          {!j.ask_tool && <button className="btn-ghost" onClick={() => setAdding(`${j.code}|day`)}>Isi per hari</button>}
+          {!j.ask_tool && !j.shared && <button className="btn-ghost" onClick={() => setAdding(`${j.code}|day`)}>Isi per hari</button>}
           <button className="btn-ghost" onClick={() => setAdding(`${j.code}|one`)}>+ Satu catatan</button>
         </div>
       ))}
@@ -127,7 +130,7 @@ export default function ProduksiHrPage() {
         {j.entries.length === 0 ? <div style={{ ...small, marginTop: 6 }}>Belum ada.</div> : (
           <table className="data-table" style={{ marginTop: 8 }}>
             <thead><tr><th>Tanggal</th><th>Karyawan</th><th style={{ textAlign: "right" }}>Jumlah</th><th>No. DO / catatan</th>
-              {j.ask_tool && <th>Alat / kendaraan</th>}<th>Dicatat</th><th /></tr></thead>
+              {j.shared && <th>Rute</th>}{j.ask_tool && <th>Alat / kendaraan</th>}<th>Dicatat</th><th /></tr></thead>
             <tbody>
               {j.entries.map((x) => (
                 <tr key={x.id}>
@@ -135,6 +138,7 @@ export default function ProduksiHrPage() {
                   <td>{x.employee.full_name}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{qtyText(x.quantity)} {x.unit}</td>
                   <td>{[x.ref && `No. ${x.ref}`, x.note].filter(Boolean).join(" · ") || "-"}</td>
+                  {j.shared && <td>{routeName(x.route) || "-"}</td>}
                   {j.ask_tool && <td>{x.tool || "-"}</td>}
                   <td style={small}>{x.entered_by}{x.source === "hr" ? " (HR)" : ""} · {dateTimeWIB(x.entered_at)}</td>
                   <td>{x.can_delete && <button className="btn-ghost" style={{ padding: "4px 10px", fontSize: 12.5 }} onClick={() => remove(x)}>Hapus</button>}</td>

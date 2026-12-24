@@ -56,7 +56,7 @@ export default function ProduksiPage() {
     );
   }
   const jenis = home.jenis.find((j) => j.code === code) ?? home.jenis[0];
-  const oneByOne = !!jenis?.ask_tool;                                                       // G43-1b
+  const oneByOne = !!jenis?.ask_tool || !!jenis?.shared;                                    // G43-1b, G43-2b
   const shownMode = oneByOne ? "one" : mode;
   const tools = Array.from(new Set((jenis?.entries ?? []).map((x) => x.tool).filter((t): t is string => !!t)));
 
@@ -139,7 +139,9 @@ export default function ProduksiPage() {
             )}
             <div style={{ ...small, marginBottom: 10 }}>
               {oneByOne
-                ? <>Satu catatan = satu pekerjaan: tanggal, jumlah {jenis.unit}, alat / kendaraan, dan pekerjaannya.</>
+                ? jenis.shared
+                  ? <>Satu catatan = trip di satu rute: tanggal, rute, jumlah {jenis.unit}{jenis.ask_tool ? ", kendaraan" : ""}.</>
+                  : <>Satu catatan = satu pekerjaan: tanggal, jumlah {jenis.unit}, alat / kendaraan, dan pekerjaannya.</>
                 : shownMode === "day"
                 ? <>Pilih tanggal, isi jumlah {jenis.unit} tiap orang hari itu, lalu Simpan. Kosongkan untuk menghapus.</>
                 : <>Satu catatan = satu tiket, bisa dengan No. DO, dalam {jenis.unit}.</>} Hanya untuk yang berhak (diatur HR).
@@ -152,7 +154,8 @@ export default function ProduksiPage() {
             ) : (
               <ProductionEntryForm key={jenis.code} code={jenis.code} unit={jenis.unit} people={jenis.people}
                                    today={home.today} earliest={home.earliest} onSave={save}
-                                   askTool={oneByOne} tools={tools} />
+                                   askTool={!!jenis.ask_tool} tools={tools}
+                                   routes={jenis.shared ? jenis.routes ?? [] : []} />
             )}
           </div>
 
@@ -187,7 +190,7 @@ export default function ProduksiPage() {
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>{x.employee.full_name}</div>
                       <div style={small}>
-                        {x.ref ? `No. ${x.ref} · ` : ""}{x.tool ? `${x.tool} · ` : ""}{x.note ? `${x.note} · ` : ""}dicatat {x.entered_by}{x.source === "hr" ? " (HR)" : ""}
+                        {x.route ? `${jenis.routes?.find((r) => r.code === x.route)?.name ?? x.route} · ` : ""}{x.ref ? `No. ${x.ref} · ` : ""}{x.tool ? `${x.tool} · ` : ""}{x.note ? `${x.note} · ` : ""}dicatat {x.entered_by}{x.source === "hr" ? " (HR)" : ""}
                       </div>
                     </div>
                     <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>

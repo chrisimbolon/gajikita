@@ -12,7 +12,7 @@ import { lastAskDay, periodOf, shortDay } from "@/lib/askDeadline";             
 import { todayISO } from "@/lib/format";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import KasbonSettings from "@/components/KasbonSettings";                                    // G29-3
-import { AskTool, OwnRates, PerDayOptions, WorkdaySources } from "@/components/payroll/DailyRateOptions";   // G43-1b
+import { AskTool, BagiHasilOptions, DaftarColumn, OwnRates, PerDayOptions, WorkdaySources } from "@/components/payroll/DailyRateOptions";   // G43-1b, G43-2b
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -225,6 +225,10 @@ export default function PayrollSettingsPage() {
   const setSource = (i: number, source: NonNullable<PieceRateRow["source"]>) => setPiece(i,
     source === "manual" ? { source, per_day: null, ask_tool: false, own_rates: {}, from_codes: [] }
       : source === "hari_kerja" ? { source, per_day: null, ask_tool: false, operators: [] }
+      : source === "bagi_hasil"                                                     // G43-2b: a fresh one starts usable
+        ? { source, per_day: null, own_rates: {}, from_codes: [], unit: "trip", rate: "",
+            share: pieceRates[i].share || "30", fuel_price: pieceRates[i].fuel_price || "",
+            routes: pieceRates[i].routes?.length ? pieceRates[i].routes : [{ name: "", fare: "", liters: "", from: "" }] }
       : { source, from_codes: [] });
 
   const save = async (confirmMasa = false) => {
@@ -496,19 +500,22 @@ export default function PayrollSettingsPage() {
           {pieceRates.map((r, i) => (
             <div key={r.code || `new-${i}`} style={{ borderBottom: "1px solid var(--line)", padding: "4px 0 10px", marginBottom: 8 }}>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 4, fontSize: 14 }}>
-              <input className="input" placeholder="Nama di slip, mis. Kubikasi TM" value={r.label} maxLength={80} style={{ width: 240 }}
+              <input className="input" placeholder="Nama di slip, mis. Kubikasi TM" value={r.label} maxLength={80} style={{ width: 210 }}
                      aria-label="Nama di slip" onChange={(e) => setPiece(i, { label: e.target.value })} />
               <span>per</span>
               <input className="input" placeholder="m3" value={r.unit} maxLength={15} style={{ width: 80 }}
                      aria-label="Satuan" onChange={(e) => setPiece(i, { unit: e.target.value })} />
+              {r.source !== "bagi_hasil" && <>                                                  {/* G43-2b: no rate per trip */}
               <span>Rp</span>
-              <input className="input" inputMode="numeric" placeholder="6.000" value={moneyText(r.rate)} style={{ width: 130 }}
+              <input className="input" inputMode="numeric" placeholder="6.000" value={moneyText(r.rate)} style={{ width: 110 }}
                      aria-label="Tarif" onChange={(e) => setPiece(i, { rate: e.target.value.replace(/\D/g, "").slice(0, 8) })} />
-              <select className="input" value={r.source ?? "manual"} style={{ width: 245 }} aria-label="Diisi lewat"
+              </>}
+              <select className="input" value={r.source ?? "manual"} style={{ width: 235 }} aria-label="Diisi lewat"
                       onChange={(e) => setSource(i, e.target.value as NonNullable<PieceRateRow["source"]>)}>
                 <option value="manual">Diisi HR di Item manual</option>
                 <option value="produksi">Dicatat per hari (HR / operator)</option>
                 <option value="hari_kerja">Hari kerja dari catatan harian</option>
+                <option value="bagi_hasil">Bagi hasil kendaraan (ongkos − solar)</option>
               </select>
               <button type="button" className="btn-ghost" onClick={() => setPieceRates(pieceRates.filter((_, j) => j !== i))}>Hapus</button>
             </div>
@@ -526,6 +533,19 @@ export default function PayrollSettingsPage() {
                 <OwnRates row={r} people={people} onChange={(patch) => setPiece(i, patch)} />
               </>
             )}
+            {r.source === "bagi_hasil" && (                                                 /* G43-2b */
+              <>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+                  <PeoplePicker title="Supir (yang menerima)" hint="Mis. Ismet Awong. Trip dan isi solar dicatat per orang."
+                                ids={r.eligible ?? []} people={people} onChange={(ids) => setPiece(i, { eligible: ids })} />
+                  <PeoplePicker title="Dicatat juga oleh operator di HP (boleh kosong)"
+                                hint="HR selalu bisa mencatat trip dan isi solar."
+                                ids={r.operators ?? []} people={people} onChange={(ids) => setPiece(i, { operators: ids })} />
+                </div>
+                <BagiHasilOptions row={r} onChange={(patch) => setPiece(i, patch)} />
+                <AskTool row={r} onChange={(patch) => setPiece(i, patch)} />
+              </>
+            )}
             {r.source === "hari_kerja" && (                                                 /* G43-1b */
               <>
                 <WorkdaySources row={r} rates={pieceRates} onChange={(patch) => setPiece(i, patch)} />
@@ -534,6 +554,7 @@ export default function PayrollSettingsPage() {
                 <OwnRates row={r} people={people} onChange={(patch) => setPiece(i, patch)} />
               </>
             )}
+            <DaftarColumn row={r} onChange={(patch) => setPiece(i, patch)} />                {/* G43-2b */}
             </div>
           ))}
           <button type="button" className="btn-ghost" onClick={() => setPieceRates([...pieceRates, { code: "", label: "", unit: "m3", rate: "" }])}>
