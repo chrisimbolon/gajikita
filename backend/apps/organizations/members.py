@@ -45,7 +45,8 @@ from apps.authentication.models import AccountLink, CustomUser
 from apps.authentication.passwords import set_password, sign_out_everywhere, temp_password
 from apps.core.audit import record_audit
 
-from .models import OrganizationMembership
+from . import access                                                                       # G39-1
+from .models import AccessRole, OrganizationMembership
 
 ROLE_LABELS = {"owner": "Pemilik", "admin": "Admin", "hr": "HR", "staff": "Staf HR"}
 ASSIGNABLE = {"owner": ("admin", "hr", "staff"), "admin": ("hr", "staff")}                  # G38-1: + Staf HR
@@ -102,7 +103,11 @@ def _row(m, me):
         link = L.open_link(u, AccountLink.Purpose.INVITE)
         invite = {"open": link is not None, "expires_at": link.expires_at.isoformat() if link else None}
     emp = m.employee                                                                    # G38-1
-    return {"id": str(m.pk), "role": m.role, "role_label": ROLE_LABELS.get(m.role, m.role), "is_active": m.is_active,
+    own = m.access_role if m.access_role_id and m.access_role.organization_id == m.organization_id else None
+    return {"id": str(m.pk), "role": m.role,
+            # G39-1: the staff role (Akses pengguna); "bawaan" = the company's «Staf HR (tanpa uang)»
+            "access_role": (({"key": str(own.pk), "name": own.name} if own is not None and not own.is_default
+                             else {"key": "bawaan", "name": access.DEFAULT_NAME}) if m.role == "staff" else None), "role_label": ROLE_LABELS.get(m.role, m.role), "is_active": m.is_active,
             "employee": ({"id": str(emp.pk), "full_name": emp.full_name, "employee_no": emp.employee_no}
                          if emp is not None else None),
             "is_me": u.pk == me.pk,
@@ -110,6 +115,14 @@ def _row(m, me):
                      "last_login": u.last_login.isoformat() if u.last_login else None,
                      "must_change_password": u.must_change_password},
             "invite": invite, "email_change": EC.pending(u) if invite is None else None}      # G37-2
+
+
+def _access_roles(org):
+    """G39-1: the roles a Staf HR can be given (Pengguna), the built-in one first."""
+    default = AccessRole.objects.filter(organization=org, is_default=True).first()
+    out = [{"key": "bawaan", "name": default.name if default else access.DEFAULT_NAME}]
+    return out + [{"key": str(r.pk), "name": r.name}
+                  for r in AccessRole.objects.filter(organization=org, is_default=False).order_by("created_at")]
 
 
 def _denied():
@@ -128,11 +141,13 @@ class MembersView(APIView):
         me = _manager(request.user)
         if not me:
             return _denied()
-        rows = (OrganizationMembership.objects.filter(organization=me.organization).select_related("user", "employee")
+        rows = (OrganizationMembership.objects.filter(organization=me.organization)
+                .select_related("user", "employee", "access_role")
                 .exclude(user__role=CustomUser.Role.EMPLOYEE).order_by("-is_active", "user__full_name"))
         return Response({"success": True, "my_role": me.role, "can_assign": list(ASSIGNABLE[me.role]),
                          "members": [_row(m, request.user) for m in rows],
-                         "employee_options": _employee_options(me.organization)})              # G38-1
+                         "employee_options": _employee_options(me.organization),               # G38-1
+                         "access_roles": _access_roles(me.organization)})                       # G39-1
 
     def post(self, request):
         me = _manager(request.user)
@@ -309,6 +324,24 @@ class MemberView(APIView):
                 m.role = role
                 m.save(update_fields=fields)
                 summary = f"Peran {user.full_name}: {ROLE_LABELS[before]} → {ROLE_LABELS[role]}"
+            elif action == "set_access_role":                                            # G39-1
+                if m.role != "staff":
+                    return _bad("Peran akses hanya untuk Staf HR.")
+                key = str(request.data.get("access_role") or "bawaan")
+                role = None
+                if key != "bawaan":
+                    try:
+                        role = AccessRole.objects.filter(organization=me.organization, pk=key).first()
+                    except (ValueError, Exception):
+                        role = None
+                    if role is None:
+                        return _bad("Peran akses tidak ditemukan. Muat ulang halaman.")
+                    if role.is_default:
+                        role = None
+                before = m.access_role.name if m.access_role_id and not m.access_role.is_default else access.DEFAULT_NAME
+                m.access_role = role
+                m.save(update_fields=["access_role"])
+                summary = f"Peran akses {user.full_name}: {before} → {role.name if role else access.DEFAULT_NAME}"
             elif action == "set_employee":                                               # G38-1
                 if m.role != "staff":
                     return _bad("Data karyawan hanya dihubungkan untuk Staf HR.")
