@@ -435,6 +435,8 @@ class ProductionEntry(TenantScopedModel):
     unit       = models.CharField(max_length=15, verbose_name="Satuan")
     ref        = models.CharField(max_length=40, blank=True, default="", verbose_name="No. DO / tiket")
     note       = models.CharField(max_length=200, blank=True, default="", verbose_name="Catatan")
+    tool       = models.CharField(max_length=60, blank=True, default="",                    # G43-1a
+                                  verbose_name="Alat / kendaraan")
     source     = models.CharField(max_length=10, choices=Source.choices, default=Source.PHONE)
     entered_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="+")
@@ -446,6 +448,30 @@ class ProductionEntry(TenantScopedModel):
         ordering = ["-date", "-created_at"]
         indexes = [models.Index(fields=["organization", "code", "date"], name="payroll_prod_org_code_date"),
                    models.Index(fields=["organization", "employee", "date"], name="payroll_prod_org_emp_date")]
+
+    def _resolve_organization(self):
+        return self.employee.organization if self.employee_id else None
+
+
+class ProductionDayFix(TenantScopedModel):
+    """G43-1a (24 Des 2026): HR sets what one date counts for one person in a «Jadi hari» rate (1, ½ or 0) instead of
+    the rule, e.g. Basri's first days in July: 1 trip paid as 1 hari. A reason is required and the change is audited.
+    Locked with the payroll; removed by itself when the last entry of that date is deleted. See production.py."""
+    id          = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee    = models.ForeignKey("employees.Employee", on_delete=models.PROTECT, related_name="production_day_fixes")
+    code        = models.SlugField(max_length=40, verbose_name="Jenis")
+    date        = models.DateField(verbose_name="Tanggal")
+    value       = models.DecimalField(max_digits=4, decimal_places=2, verbose_name="Dihitung")
+    reason      = models.CharField(max_length=200, verbose_name="Alasan")
+    set_by      = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    set_by_name = models.CharField(max_length=120, blank=True, default="")
+    updated_at  = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Hari produksi diubah HR"
+        constraints = [models.UniqueConstraint(fields=["organization", "employee", "code", "date"],
+                                               name="payroll_prod_dayfix_one")]
 
     def _resolve_organization(self):
         return self.employee.organization if self.employee_id else None
