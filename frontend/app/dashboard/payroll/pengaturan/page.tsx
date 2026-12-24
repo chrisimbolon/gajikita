@@ -4,6 +4,7 @@
 // Defaults follow the law (PP 35/2021 overtime); a company can choose its own flat
 // rates, and GajiKita then shows a warning on every slip where that pays less.
 // =============================================================================
+import { PHONE_SLIPS_OFF } from "@/lib/api/phoneSlips";                              // G42
 import { Employee, hrApi, readErrors } from "@/lib/api/hr";                                  // G26-2: Employee, hrApi
 import { DKCB_NIGHT_RULES, LatePartRule, LateRuleVersion, MASA_LABELS, MasaConfirmNeeded, MasaMode, NightRule,
          PayrollSettings, PieceRateRow, Pph21Readiness, payrollApi } from "@/lib/api/payroll";
@@ -676,6 +677,58 @@ export default function PayrollSettingsPage() {
           <input className="input" value={form.slip_signer} onChange={(e) => set("slip_signer", e.target.value)} placeholder="HRD" style={{ width: "100%" }} />
         </label>
       </Section>
+
+      {/* G42: the slip on the worker's phone (backend/apps/payroll/phone_slip.py) */}
+      {(() => {
+        const ps = { ...PHONE_SLIPS_OFF, ...(form.phone_slips ?? {}) };
+        const put = (patch: Partial<typeof ps>) => set("phone_slips", { ...ps, ...patch });
+        return (
+          <Section title="Slip gaji di HP" hint="Karyawan melihat slipnya sendiri di HP setelah payroll dikunci. Slip cetak tidak berubah.">
+            <label style={{ gridColumn: "1 / -1", display: "flex", gap: 8, alignItems: "center", fontWeight: 600 }}>
+              <input type="checkbox" checked={ps.enabled} onChange={(e) => put({ enabled: e.target.checked })} />
+              Tampilkan slip gaji di HP karyawan
+            </label>
+            {ps.enabled && (
+              <>
+                <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+                  <legend className="label">Slip muncul</legend>
+                  <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 4 }}>
+                    <input type="radio" name="ps-when" checked={ps.when === "lock"} onChange={() => put({ when: "lock" })} />
+                    Saat payroll dikunci
+                  </label>
+                  <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 4, flexWrap: "wrap" }}>
+                    <input type="radio" name="ps-when" checked={ps.when === "pay_date"} onChange={() => put({ when: "pay_date" })} />
+                    Pada tanggal bayar, pukul
+                    <input className="input" type="time" value={ps.time} disabled={ps.when !== "pay_date"}
+                           onChange={(e) => put({ time: e.target.value || "08:00" })} style={{ width: 110, padding: "4px 8px" }} />
+                  </label>
+                  <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 4 }}>
+                    Tanggal bayar diisi di setiap payroll. Payroll tanpa tanggal bayar: slip muncul saat dikunci. Buka kunci =
+                    slip ditarik dari HP sampai dikunci lagi.
+                  </div>
+                </fieldset>
+                <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+                  <legend className="label">Slip lama</legend>
+                  <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 4 }}>
+                    <input type="radio" name="ps-since" checked={ps.since === null} onChange={() => put({ since: null })} />
+                    Semua payroll yang sudah dikunci
+                  </label>
+                  <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 4, flexWrap: "wrap" }}>
+                    <input type="radio" name="ps-since" checked={ps.since !== null}
+                           onChange={() => put({ since: todayISO().slice(0, 7) })} />
+                    Mulai payroll bulan
+                    <input className="input" type="month" value={ps.since ?? ""} disabled={ps.since === null}
+                           onChange={(e) => e.target.value && put({ since: e.target.value })} style={{ width: 160, padding: "4px 8px" }} />
+                  </label>
+                  <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 4 }}>
+                    Bulan payroll = bulan akhir periodenya (26 Okt – 25 Nov = November).
+                  </div>
+                </fieldset>
+              </>
+            )}
+          </Section>
+        );
+      })()}
 
       {message && (
         <div style={{ background: message.ok ? "var(--workshop-lt)" : "var(--danger-light)", color: message.ok ? "var(--workshop)" : "var(--danger)",

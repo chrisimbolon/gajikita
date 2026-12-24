@@ -7,6 +7,7 @@
 //   correct them), extra items (per-m3 pay, incentives, kasbon, PPh 21...), the
 //   slip preview. Then "Kunci": the run and its attendance days are locked.
 // =============================================================================
+import PhoneSlipCard from "@/components/payroll/PhoneSlipCard";                        // G42
 import { readErrors } from "@/lib/api/hr";
 import { LineDetail, RunDetail, dayLabel, payrollApi, periodLabel } from "@/lib/api/payroll";
 import { ringkasanHref } from "@/lib/api/ringkasan";                              // G21-1
@@ -407,6 +408,7 @@ export default function PayRunPage() {
       </div>
 
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
+      <PhoneSlipCard runId={id!} locked={locked} />{/* G42 */}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginBottom: 14 }}>
         {cards.map(([label, value]) => (
