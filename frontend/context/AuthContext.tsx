@@ -8,6 +8,7 @@
 import { authApi, RegisterPayload, User } from "@/lib/api/auth";
 import { Organization, organizationsApi } from "@/lib/api/organizations";
 import { areaOf, tokenStorage, watchLogin } from "@/lib/auth";
+import { Levels, setStaffAccess } from "@/lib/staff";                                       // G39-2
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
@@ -15,6 +16,8 @@ interface AuthContextValue {
   user:      User | null;
   organization: Organization | null;                     // fetched together with user, never later
   orgRole:   string | null;                              // G22-1: owner / admin / hr in the active company
+  access:    Levels | null;                              // G39-2: a staff login's levels per area (null: HR)
+  accessRole: string | null;                             // G39-2: the name of that role
   loading:   boolean;
   unreachable: boolean;                                  // G33-4: logged in, but the server doesn't answer now
   retry:     () => void;
@@ -32,6 +35,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser]               = useState<User | null>(null);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [orgRole, setOrgRole]         = useState<string | null>(null);
+  const [access, setAccess]           = useState<Levels | null>(null);             // G39-2
+  const [accessRole, setAccessRole]   = useState<string | null>(null);
   const [ready, setReady]             = useState(false);             // the office login has been looked up
   const [unreachable, setUnreachable] = useState(false);
   const router = useRouter();
@@ -45,6 +50,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (me.role === "employee") tokenStorage.moveToPhone();          // a worker's login from before G33-4
     setUser(me);
     setOrganization(orgResult?.organization ?? null);
+    setStaffAccess(orgResult?.access);                                     // G39-2: before the role, so menus agree
+    setAccess(orgResult?.access ?? null);
+    setAccessRole(orgResult?.access_role ?? null);
     setOrgRole(orgResult?.role ?? null);
     setUnreachable(false);
     return me;
@@ -78,12 +86,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setOrganization(null);
     setOrgRole(null);
+    setStaffAccess(null);
+    setAccess(null);
+    setAccessRole(null);
     router.push("/login");
   };
 
   const refreshOrganization = async () => {
     const orgResult = await organizationsApi.mine();
     setOrganization(orgResult?.organization ?? null);
+    setStaffAccess(orgResult?.access);
+    setAccess(orgResult?.access ?? null);
+    setAccessRole(orgResult?.access_role ?? null);
     setOrgRole(orgResult?.role ?? null);
   };
 
@@ -91,7 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const updateOrganization = (next: Organization) => setOrganization(next);
 
   return (
-    <AuthContext.Provider value={{ user, organization, orgRole, loading: !ready, unreachable, retry: lookUp, login, register,
+    <AuthContext.Provider value={{ user, organization, orgRole, access, accessRole, loading: !ready, unreachable, retry: lookUp, login, register,
                                    logout, refreshOrganization, updateUser, updateOrganization }}>
       {children}
     </AuthContext.Provider>

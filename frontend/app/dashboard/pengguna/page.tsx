@@ -119,7 +119,7 @@ export default function UsersPage() {
                               + `${m.user.full_name} yang bisa mengembalikannya.`,
                   cancel_email: `Batalkan ganti email ${m.user.full_name}? Tautan konfirmasinya langsung tidak berlaku.`,
                   activate: "", set_role: "", resend_invite: "", edit: "", change_email: "",
-                  set_employee: "" }[action];                                              // G38-1b: no question
+                  set_employee: "", set_access_role: "" }[action];                         // G38-1b, G39-1: no question
     if (ask && !window.confirm(ask)) return;
     setBusy(m.id + action);
     setError("");
@@ -336,6 +336,18 @@ export default function UsersPage() {
                                 onClick={() => setLinking({ id: m.id, employee: m.employee?.id ?? "", makeStaff: false })}>
                           {m.employee ? "Ganti" : "Hubungkan"}</button>
                       )}
+                      <div style={{ marginTop: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>   {/* G39-1 */}
+                        <span>Peran akses:</span>
+                        {canTouch(m) ? (
+                          <select className="input" value={m.access_role?.key ?? "bawaan"} disabled={!!busy}
+                                  aria-label={`Peran akses ${m.user.full_name}`} style={{ width: "auto", padding: "3px 6px", fontSize: 12.5 }}
+                                  onChange={(e) => act(m, "set_access_role", undefined, { access_role: e.target.value })}>
+                            {(data.access_roles ?? [{ key: "bawaan", name: "Staf HR (tanpa uang)" }]).map((r) =>
+                              <option key={r.key} value={r.key}>{r.name}</option>)}
+                          </select>
+                        ) : <b>{m.access_role?.name ?? "Staf HR (tanpa uang)"}</b>}
+                        <Link href="/dashboard/akses" style={{ fontSize: 12 }}>Atur peran →</Link>
+                      </div>
                     </div>
                   )}
                   {m.email_change && (                                                              /* G37-2 */
