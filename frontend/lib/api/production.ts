@@ -10,16 +10,26 @@ export interface ProdEntry {
   id: string; code: string; date: string; employee: ProdPerson; quantity: string; unit: string; ref: string;
   note: string; source: "phone" | "hr"; entered_by: string; entered_at: string; can_delete: boolean;
   tool?: string;                                                  // G43-1a: alat / kendaraan
+  route?: string;                                                 // G43-2a: bagi hasil (a route code)
 }
+export interface ProdRoute { code: string; name: string }        // G43-2a
 /** the operator's phone: what he fills in (no rupiah). G43-1a: unit = what is entered (trip); ask_tool. */
 export interface OperatorJenis {
   code: string; label: string; unit: string; people: ProdPerson[]; entries: ProdEntry[]; ask_tool?: boolean;
+  shared?: boolean; routes?: ProdRoute[];                         // G43-2a: bagi hasil, trips by route
 }
 export interface OperatorHome {
   employee: ProdPerson; today: string; earliest: string; jenis: OperatorJenis[]; message?: string;
 }
 export interface EntryBody {
   code: string; date: string; employee: string; quantity: string; ref: string; note: string; tool?: string;
+  route?: string;                                                 // G43-2a
+}
+/** G43-2a: Isi solar. price empty = the rate's fuel price */
+export interface FuelBody { code: string; employee: string; date: string; liters: string; price: string; tool: string; note: string }
+export interface FuelFill {
+  id: string; code: string; date: string; liters: string; rate?: string; amount?: string; tool: string; note: string;
+  entered_by: string; entered_at: string; can_delete: boolean;
 }
 /** G26-3 "Isi per hari": each person's total for that date ("" or "0" = nothing that day) */
 export interface DayBody { code: string; date: string; rows: { employee: string; quantity: string }[] }
@@ -32,6 +42,7 @@ export interface HrJenis {
             entries: number }[];
   total_quantity: string; total_amount?: string; entries: ProdEntry[];
   paid_unit?: string; rule?: string; ask_tool?: boolean;          // G43-1a: «Jadi hari» (unit = trip, paid_unit = hari)
+  shared?: boolean; share?: string | null; routes?: ProdRoute[];  // G43-2a: bagi hasil
 }
 export interface HrProduction {
   period: { start: string; end: string; locked: boolean; run: { id: string; name: string } | null };
@@ -76,6 +87,14 @@ export const productionApi = {
     link.click();
     URL.revokeObjectURL(link.href);
   },
+  async fuelAdd(body: FuelBody): Promise<{ message: string }> {                           // G43-2a
+    const { data } = await api.post("/api/hr/production/fuel/", body);
+    return data;
+  },
+  async fuelRemove(id: string): Promise<{ message: string }> {
+    const { data } = await api.delete(`/api/hr/production/fuel/${id}/`);
+    return data;
+  },
   async dayFix(body: { code: string; employee: string; date: string; value: string; reason: string }): Promise<{ message: string }> {
     const { data } = await api.post("/api/hr/production/day-fix/", body);
     return data;
@@ -105,15 +124,19 @@ export interface PersonDay {
   fix: { reason: string; by: string; at: string } | null;
 }
 export interface PersonSummary {
-  code: string; label: string; source: "produksi" | "hari_kerja"; unit: string; entry_unit: string; rule: string;
+  code: string; label: string; source: "produksi" | "hari_kerja" | "bagi_hasil"; unit: string; entry_unit: string; rule: string;
   ask_tool: boolean; from: string[]; recorded: string; quantity: string; days: number; rate?: string;
   own_rate?: boolean; amount?: string;
+  // G43-2a: bagi hasil (the *_amount and fuel_price_rate keys are not sent to a staff role)
+  share?: string; fares_amount?: string; fuel_amount?: string; net_amount?: string; fuel_liters?: string;
+  route_liters?: string; unpriced?: number; fuel_price_rate?: string; routes?: ProdRoute[];
 }
 export interface PersonPeriod {
   period: { start: string; end: string; locked: boolean; run: { id: string; name: string } | null };
   people: (ProdPerson & { position: string })[];
   person: (ProdPerson & {
     position: string; entries: ProdEntry[]; days: PersonDay[]; summary: PersonSummary[]; total_amount?: string;
+    fuel?: FuelFill[];                                            // G43-2a
     payroll: { line_id: string; net_amount?: string; loan_deduction?: string } | null;
   }) | null;
 }

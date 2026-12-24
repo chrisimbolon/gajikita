@@ -13,11 +13,15 @@ export interface LateRuleVersion { from: string | null; late: LatePartRule | nul
 // G26-1: tarif per satuan (backend piece_rates.py). code "" = new row (the server names it from the label).
 export interface PieceRateRow {
   code: string; label: string; unit: string; rate: string;
-  source?: "manual" | "produksi" | "hari_kerja"; operators?: string[]; eligible?: string[];    // G26-2: "Diisi lewat"
+  source?: "manual" | "produksi" | "hari_kerja" | "bagi_hasil"; operators?: string[]; eligible?: string[];    // G26-2: "Diisi lewat"
   // G43-1a: «Dicatat per hari» options (backend piece_rates.py); kept as they are when other fields are edited
   per_day?: { unit: string; full_from: string; short: "half" | "none" } | null;
   ask_tool?: boolean; own_rates?: Record<string, string>; from_codes?: string[];
+  // G43-2a: «Bagi hasil kendaraan»: (ongkos - solar) x share%; G43-2b: Daftar gaji column ("" = automatic)
+  share?: string; fuel_price?: string; routes?: PieceRoute[];
+  column?: "" | "base" | "piece" | "meal" | "other_earning";
 }
+export interface PieceRoute { code?: string; name: string; fare: string; liters: string; from: string }
 export const DKCB_NIGHT_RULES: NightRule[] = [
   { until: "01:59", start: "10:00" }, { until: "04:00", start: "13:00" }, { until: "", start: "" },
 ];
@@ -471,7 +475,7 @@ export const loanBookApi = {
 export interface GridColumn {
   code: string; label: string; kind: "earning" | "deduction"; standard: boolean; recurring: boolean; count: number;
   unit?: string | null; rate?: string | null;                     // G26-1: a quantity column (m3 x rate)
-  source?: "manual" | "produksi" | "hari_kerja" | null;           // G26-2: "produksi" = read-only here
+  source?: "manual" | "produksi" | "hari_kerja" | "bagi_hasil" | null;   // G26-2: "produksi" = read-only here
   made?: boolean;                                                 // G43-1a: worked out by payroll (read-only)
 }
 export interface ItemGridRow {
