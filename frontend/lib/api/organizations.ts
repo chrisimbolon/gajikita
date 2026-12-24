@@ -2,6 +2,7 @@
 // === frontend/lib/api/organizations.ts ===
 // Mirrors backend/apps/organizations/serializers.py.
 // =============================================================================
+import type { Level, Levels } from "@/lib/staff";                                    // G39-2
 import api from "@/lib/api";
 
 export interface Organization {
@@ -38,10 +39,12 @@ async function lighter(file: File): Promise<Blob> {
 }
 
 export const organizationsApi = {
-  async mine(): Promise<{ organization: Organization; role: string } | null> {
+  async mine(): Promise<{ organization: Organization; role: string; access: Levels | null; access_role: string | null } | null> {
     try {
       const { data } = await api.get("/api/organizations/mine/");
-      return { organization: data.organization, role: data.role };
+      // G39-2: a staff login's Tidak / Lihat / Ubah per area (null for HR)
+      return { organization: data.organization, role: data.role, access: data.access ?? null,
+               access_role: data.access_role ?? null };
     } catch (err) {
       if ((err as { response?: { status?: number } }).response?.status === 404) return null;   // no company
       throw err;                                                                 // G33-4: no signal is not "no company"
@@ -60,5 +63,36 @@ export const organizationsApi = {
   async removeLogo(): Promise<Organization> {
     const { data } = await api.delete("/api/organizations/mine/logo/");
     return data.organization;
+  },
+};
+
+// ── G39-1: Pengaturan → Akses pengguna (backend/apps/organizations/access_views.py) ───────────────────────────
+export interface AccessArea { key: string; label: string; group: string; hint: string; levels: Level[] }
+export interface AccessRoleRow {
+  key: string; id: string | null; name: string; template: string; builtin: boolean;
+  levels: Levels; template_levels: Levels; people: string[];
+}
+export interface AccessPage {
+  can_edit: boolean; areas: AccessArea[]; labels: Record<Level, string>;
+  templates: { key: string; name: string; levels: Levels }[]; roles: AccessRoleRow[];
+  message?: string; key?: string;
+}
+
+export const accessApi = {
+  async page(): Promise<AccessPage> {
+    const { data } = await api.get("/api/organizations/access/");
+    return data;
+  },
+  async create(template: string, name?: string): Promise<AccessPage> {
+    const { data } = await api.post("/api/organizations/access/roles/", { template, ...(name ? { name } : {}) });
+    return data;
+  },
+  async save(key: string, patch: { name?: string; levels?: Levels }): Promise<AccessPage> {
+    const { data } = await api.patch(`/api/organizations/access/roles/${key}/`, patch);
+    return data;
+  },
+  async remove(key: string): Promise<AccessPage> {
+    const { data } = await api.delete(`/api/organizations/access/roles/${key}/`);
+    return data;
   },
 };

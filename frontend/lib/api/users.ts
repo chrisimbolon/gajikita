@@ -8,7 +8,8 @@ export type MemberRole = "owner" | "admin" | "hr" | "staff";                    
 export type MemberAction = "deactivate" | "activate" | "reset_password" | "set_role"
   | "resend_invite" | "edit" | "make_owner"                                               // G37-1
   | "change_email" | "cancel_email"                                                      // G37-2
-  | "set_employee";                                                                      // G38-1
+  | "set_employee"                                                                       // G38-1
+  | "set_access_role";                                                                   // G39-1
 
 export interface Member {
   id: string;
@@ -24,12 +25,16 @@ export interface Member {
   email_change?: { new_email: string; expires_at: string } | null;
   /** G38-1: a Staf HR's own employee record (whatever is about them is decided by HR). */
   employee?: EmployeeOption | null;
+  /** G39-1: a Staf HR's role from Pengaturan → Akses pengguna ("bawaan" = Staf HR (tanpa uang)). */
+  access_role?: AccessRoleOption | null;
 }
+export interface AccessRoleOption { key: string; name: string }                           // G39-1
 export interface EmployeeOption { id: string; full_name: string; employee_no: string }      // G38-1
 export interface InviteSent { email: string; expires_at: string }                         // G37-1
 
 export interface MemberList { my_role: MemberRole; can_assign: MemberRole[]; members: Member[];
-                              employee_options?: EmployeeOption[] }                         // G38-1
+                              employee_options?: EmployeeOption[];                          // G38-1
+                              access_roles?: AccessRoleOption[] }                           // G39-1
 
 export const ROLE_LABELS: Record<MemberRole, string> = { owner: "Pemilik", admin: "Admin", hr: "HR", staff: "Staf HR" };
 

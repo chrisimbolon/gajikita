@@ -320,7 +320,9 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
             Satu perusahaan punya satu Pemilik; ia bisa <b>menyerahkan pemilik</b> kepada Admin yang aktif.</li>
           <li><b>Staf HR (tanpa uang)</b>: Absensi (harian, rekap, import mesin, log kehadiran), Perlu Tinjau, Catatan HR,
             Kejadian, Lembur &amp; SPL (jam saja), Cuti &amp; Izin, Karyawan tanpa gaji, Ringkasan (lembur dalam jam) dan
-            Produksi (jumlah saja). <b>Hanya melihat</b>: Lokasi, Shift dan Pengaturan cuti. Ia memutuskan hari orang lain
+            Produksi (jumlah saja). <b>Hanya melihat</b>: Lokasi, Shift dan Pengaturan cuti. Itu peran bawaan «Staf HR
+            (tanpa uang)»; Pemilik atau Admin bisa mengubahnya per bagian (Tidak / Lihat / Ubah) atau membuat peran lain di
+            <b>Pengaturan → Akses pengguna</b>, lalu memilih peran setiap orang di Pengguna. Ia memutuskan hari orang lain
             (potong, maafkan, lembur) dengan menit dan hari, <b>tanpa rupiah</b>: angka rupiah memang tidak dikirim kepadanya.
             Tidak melihat gaji, upah, rekening, BPJS, pajak, kasbon maupun payroll. Saat mengundang, pilih <b>data karyawan
             orang ini</b>: hari, lembur, dan pengajuannya sendiri tetap diputuskan HR (juga bila ada di file import). Karyawan baru dari Staf HR bertanda{" "}

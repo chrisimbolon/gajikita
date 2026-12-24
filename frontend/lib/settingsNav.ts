@@ -22,6 +22,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         hint: "Logo, nama, alamat dan telepon perusahaan, seperti tampil di slip gaji." },
       { href: "/dashboard/pengguna", title: "Pengguna", icon: "users", managersOnly: true,
         hint: "Akun kantor (HR, finance, admin): tambah, ubah peran, reset password." },
+      { href: "/dashboard/akses", title: "Akses pengguna", icon: "shield",                     // G39-1
+        hint: "Apa yang boleh dibuka setiap peran staf: Tidak, Lihat atau Ubah per bagian." },
       { href: "/dashboard/lokasi", title: "Lokasi absen", icon: "map",
         hint: "Tempat kerja, radius absen HP, mesin finger." },
       { href: "/dashboard/shift", title: "Shift & jam kerja", icon: "clock",
