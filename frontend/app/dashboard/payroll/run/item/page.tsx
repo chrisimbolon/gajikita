@@ -90,6 +90,7 @@ export default function ItemGridPage() {
   }, [data, extra]);
   const codes = [...columns.map((c) => c.code), ...(showLoan ? [LOAN] : [])];
   const pieceOf: Record<string, GridColumn> = Object.fromEntries(columns.filter((c) => c.rate).map((c) => [c.code, c]));
+  const readOnlyPiece = (c?: GridColumn) => !!c && (c.made || c.source === "produksi");          // G43-1a
   const rows = (data?.rows ?? []).filter((r) => !q.trim() || r.employee.full_name.toLowerCase().includes(q.trim().toLowerCase())
                                              || r.employee.employee_no.toLowerCase().includes(q.trim().toLowerCase()));
   const locked = !!data?.run.locked;
@@ -123,7 +124,7 @@ export default function ItemGridPage() {
       if (!row) return;
       ln.split("\t").forEach((cell, j) => {
         const code = codes[colIndex + j];
-        if (code && !row.multi.includes(code) && pieceOf[code]?.source !== "produksi")                 // G26-2: read-only
+        if (code && !row.multi.includes(code) && !readOnlyPiece(pieceOf[code]))                        // G26-2, G43-1a: read-only
           setCell(row.line, code, pieceOf[code] ? cleanQty(cell, pieceOf[code].unit ?? "") : clean(cell));
       });
     });
@@ -286,9 +287,10 @@ export default function ItemGridPage() {
                   const changed = key(r.line, code) in edits;
                   const v = value(r.line, code);
                   const pc = pieceOf[code];
-                  if (pc && pc.source === "produksi") {                                    // G26-2: read-only
+                  if (pc && readOnlyPiece(pc)) {                                           // G26-2, G43-1a: read-only
                     return (
-                      <td key={code} style={{ textAlign: "right" }} title="Diisi operator di Produksi">
+                      <td key={code} style={{ textAlign: "right" }}
+                          title={pc.source === "hari_kerja" ? "Dihitung dari catatan harian" : "Dicatat per hari di Produksi"}>
                         <div>{v ? `${v} ${pc.unit}` : "-"}</div>
                         {r.cells[code] && <div style={{ fontSize: 11.5, color: "var(--steel)" }}>{rupiah(r.cells[code])}</div>}
                       </td>
