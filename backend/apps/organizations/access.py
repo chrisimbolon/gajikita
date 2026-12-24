@@ -114,12 +114,25 @@ def clean(levels, template=STAF_HR):
     return out
 
 
+def role_of(membership):
+    """The AccessRole a staff membership follows: its own, else the company's built-in row (G39-1), else None
+    (= the «Staf HR (tanpa uang)» template, untouched)."""
+    role = getattr(membership, "access_role", None) if getattr(membership, "access_role_id", None) else None
+    if role is not None and role.organization_id == membership.organization_id:      # another company's: never
+        return role
+    from .models import AccessRole
+    return AccessRole.objects.filter(organization_id=membership.organization_id, is_default=True).first()
+
+
 def levels_of(membership):
     """The table of a staff membership: its role's, or (no role chosen) the built-in «Staf HR (tanpa uang)»."""
-    role = getattr(membership, "access_role", None) if getattr(membership, "access_role_id", None) else None
-    if role is None or role.organization_id != membership.organization_id:      # another company's role: never
+    role = role_of(membership)
+    if role is None:
         return clean(None)
     return clean(role.levels, role.template or STAF_HR)
+
+
+DEFAULT_NAME = "Staf HR (tanpa uang)"
 
 
 def area_for(url_name, method):
