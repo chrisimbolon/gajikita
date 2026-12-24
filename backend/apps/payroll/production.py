@@ -29,6 +29,7 @@ batching plant; Feny Saputra, Kepala Logistik, for Bongkar Semen) fills it in fo
     DELETE /api/hr/production/<id>/
     POST   /api/hr/production/day/               G26-3, same body as the phone's
     GET    /api/hr/production/person/?month=2026-11&employee=<id>   G43-1a: one person's period («Per karyawan»)
+                                                 G43-1b: &download=xlsx -> the same as an Excel file (production_book.py)
     POST   /api/hr/production/day-fix/           G43-1a: {code, employee, date, value: "1"|"0,5"|"0"|null, reason}
 
 G43-1a (24 Des 2026) — "Dicatat per hari" (piece_rates.py): a «Jadi hari» rate pays each date 1 / ½ / 0 from the
@@ -817,7 +818,8 @@ class HrProductionDayView(NoMoneyForStaff, APIView):
 
 
 class HrProductionPersonView(NoMoneyForStaff, APIView):
-    """G43-1a: «Per karyawan». Staf HR with Produksi reads it without rupiah (money.py)."""
+    """G43-1a: «Per karyawan». Staf HR with Produksi reads it without rupiah (money.py).
+    G43-1b: ?download=xlsx (not ?format=, which DRF keeps for itself): the Excel rekapan; without rupiah for staff."""
     permission_classes = [IsCompanyStaffRead]
 
     def get(self, request):
@@ -829,6 +831,16 @@ class HrProductionPersonView(NoMoneyForStaff, APIView):
         if emp_id and emp is None:
             return _bad("Karyawan tidak ditemukan.", status.HTTP_404_NOT_FOUND)
         data = person_payload(org, cfg, emp, start, end)
+        if request.query_params.get("download") == "xlsx":                                   # G43-1b
+            if emp is None:
+                return _bad("Pilih karyawannya dulu.")
+            from django.http import HttpResponse
+            from apps.organizations.permissions import is_staff
+            from . import production_book
+            r = HttpResponse(production_book.workbook(data, money=not is_staff(request)),
+                             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            r["Content-Disposition"] = f'attachment; filename="{production_book.filename(data["person"], data["period"])}"'
+            return r
         if data["person"] and access.level(request, "produksi") != access.EDIT:
             for x in data["person"]["entries"]:
                 x["can_delete"] = False
