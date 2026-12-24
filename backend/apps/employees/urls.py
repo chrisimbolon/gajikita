@@ -11,6 +11,7 @@ from apps.attendance.late_permit import (LatePermitCancelView, LatePermitDecideV
 from apps.attendance.my_days import MyDaysView                                                   # G27-6
 
 from apps.payroll.kasbon import WorkerKasbonDecideView, WorkerKasbonView, WorkerKasbonWithdrawView   # G29-1
+from apps.payroll.phone_slip_views import WorkerSlipsView, WorkerSlipView                          # G42
 
 from .views import WorkerLoginView, WorkerPinView
 
@@ -28,6 +29,8 @@ urlpatterns = [
     path("forgot/check/", ForgotCheckView.as_view(), name="worker-forgot-check"),                        # G27-5
     path("my-days/", MyDaysView.as_view(), name="worker-my-days"),                                       # G27-6
     path("kasbon/", WorkerKasbonView.as_view(), name="worker-kasbon"),                                    # G29-1
+    path("slips/", WorkerSlipsView.as_view(), name="worker-slips"),                                       # G42
+    path("slips/<uuid:pk>/", WorkerSlipView.as_view(), name="worker-slip"),
     path("kasbon/<uuid:pk>/withdraw/", WorkerKasbonWithdrawView.as_view(), name="worker-kasbon-withdraw"),
     path("kasbon/<uuid:pk>/decide/", WorkerKasbonDecideView.as_view(), name="worker-kasbon-decide"),
     path("forgot/<uuid:pk>/withdraw/", ForgotWithdrawView.as_view(), name="worker-forgot-withdraw"),
