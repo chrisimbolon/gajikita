@@ -437,6 +437,8 @@ class ProductionEntry(TenantScopedModel):
     note       = models.CharField(max_length=200, blank=True, default="", verbose_name="Catatan")
     tool       = models.CharField(max_length=60, blank=True, default="",                    # G43-1a
                                   verbose_name="Alat / kendaraan")
+    route      = models.CharField(max_length=40, blank=True, default="",                    # G43-2a: bagi hasil
+                                  verbose_name="Rute")
     source     = models.CharField(max_length=10, choices=Source.choices, default=Source.PHONE)
     entered_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="+")
@@ -475,6 +477,36 @@ class ProductionDayFix(TenantScopedModel):
 
     def _resolve_organization(self):
         return self.employee.organization if self.employee_id else None
+
+
+class FuelFill(TenantScopedModel):
+    """G43-2a (24 Des 2026): fuel put into a driver's vehicle for a «Bagi hasil kendaraan» rate (`code`): liters x the
+    price of that fill is subtracted from his trip fares before his share (piece_rates.py). Entered by HR; locked
+    with the payroll; deleting is allowed (a typo) and audited."""
+    id              = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee        = models.ForeignKey("employees.Employee", on_delete=models.PROTECT, related_name="fuel_fills")
+    code            = models.SlugField(max_length=40, verbose_name="Jenis")
+    date            = models.DateField(verbose_name="Tanggal isi")
+    liters          = models.DecimalField(max_digits=8, decimal_places=2, verbose_name="Liter")
+    price           = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Harga per liter")
+    tool            = models.CharField(max_length=60, blank=True, default="", verbose_name="Kendaraan")
+    note            = models.CharField(max_length=200, blank=True, default="", verbose_name="Catatan")
+    entered_by      = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                        related_name="+")
+    entered_by_name = models.CharField(max_length=120, blank=True, default="")
+    created_at      = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Isi solar"
+        ordering = ["date", "created_at"]
+        indexes = [models.Index(fields=["organization", "code", "date"], name="payroll_fuel_org_code_date")]
+
+    def _resolve_organization(self):
+        return self.employee.organization if self.employee_id else None
+
+    @property
+    def cost(self):
+        return self.liters * self.price
 
 
 class FinalPay(TenantScopedModel):

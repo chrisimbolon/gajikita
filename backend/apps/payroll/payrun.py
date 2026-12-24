@@ -317,7 +317,7 @@ def calculate_line(line, cfg):
 
     items = list(line.items.all())
     from .production import production_extras                                          # G26-2
-    made, made_codes = production_extras(line, cfg)
+    made, made_codes, made_warnings = production_extras(line, cfg)                      # G43-2a: + warnings
     to_extra = lambda i: engine.Extra(i.code, i.label, i.amount, quantity=i.quantity, unit=i.unit, rate=i.rate)
     if "overtime_hours" in fix:
         ot_days, ot_hours, rest_days = (), pick("overtime_hours"), pick("rest_days_worked")
@@ -339,6 +339,7 @@ def calculate_line(line, cfg):
         deductions=tuple(to_extra(i) for i in items if i.kind == PayRunItem.Kind.DEDUCTION and i.amount),   # 0 = skipped
     )
     slip = engine.calculate(terms, period, rules)
+    slip.warnings += made_warnings                                                   # G43-2a: bagi hasil
     if cfg.pph21_enabled:                                                            # G16-3: off by default
         from .pph21_slip import add_pph21
         add_pph21(slip, line, cfg)

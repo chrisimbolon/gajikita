@@ -5,6 +5,8 @@
 G43-1b (24 Des 2026) — «Per karyawan» as an Excel file, laid out like DKCB's paper "Rekapan Supir Cadangan":
 every entry (date, jenis, pekerjaan, alat / kendaraan, dicatat, dihitung), then "Laporan penghasilan" per rate
 (21 trip -> 7,5 hari x 175.000 = 1.312.500), the total, kasbon and what reaches the payroll line.
+G43-2a: a bagi hasil rate shows each trip's route, the Isi solar list, and «ongkos - BBM = kotor x 30%» like the
+"Laporan Penghasilan dan Pengeluaran" of Ismet's sheet; HR's extra meal days are listed with their reason.
 
 Built from production.person_payload, so the file can never disagree with the screen or the payroll. With money=False
 (any staff role) the rupiah parts are left out: quantities only, as on their screen (organizations/money.py).
@@ -47,6 +49,7 @@ def workbook(payload, money=True):
     from openpyxl.styles import Alignment, Font, PatternFill
     period, person = payload["period"], payload["person"]
     labels = {s["code"]: s["label"] for s in person["summary"]}
+    routes = {(s["code"], r["code"]): r["name"] for s in person["summary"] for r in s.get("routes") or []}
     counted = {(d["code"], d["date"]): d for d in person["days"]}
     wb = Workbook()
     ws = wb.active
@@ -72,14 +75,46 @@ def workbook(payload, money=True):
         shown = f"{_q(d['value'])} {d['unit']}" if d and first else ""
         fixed = f"{d['fix']['reason']} ({d['fix']['by']}; aturan {_q(d['rule'])})" if d and first and d["fix"] else ""
         ws.append([Date.fromisoformat(x["date"]), labels.get(x["code"], x["code"]),
-                   " · ".join(t for t in (x["ref"] and f"No. {x['ref']}", x["note"]) if t),
+                   " · ".join(t for t in (routes.get((x["code"], x.get("route") or "")), x["ref"] and f"No. {x['ref']}",
+                                          x["note"]) if t),
                    x["tool"], f"{_q(x['quantity'])} {x['unit']}", shown, fixed,
                    f"{x['entered_by']}{' (HR)' if x['source'] == 'hr' else ''}"])
         ws.cell(ws.max_row, 1).number_format = "DD-MM-YYYY"
+    extra = [d for d in person["days"] if d["fix"] and not d.get("recorded")]              # G43-2a: «Hari kerja» by HR
+    for d in extra:
+        ws.append([Date.fromisoformat(d["date"]), labels.get(d["code"], d["code"]), "", "", "",
+                   f"{_q(d['value'])} {d['unit']}", f"{d['fix']['reason']} ({d['fix']['by']})", ""])
+        ws.cell(ws.max_row, 1).number_format = "DD-MM-YYYY"
+    if person.get("fuel"):                                                                # G43-2a: Isi solar
+        ws.append([])
+        ws.append(["Isi solar"])
+        ws.cell(ws.max_row, 1).font = Font(bold=True)
+        ws.append(["Tanggal", "Jenis", "Catatan", "Kendaraan", "Liter"] + (["Harga / L", "Jumlah"] if money else []))
+        for f in person["fuel"]:
+            ws.append([Date.fromisoformat(f["date"]), labels.get(f["code"], f["code"]), f["note"], f["tool"],
+                       f"{_q(f['liters'])} L"] + ([Decimal(f["rate"]), Decimal(f["amount"])] if money else []))
+            ws.cell(ws.max_row, 1).number_format = "DD-MM-YYYY"
+            if money:
+                ws.cell(ws.max_row, 6).number_format = ws.cell(ws.max_row, 7).number_format = "#,##0"
     ws.append([])
     ws.append(["Laporan penghasilan" if money else "Ringkasan"])
     ws.cell(ws.max_row, 1).font = Font(bold=True)
     for s in person["summary"]:
+        if s["source"] == "bagi_hasil":                                                    # G43-2a
+            trips = f"{_q(s['quantity'])} {s['unit']}"
+            check = f"solar terisi {_q(s['fuel_liters'])} L, menurut rute {_q(s['route_liters'])} L"
+            if money:
+                for name, value in ((f"Total ongkos ({trips})", s["fares_amount"]),
+                                    (f"Total BBM ({_q(s['fuel_liters'])} L)", -Decimal(s["fuel_amount"])),
+                                    ("Penghasilan kotor", s["net_amount"])):
+                    ws.append([name, "", "", Decimal(value)])
+                    ws.cell(ws.max_row, 4).number_format = "#,##0"
+                ws.append([s["label"], check, f"{_q(s['share'])}% dari penghasilan kotor", Decimal(s["amount"])])
+                ws.cell(ws.max_row, 1).font = ws.cell(ws.max_row, 4).font = Font(bold=True)
+                ws.cell(ws.max_row, 4).number_format = "#,##0"
+            else:
+                ws.append([s["label"], f"{trips} · {check}"])
+            continue
         if s["source"] == "hari_kerja":
             how = f"{_q(s['quantity'])} {s['unit']} (hari kerja dari {', '.join(s['from'])})"
         elif s["entry_unit"] != s["unit"]:

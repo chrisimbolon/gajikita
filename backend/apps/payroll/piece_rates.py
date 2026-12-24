@@ -35,17 +35,33 @@ Every option is off by default, so a rate saved before G43 behaves exactly as be
   * source "hari_kerja" with from_codes ["jam_alat_berat"]: nothing is entered; the quantity is the number of dates
               the person has a counted day in those "Dicatat per hari" rates (uang makan 25.000 per hari kerja).
 
+G43-2a (24 Des 2026) — «Bagi hasil kendaraan» (source "bagi_hasil"; Ismet, supir Fuso BP 9325 TU, and any driver
+or tenant later). The driver's trips are entries (ProductionEntry, quantity = trips, `route` = a route code) and the
+fuel put into his vehicle is a log (FuelFill: liters x price per fill). His pay for the period:
+    (fares of his trips - fuel cost) x share%   (never below 0)
+  * share       "30"       the driver's percent of the net
+  * fuel_price  "18500"    rupiah per liter offered when a fill is entered (each fill keeps its own price)
+  * routes      [{"name": "Angkut Pasir (PT TNI - DKCB)", "fare": "450000", "liters": "15", "from": ""}, ...]
+                a route's fare on a date is its row with the latest "from" on or before that date ("" = always), so a
+                new fare from a date never changes the trips before it. "liters" (per trip) is only for the fuel check.
+Uang makan per day with a trip: a «Hari kerja» rate counting this rate (its from_codes), with HR adding a day.
+
 Pure: no Django.
 """
 import re
 from dataclasses import dataclass
+from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 MAX_RATES = 10
 MAX_PEOPLE = 500
 MANUAL, PRODUKSI = "manual", "produksi"                                   # G26-2: "Diisi lewat"
 HARI_KERJA = "hari_kerja"                                                  # G43-1a: counted, never typed
-SOURCES = {MANUAL: "Item manual (HR)", PRODUKSI: "Dicatat per hari", HARI_KERJA: "Hari kerja dari catatan harian"}
+BAGI_HASIL = "bagi_hasil"                                                  # G43-2a: (fares - fuel) x share%
+SOURCES = {MANUAL: "Item manual (HR)", PRODUKSI: "Dicatat per hari", HARI_KERJA: "Hari kerja dari catatan harian",
+           BAGI_HASIL: "Bagi hasil kendaraan"}
+MAX_ROUTES = 40
+MAX_FARE, MAX_LITERS = Decimal("100000000"), Decimal("9999.99")
 HALF, NONE = "half", "none"                                                # G43-1a: per_day "short"
 SHORTS = {HALF: "½ hari", NONE: "tidak dihitung"}
 DAY_VALUES = (Decimal("0"), Decimal("0.5"), Decimal("1"))                  # what HR may set one date to
@@ -91,6 +107,20 @@ class PerDay:
 
 
 @dataclass(frozen=True)
+class Route:
+    """G43-2a: one fare of one route, from a date (None = always)."""
+    code: str
+    name: str
+    fare: Decimal
+    liters: Decimal
+    start: Date = None
+
+    def as_json(self):
+        return {"code": self.code, "name": self.name, "fare": str(self.fare), "liters": str(self.liters),
+                "from": self.start.isoformat() if self.start else ""}
+
+
+@dataclass(frozen=True)
 class PieceRate:
     code: str
     label: str
@@ -103,11 +133,38 @@ class PieceRate:
     ask_tool: bool = False                   # G43-1a: every entry names the vehicle or machine
     own_rates: tuple = ()                    # G43-1a: ((employee id, Decimal), ...) for people paid differently
     from_codes: tuple = ()                   # G43-1a: HARI_KERJA counts the days of these rates
+    share: Decimal = None                    # G43-2a: BAGI_HASIL, the driver's percent of the net
+    fuel_price: Decimal = None               # G43-2a: rupiah per liter offered for a new fill
+    routes: tuple = ()                       # G43-2a: (Route, ...)
 
     @property
     def from_production(self):
-        """Entered per date (by HR or an operator): ProductionEntry rows."""
-        return self.source == PRODUKSI
+        """Entered per date (by HR or an operator): ProductionEntry rows. G43-2a: also the trips of a bagi hasil."""
+        return self.source in (PRODUKSI, BAGI_HASIL)
+
+    @property
+    def shared(self):
+        """G43-2a: paid as (fares - fuel) x share%, not quantity x rate."""
+        return self.source == BAGI_HASIL
+
+    def route_on(self, code, d):
+        """The Route (its fare) for a trip on date d, or None: the row with the latest start on or before d."""
+        rows = [r for r in self.routes if r.code == code and (r.start is None or r.start <= d)]
+        return max(rows, key=lambda r: r.start or Date.min) if rows else None
+
+    def route_list(self):
+        """[(code, name)] once per route, in the order HR wrote them (the latest name of each)."""
+        names = {}
+        for r in self.routes:
+            names[r.code] = r.name
+        return list(names.items())
+
+    def share_of(self, net):
+        """The driver's part of a period's net, whole rupiah (half up); 0 when the net is not above 0."""
+        net = Decimal(net)
+        if net <= 0:
+            return Decimal("0")
+        return (net * self.share / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
 
     @property
     def counted(self):
@@ -140,6 +197,9 @@ class PieceRate:
             out["own_rates"] = {i: str(r) for i, r in self.own_rates}
         if self.from_codes:
             out["from_codes"] = list(self.from_codes)
+        if self.shared:                                                                   # G43-2a
+            out.update(share=str(self.share), fuel_price=str(self.fuel_price),
+                       routes=[r.as_json() for r in self.routes])
         return out
 
 
@@ -225,6 +285,40 @@ def _own_rates(raw, label, eligible, unit):
     return tuple((i, found[i]) for i in eligible if i in found)
 
 
+def _routes(raw, label):
+    """G43-2a: the route rows -> (Route, ...). Raises RateError."""
+    if not isinstance(raw, list) or not raw:
+        raise RateError(f"{label}: isi paling sedikit satu rute dengan ongkos per trip.")
+    if len(raw) > MAX_ROUTES:
+        raise RateError(f"{label}: paling banyak {MAX_ROUTES} baris rute.")
+    out, seen = [], set()
+    for n, row in enumerate(raw, 1):
+        if not isinstance(row, dict):
+            raise RateError(f"{label}: daftar rute tidak dikenal. Muat ulang halaman.")
+        name = re.sub(r"\s+", " ", str(row.get("name") or "")).strip()
+        if not name:
+            raise RateError(f"{label}: rute ke-{n} belum diberi nama, mis. Angkut Pasir (PT TNI - DKCB).")
+        if len(name) > 80:
+            raise RateError(f"{label}: nama rute paling panjang 80 huruf ({name[:30]}...).")
+        fare = _rupiah_number(row.get("fare"))
+        if fare is None or fare <= 0 or fare > MAX_FARE or fare != fare.quantize(CENT):
+            raise RateError(f"{label}: isi ongkos per trip untuk {name}, dalam rupiah, lebih dari 0.")
+        liters = parse_quantity(row.get("liters"))
+        if liters is None or liters > MAX_LITERS:
+            raise RateError(f"{label}: solar per trip untuk {name} harus angka liter (boleh kosong), mis. 15.")
+        start_text = str(row.get("from") or "").strip()
+        try:
+            start = Date.fromisoformat(start_text) if start_text else None
+        except ValueError:
+            raise RateError(f"{label}: tanggal «berlaku mulai» untuk {name} tidak dikenal.")
+        code = code_of(name)
+        if (code, start) in seen:
+            raise RateError(f"{label}: rute {name} ada dua kali dengan «berlaku mulai» yang sama.")
+        seen.add((code, start))
+        out.append(Route(code, name, fare.quantize(CENT), liters, start))
+    return tuple(out)
+
+
 def parse_rates(raw):
     """The settings form's list -> [PieceRate]. Raises RateError."""
     if raw in (None, ""):
@@ -248,7 +342,9 @@ def parse_rates(raw):
         if len(unit) > 15:
             raise RateError(f"{label}: satuan paling panjang 15 huruf.")
         rate = _rupiah_number(row.get("rate"))
-        if rate is None or rate <= 0 or rate > MAX_RATE or rate != rate.quantize(CENT):
+        if str(row.get("source") or "") == BAGI_HASIL:                                    # G43-2a: no rate per trip
+            rate = Decimal("0")
+        elif rate is None or rate <= 0 or rate > MAX_RATE or rate != rate.quantize(CENT):
             raise RateError(f"{label}: isi tarif per {unit} dalam rupiah, lebih dari 0.")
         code = str(row.get("code") or "").strip() or code_of(label)
         if not re.fullmatch(r"[a-z0-9_]{1,40}", code):
@@ -263,13 +359,26 @@ def parse_rates(raw):
             raise RateError(f"{label}: pilih diisi lewat Item manual, Dicatat per hari, atau Hari kerja.")
         operators = _people(row.get("operators"), label, "operator")
         eligible = _people(row.get("eligible"), label, "yang berhak")
-        if source in (PRODUKSI, HARI_KERJA) and not eligible:
+        if source in (PRODUKSI, HARI_KERJA, BAGI_HASIL) and not eligible:
             raise RateError(f"{label}: pilih siapa saja yang berhak menerimanya.")
         per_day = _per_day(row.get("per_day"), label, source, unit)                       # G43-1a
         ask_tool = bool(row.get("ask_tool"))
-        if ask_tool and source != PRODUKSI:
+        if ask_tool and source not in (PRODUKSI, BAGI_HASIL):
             raise RateError(f"{label}: «Tanya alat / kendaraan» hanya untuk tarif yang dicatat per hari.")
         own = _own_rates(row.get("own_rates"), label, eligible, unit)
+        share = fuel_price = None
+        routes = ()
+        if source == BAGI_HASIL:                                                           # G43-2a
+            if own:
+                raise RateError(f"{label}: bagi hasil tidak memakai tarif sendiri; atur persennya.")
+            share = parse_quantity(row.get("share"))
+            if not share or share > 100:
+                raise RateError(f"{label}: isi bagian karyawan dalam persen, lebih dari 0 sampai 100, mis. 30.")
+            fuel_price = _rupiah_number(row.get("fuel_price"))
+            if fuel_price is None or fuel_price <= 0 or fuel_price > MAX_RATE or fuel_price != fuel_price.quantize(CENT):
+                raise RateError(f"{label}: isi harga solar per liter dalam rupiah, mis. 18.500.")
+            routes = _routes(row.get("routes"), label)
+            fuel_price = fuel_price.quantize(CENT)
         from_codes = ()
         if source == HARI_KERJA:
             if operators:
@@ -281,7 +390,7 @@ def parse_rates(raw):
         elif row.get("from_codes"):
             raise RateError(f"{label}: «dihitung dari» hanya untuk Hari kerja dari catatan harian.")
         out.append(PieceRate(code, label, unit, rate.quantize(CENT), source, operators, eligible,
-                             per_day, ask_tool, own, from_codes))
+                             per_day, ask_tool, own, from_codes, share, fuel_price, routes))
     daily = {r.code: r for r in out if r.from_production}                                 # G43-1a
     for r in out:
         for c in r.from_codes:

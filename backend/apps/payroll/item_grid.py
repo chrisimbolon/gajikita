@@ -122,9 +122,9 @@ def grid(run):
     rates = rates_of(run)
     cols = columns_of(run, rates)
     lines = list(run.lines.select_related("employee").prefetch_related("items").order_by("employee__full_name"))
-    from .production import paid_quantities                                           # G26-2, G43-1a
+    from .production import period_pay                                                # G26-2, G43-1a, G43-2a
     made = {c: r for c, r in rates.items() if r.made}
-    paid = paid_quantities(run.organization_id, made, None, run.period_start, run.period_end) if made else {}
+    pay = period_pay(run.organization_id, made, None, run.period_start, run.period_end) if made else {}
     rows = []
     for line in lines:
         cells, multi, qty, rate_used = {}, [], {}, {}
@@ -144,10 +144,11 @@ def grid(run):
                 d.pop(code, None)
             if code in multi:
                 multi.remove(code)
-            p = paid.get((str(line.employee_id), code))
-            if p and p.quantity:
-                rate = r.rate_for(line.employee_id)
-                cells[code], qty[code], rate_used[code] = _money(P.amount(p.quantity, rate)), str(p.quantity), str(rate)
+            x = pay.get((str(line.employee_id), code))
+            if x and x.quantity:
+                cells[code], qty[code] = _money(x.amount), str(x.quantity)
+                if x.rate is not None:
+                    rate_used[code] = str(x.rate)
         rows.append({"line": str(line.id),
                      "employee": {"id": str(line.employee_id), "employee_no": line.employee.employee_no,
                                   "full_name": line.employee.full_name},
