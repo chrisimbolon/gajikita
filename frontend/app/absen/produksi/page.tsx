@@ -6,6 +6,8 @@
 // of that date is open. Quantities only: no rupiah on this page.
 // G36-4 (20 Des 2026): "Sudah dicatat" starts folded (the latest day in one line); unfolded, every day is one line
 // with its total and number of people, the newest one open.
+// G43-1b (24 Des 2026): a rate that asks the vehicle / machine (Hari Fuso: Fuso BP 8850 BU) is entered one by one,
+// with the vehicle; «Isi per hari» is not offered for it.
 // =============================================================================
 import ProductionDayGrid from "@/components/ProductionDayGrid";                            // G26-3
 import ProductionEntryForm from "@/components/ProductionEntryForm";
@@ -54,6 +56,9 @@ export default function ProduksiPage() {
     );
   }
   const jenis = home.jenis.find((j) => j.code === code) ?? home.jenis[0];
+  const oneByOne = !!jenis?.ask_tool;                                                       // G43-1b
+  const shownMode = oneByOne ? "one" : mode;
+  const tools = Array.from(new Set((jenis?.entries ?? []).map((x) => x.tool).filter((t): t is string => !!t)));
 
   const save = async (body: EntryBody): Promise<boolean> => {
     setNotice(null);
@@ -124,25 +129,30 @@ export default function ProduksiPage() {
           )}
           <div className="card" style={{ padding: 16, marginBottom: 14 }}>
             <div className="label" style={{ marginBottom: 2 }}>{jenis.label}</div>
+            {!oneByOne && (
             <div style={{ display: "flex", gap: 6, margin: "6px 0 8px" }}>                       {/* G26-3 */}
               <button className={mode === "day" ? "btn-rust" : "btn-ghost"} onClick={() => setMode("day")} style={{ padding: "6px 12px", fontSize: 13 }}>
                 Isi per hari</button>
               <button className={mode === "one" ? "btn-rust" : "btn-ghost"} onClick={() => setMode("one")} style={{ padding: "6px 12px", fontSize: 13 }}>
                 Per tiket / No. DO</button>
             </div>
+            )}
             <div style={{ ...small, marginBottom: 10 }}>
-              {mode === "day"
+              {oneByOne
+                ? <>Satu catatan = satu pekerjaan: tanggal, jumlah {jenis.unit}, alat / kendaraan, dan pekerjaannya.</>
+                : shownMode === "day"
                 ? <>Pilih tanggal, isi jumlah {jenis.unit} tiap orang hari itu, lalu Simpan. Kosongkan untuk menghapus.</>
                 : <>Satu catatan = satu tiket, bisa dengan No. DO, dalam {jenis.unit}.</>} Hanya untuk yang berhak (diatur HR).
             </div>
             {jenis.people.length === 0 ? (
               <div style={small}>Belum ada yang berhak. Minta HR mengaturnya di Pengaturan payroll.</div>
-            ) : mode === "day" ? (
+            ) : shownMode === "day" ? (
               <ProductionDayGrid key={jenis.code} code={jenis.code} unit={jenis.unit} people={jenis.people} entries={jenis.entries}
                                  today={home.today} earliest={home.earliest} onSave={saveDay} />
             ) : (
               <ProductionEntryForm key={jenis.code} code={jenis.code} unit={jenis.unit} people={jenis.people}
-                                   today={home.today} earliest={home.earliest} onSave={save} />
+                                   today={home.today} earliest={home.earliest} onSave={save}
+                                   askTool={oneByOne} tools={tools} />
             )}
           </div>
 
@@ -177,7 +187,7 @@ export default function ProduksiPage() {
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>{x.employee.full_name}</div>
                       <div style={small}>
-                        {x.ref ? `No. ${x.ref} · ` : ""}{x.note ? `${x.note} · ` : ""}dicatat {x.entered_by}{x.source === "hr" ? " (HR)" : ""}
+                        {x.ref ? `No. ${x.ref} · ` : ""}{x.tool ? `${x.tool} · ` : ""}{x.note ? `${x.note} · ` : ""}dicatat {x.entered_by}{x.source === "hr" ? " (HR)" : ""}
                       </div>
                     </div>
                     <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>

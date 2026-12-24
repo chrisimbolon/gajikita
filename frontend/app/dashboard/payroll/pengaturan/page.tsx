@@ -12,6 +12,7 @@ import { lastAskDay, periodOf, shortDay } from "@/lib/askDeadline";             
 import { todayISO } from "@/lib/format";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import KasbonSettings from "@/components/KasbonSettings";                                    // G29-3
+import { AskTool, OwnRates, PerDayOptions, WorkdaySources } from "@/components/payroll/DailyRateOptions";   // G43-1b
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -220,6 +221,11 @@ export default function PayrollSettingsPage() {
   const pieceRates: PieceRateRow[] = form.piece_rates ?? [];
   const setPieceRates = (next: PieceRateRow[]) => set("piece_rates", next);
   const setPiece = (i: number, patch: Partial<PieceRateRow>) => setPieceRates(pieceRates.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // G43-1b: switching "Diisi lewat" drops the options that kind of rate cannot have (the server would refuse them)
+  const setSource = (i: number, source: NonNullable<PieceRateRow["source"]>) => setPiece(i,
+    source === "manual" ? { source, per_day: null, ask_tool: false, own_rates: {}, from_codes: [] }
+      : source === "hari_kerja" ? { source, per_day: null, ask_tool: false, operators: [] }
+      : { source, from_codes: [] });
 
   const save = async (confirmMasa = false) => {
     setBusy(true);
@@ -481,8 +487,8 @@ export default function PayrollSettingsPage() {
       </Section>
 
       {/* G26-1 */}
-      <Section title="Tarif per satuan (kubikasi)"
-               hint="Untuk penghasilan yang dihitung dari jumlah, mis. kubikasi sopir TM. Di Item manual kolomnya diisi jumlah (84,8), SeeGaji mengalikan dengan tarif, dan slip menampilkan 84,8 m3.">
+      <Section title="Tarif per satuan (kubikasi, trip, jam)"
+               hint="Untuk penghasilan yang dihitung dari jumlah, mis. kubikasi sopir TM, hari bawa Fuso, jam alat berat, uang makan per hari kerja. SeeGaji mengalikan jumlah dengan tarif, dan slip menampilkan jumlahnya (84,8 m3, 7,5 hari).">
         <div style={{ gridColumn: "1 / -1" }}>
           {pieceRates.length === 0 && (
             <div style={{ fontSize: 13.5, color: "var(--steel)", marginBottom: 8 }}>Belum ada tarif: kubikasi diisi dalam rupiah.</div>
@@ -498,20 +504,35 @@ export default function PayrollSettingsPage() {
               <span>Rp</span>
               <input className="input" inputMode="numeric" placeholder="6.000" value={moneyText(r.rate)} style={{ width: 130 }}
                      aria-label="Tarif" onChange={(e) => setPiece(i, { rate: e.target.value.replace(/\D/g, "").slice(0, 8) })} />
-              <select className="input" value={r.source ?? "manual"} style={{ width: 230 }} aria-label="Diisi lewat"
-                      onChange={(e) => setPiece(i, { source: e.target.value as "manual" | "produksi" })}>
+              <select className="input" value={r.source ?? "manual"} style={{ width: 245 }} aria-label="Diisi lewat"
+                      onChange={(e) => setSource(i, e.target.value as NonNullable<PieceRateRow["source"]>)}>
                 <option value="manual">Diisi HR di Item manual</option>
-                <option value="produksi">Diisi operator (Produksi)</option>
+                <option value="produksi">Dicatat per hari (HR / operator)</option>
+                <option value="hari_kerja">Hari kerja dari catatan harian</option>
               </select>
               <button type="button" className="btn-ghost" onClick={() => setPieceRates(pieceRates.filter((_, j) => j !== i))}>Hapus</button>
             </div>
-            {r.source === "produksi" && (                                                   /* G26-2 */
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
-                <PeoplePicker title="Diisi oleh (operator)" hint="Karyawan yang mencatat di HP-nya (menu Produksi), mis. admin batching plant."
-                              ids={r.operators ?? []} people={people} onChange={(ids) => setPiece(i, { operators: ids })} />
-                <PeoplePicker title="Yang berhak menerima" hint="Hanya nama ini yang bisa dipilih operator."
+            {r.source === "produksi" && (                                                   /* G26-2, G43-1b */
+              <>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+                  <PeoplePicker title="Yang berhak menerima" hint="Hanya nama ini yang bisa dicatat."
+                                ids={r.eligible ?? []} people={people} onChange={(ids) => setPiece(i, { eligible: ids })} />
+                  <PeoplePicker title="Dicatat juga oleh operator di HP (boleh kosong)"
+                                hint="HR selalu bisa mencatat. Operator mencatat di HP-nya (menu Produksi), mis. admin batching plant."
+                                ids={r.operators ?? []} people={people} onChange={(ids) => setPiece(i, { operators: ids })} />
+                </div>
+                <PerDayOptions row={r} onChange={(patch) => setPiece(i, patch)} />
+                <AskTool row={r} onChange={(patch) => setPiece(i, patch)} />
+                <OwnRates row={r} people={people} onChange={(patch) => setPiece(i, patch)} />
+              </>
+            )}
+            {r.source === "hari_kerja" && (                                                 /* G43-1b */
+              <>
+                <WorkdaySources row={r} rates={pieceRates} onChange={(patch) => setPiece(i, patch)} />
+                <PeoplePicker title="Yang berhak menerima" hint="Mis. operator yang mendapat uang makan per hari kerja."
                               ids={r.eligible ?? []} people={people} onChange={(ids) => setPiece(i, { eligible: ids })} />
-              </div>
+                <OwnRates row={r} people={people} onChange={(patch) => setPiece(i, patch)} />
+              </>
             )}
             </div>
           ))}
@@ -520,8 +541,9 @@ export default function PayrollSettingsPage() {
           </button>
           <div style={{ fontSize: 12, color: "var(--steel)", marginTop: 6 }}>
             Mengubah tarif tidak mengubah jumlah yang sudah diisi: ketik ulang jumlahnya di Item manual untuk memakai tarif baru.
-            Nama &quot;Kubikasi&quot; memakai kolom Kubikasi yang sudah ada. Diisi operator: dicatat per hari di HP
-            (menu Produksi), payroll menjumlahkan sendiri dan Item manual hanya menampilkannya.
+            Nama &quot;Kubikasi&quot; memakai kolom Kubikasi yang sudah ada. Dicatat per hari: dicatat HR atau operator di
+            Produksi, payroll menghitung sendiri dan Item manual hanya menampilkannya. Hari kerja dari catatan harian:
+            dihitung sendiri dari tanggal yang punya catatan (mis. uang makan per hari kerja).
           </div>
           {err("piece_rates")}
         </div>

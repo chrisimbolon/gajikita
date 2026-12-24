@@ -9,13 +9,18 @@ export interface ProdPerson { id: string; full_name: string; employee_no: string
 export interface ProdEntry {
   id: string; code: string; date: string; employee: ProdPerson; quantity: string; unit: string; ref: string;
   note: string; source: "phone" | "hr"; entered_by: string; entered_at: string; can_delete: boolean;
+  tool?: string;                                                  // G43-1a: alat / kendaraan
 }
-/** the operator's phone: what he fills in (no rupiah) */
-export interface OperatorJenis { code: string; label: string; unit: string; people: ProdPerson[]; entries: ProdEntry[] }
+/** the operator's phone: what he fills in (no rupiah). G43-1a: unit = what is entered (trip); ask_tool. */
+export interface OperatorJenis {
+  code: string; label: string; unit: string; people: ProdPerson[]; entries: ProdEntry[]; ask_tool?: boolean;
+}
 export interface OperatorHome {
   employee: ProdPerson; today: string; earliest: string; jenis: OperatorJenis[]; message?: string;
 }
-export interface EntryBody { code: string; date: string; employee: string; quantity: string; ref: string; note: string }
+export interface EntryBody {
+  code: string; date: string; employee: string; quantity: string; ref: string; note: string; tool?: string;
+}
 /** G26-3 "Isi per hari": each person's total for that date ("" or "0" = nothing that day) */
 export interface DayBody { code: string; date: string; rows: { employee: string; quantity: string }[] }
 
@@ -23,8 +28,10 @@ export interface DayBody { code: string; date: string; rows: { employee: string;
 export interface HrJenis {
   // G38-3: rate / amount / total_amount are not sent to a Staf HR
   code: string; label: string; unit: string; rate?: string; operators: string[]; eligible: ProdPerson[];
-  people: { employee: ProdPerson; eligible: boolean; quantity: string; amount?: string; entries: number }[];
+  people: { employee: ProdPerson; eligible: boolean; quantity: string; paid_quantity?: string; amount?: string;
+            entries: number }[];
   total_quantity: string; total_amount?: string; entries: ProdEntry[];
+  paid_unit?: string; rule?: string; ask_tool?: boolean;          // G43-1a: «Jadi hari» (unit = trip, paid_unit = hari)
 }
 export interface HrProduction {
   period: { start: string; end: string; locked: boolean; run: { id: string; name: string } | null };
@@ -53,6 +60,26 @@ export const productionApi = {
     return data;
   },
   // HR
+  async person(month: string, employee: string): Promise<PersonPeriod> {                  // G43-1b: «Per karyawan»
+    const params: Record<string, string> = {};
+    if (month) params.month = month;
+    if (employee) params.employee = employee;
+    const { data } = await api.get("/api/hr/production/person/", { params });
+    return data;
+  },
+  async downloadPerson(month: string, employee: string, name: string): Promise<void> {
+    const { data } = await api.get("/api/hr/production/person/", { params: { month, employee, download: "xlsx" },
+                                                                     responseType: "blob", timeout: 120000 });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(data as Blob);
+    link.download = `Rekapan_${name.replace(/[^A-Za-z0-9]+/g, "_")}_${month}.xlsx`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  },
+  async dayFix(body: { code: string; employee: string; date: string; value: string; reason: string }): Promise<{ message: string }> {
+    const { data } = await api.post("/api/hr/production/day-fix/", body);
+    return data;
+  },
   async period(month: string): Promise<HrProduction> {
     const { data } = await api.get("/api/hr/production/", { params: month ? { month } : {} });
     return data;
@@ -70,6 +97,26 @@ export const productionApi = {
     return data;
   },
 };
+
+// G43-1b: «Per karyawan» (backend production.person_payload). rate / amount / net_amount / loan_deduction are not
+// sent to a staff role.
+export interface PersonDay {
+  code: string; date: string; recorded: string; rule: string; value: string; unit: string; can_fix: boolean;
+  fix: { reason: string; by: string; at: string } | null;
+}
+export interface PersonSummary {
+  code: string; label: string; source: "produksi" | "hari_kerja"; unit: string; entry_unit: string; rule: string;
+  ask_tool: boolean; from: string[]; recorded: string; quantity: string; days: number; rate?: string;
+  own_rate?: boolean; amount?: string;
+}
+export interface PersonPeriod {
+  period: { start: string; end: string; locked: boolean; run: { id: string; name: string } | null };
+  people: (ProdPerson & { position: string })[];
+  person: (ProdPerson & {
+    position: string; entries: ProdEntry[]; days: PersonDay[]; summary: PersonSummary[]; total_amount?: string;
+    payroll: { line_id: string; net_amount?: string; loan_deduction?: string } | null;
+  }) | null;
+}
 
 /** "3.50" -> "3,5" (id-ID, no thousands dots: a quantity, not money) */
 export function qtyText(q: string | number): string {

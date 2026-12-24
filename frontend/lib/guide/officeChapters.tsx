@@ -34,7 +34,7 @@ const PAYROLL_SECTIONS: [string, string][] = [
   ["Lembur sampai lewat tengah malam", "Besoknya masuk jam berapa (atau libur), menurut jam pulangnya."],
   ["Batas pengajuan karyawan", "Berapa hari setelah periode selesai lupa finger dan tugas luar masih bisa diajukan dari HP."],
   ["Jam pulang belum ada", "SeeGaji bertanya ke HR bila jam pulang belum ada dan besoknya ada petunjuk. Seberapa awal tap pagi ditanya."],
-  ["Tarif per satuan (kubikasi)", "Tarif per m³ / satuan, siapa yang mencatat di HP, siapa yang berhak menerima."],
+  ["Tarif per satuan (kubikasi, trip, jam)", "Tarif per m³ / trip / jam, siapa yang berhak, siapa yang mencatat di HP; «Jadi hari» (mis. 2 trip = 1 hari), tanya alat / kendaraan, tarif sendiri, uang makan per hari kerja."],   // G43-1b
   ["Pengajuan kasbon dari HP", "Buka / tutup, siapa yang memutuskan, batas sebulan, batas pengajuan, tanggal potong."],
   ["BPJS Ketenagakerjaan & UMK", "Dasar iuran, JKK, UMK, batas upah JP."],
   ["Hak akhir", "Uang pisah dan usaha mikro / kecil, untuk Hitung hak akhir."],
@@ -101,6 +101,9 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
         <Steps>
           <li><L href="/dashboard/payroll">Payroll</L> → pilih bulan → <b>Buat &amp; hitung</b>.</li>
           <li><b>Item manual</b>: insentif, kubikasi yang dari nota, potongan lain. Kolom baru: <b>+ Kolom</b>.</li>
+          <li>Karyawan yang dibayar per trip / jam / hari (mis. supir cadangan, operator): catat setiap hari di{" "}
+            <L href="/dashboard/produksi">Produksi</L> → <b>Per karyawan</b>. Payroll menghitung sendiri; <b>Cetak rekapan</b>{" "}
+            dan <b>Unduh Excel</b> untuk arsip.</li>
           <li>Setelah absensi atau pengaturan diubah: <b>Hitung ulang</b>. Item yang diketik tetap aman.</li>
           <li>Periksa tanda ⚠ (peringatan) dan beberapa slip. Daftar gaji Excel: <L href="/dashboard/laporan">Laporan</L>.</li>
           <li><b>Kunci payroll</b> bila sudah benar: absensi periode itu ikut dikunci dan angkanya tidak berubah lagi.

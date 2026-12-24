@@ -4,9 +4,13 @@
 // One payroll period (pick the month it ends in): per jenis, each entitled person's total and rupiah as payroll
 // pays it, every entry with who entered it, "Hapus", and HR's own "Tambah catatan" (any past date). A locked
 // payroll is read-only. The rates and who enters / receives them: Pengaturan payroll -> Tarif per satuan.
+// G43-1b (24 Des 2026): two views. «Per jenis» (this page as before; a «Jadi hari» rate shows what was entered and
+// what is paid: 21 trip -> 7,5 hari; a rate that asks the vehicle / machine is entered one by one) and «Per
+// karyawan» (components/ProductionPerson.tsx: one person's rekapan, HR's count per date, print and Excel).
 // =============================================================================
 import ProductionDayGrid from "@/components/ProductionDayGrid";                            // G26-3
 import ProductionEntryForm from "@/components/ProductionEntryForm";
+import ProductionPerson from "@/components/ProductionPerson";                              // G43-1b
 import { readErrors } from "@/lib/api/hr";
 import { periodText } from "@/lib/api/leave";
 import { DayBody, EntryBody, HrJenis, HrProduction, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
@@ -26,6 +30,7 @@ export default function ProduksiHrPage() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);         // "<code>|day" or "<code>|one": the form open
+  const [view, setView] = useState<"jenis" | "person">("jenis");     // G43-1b
 
   const load = useCallback(async (m: string) => {
     try {
@@ -60,12 +65,17 @@ export default function ProduksiHrPage() {
   const today = todayISO();
   const maxDate = p.end < today ? p.end : today;
 
-  const jenisCard = (j: HrJenis) => (
+  const jenisCard = (j: HrJenis) => {
+    const paidUnit = j.paid_unit ?? j.unit;                                                   // G43-1a: hari (paid) vs trip (entered)
+    const byDay = paidUnit !== j.unit;
+    const tools = Array.from(new Set(j.entries.map((x) => x.tool).filter((t): t is string => !!t)));
+    return (
     <div key={j.code} className="card" style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
         <div>
           <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>{j.label}</div>
-          <div style={small}>{j.rate !== undefined ? `${rupiah(j.rate)} per ${j.unit} · ` : `per ${j.unit} · `}
+          <div style={small}>{j.rate !== undefined ? `${rupiah(j.rate)} per ${paidUnit} · ` : `per ${paidUnit} · `}
+            {byDay && `dicatat dalam ${j.unit}: ${j.rule} · `}
             operator: {j.operators.length ? j.operators.join(", ") : "belum ada (hanya HR)"}</div>
         </div>
         <div style={{ textAlign: "right" }}>
@@ -75,7 +85,9 @@ export default function ProduksiHrPage() {
       </div>
 
       <table className="data-table" style={{ marginTop: 10 }}>
-        <thead><tr><th>Karyawan</th><th style={{ textAlign: "right" }}>Jumlah</th>{!staff && <th style={{ textAlign: "right" }}>Dibayar</th>}
+        <thead><tr><th>Karyawan</th><th style={{ textAlign: "right" }}>Jumlah</th>
+          {byDay && <th style={{ textAlign: "right" }}>Dihitung</th>}
+          {!staff && <th style={{ textAlign: "right" }}>Dibayar</th>}
           <th style={{ textAlign: "right" }}>Catatan</th></tr></thead>
         <tbody>
           {j.people.map((r) => (
@@ -83,6 +95,7 @@ export default function ProduksiHrPage() {
               <td>{r.employee.full_name} <span className="mono" style={small}>{r.employee.employee_no}</span>
                 {!r.eligible && <span style={{ ...small, color: "var(--danger)" }}> · tidak lagi berhak</span>}</td>
               <td style={{ textAlign: "right" }}>{Number(r.quantity) ? `${qtyText(r.quantity)} ${j.unit}` : "-"}</td>
+              {byDay && <td style={{ textAlign: "right", fontWeight: 700 }}>{Number(r.paid_quantity) ? `${qtyText(r.paid_quantity ?? 0)} ${paidUnit}` : "-"}</td>}
               {!staff && <td style={{ textAlign: "right" }}>{Number(r.amount) ? rupiah(r.amount ?? 0) : "-"}</td>}
               <td style={{ textAlign: "right" }}>{r.entries || "-"}</td>
             </tr>
@@ -100,11 +113,11 @@ export default function ProduksiHrPage() {
             ? <ProductionDayGrid key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} entries={j.entries}
                                  today={maxDate} earliest={p.start} onSave={saveDay} />
             : <ProductionEntryForm key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} today={maxDate}
-                                   earliest={p.start} onSave={save} />}
+                                   earliest={p.start} onSave={save} askTool={!!j.ask_tool} tools={tools} />}
         </div>
       ) : (
         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-          <button className="btn-ghost" onClick={() => setAdding(`${j.code}|day`)}>Isi per hari</button>
+          {!j.ask_tool && <button className="btn-ghost" onClick={() => setAdding(`${j.code}|day`)}>Isi per hari</button>}
           <button className="btn-ghost" onClick={() => setAdding(`${j.code}|one`)}>+ Satu catatan</button>
         </div>
       ))}
@@ -114,7 +127,7 @@ export default function ProduksiHrPage() {
         {j.entries.length === 0 ? <div style={{ ...small, marginTop: 6 }}>Belum ada.</div> : (
           <table className="data-table" style={{ marginTop: 8 }}>
             <thead><tr><th>Tanggal</th><th>Karyawan</th><th style={{ textAlign: "right" }}>Jumlah</th><th>No. DO / catatan</th>
-              <th>Dicatat</th><th /></tr></thead>
+              {j.ask_tool && <th>Alat / kendaraan</th>}<th>Dicatat</th><th /></tr></thead>
             <tbody>
               {j.entries.map((x) => (
                 <tr key={x.id}>
@@ -122,6 +135,7 @@ export default function ProduksiHrPage() {
                   <td>{x.employee.full_name}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{qtyText(x.quantity)} {x.unit}</td>
                   <td>{[x.ref && `No. ${x.ref}`, x.note].filter(Boolean).join(" · ") || "-"}</td>
+                  {j.ask_tool && <td>{x.tool || "-"}</td>}
                   <td style={small}>{x.entered_by}{x.source === "hr" ? " (HR)" : ""} · {dateTimeWIB(x.entered_at)}</td>
                   <td>{x.can_delete && <button className="btn-ghost" style={{ padding: "4px 10px", fontSize: 12.5 }} onClick={() => remove(x)}>Hapus</button>}</td>
                 </tr>
@@ -131,7 +145,8 @@ export default function ProduksiHrPage() {
         )}
       </details>
     </div>
-  );
+    );
+  };
 
   return (
     <div style={{ maxWidth: 980 }}>
@@ -139,12 +154,12 @@ export default function ProduksiHrPage() {
         <div>
           <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Produksi</h1>
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14, maxWidth: 680 }}>
-            Kubikasi dan bongkar semen yang dicatat operator per hari. Payroll menjumlahkan sendiri per periode; slip
-            menampilkan jumlahnya. Tarif, operator dan yang berhak diatur di{" "}
+            Yang dicatat per hari: kubikasi, bongkar semen, trip, jam alat berat. Payroll menghitung sendiri per periode;
+            slip menampilkan jumlahnya. Tarif, operator dan yang berhak diatur di{" "}
             {staff ? "Pengaturan payroll (HR)" : <Link href="/dashboard/payroll/pengaturan">Pengaturan payroll</Link>}.
           </p>
         </div>
-        <label style={{ fontSize: 13.5 }}>
+        <label className="no-print" style={{ fontSize: 13.5 }}>
           <div className="label">Periode gaji bulan</div>
           <input className="input" type="month" value={month}
                  onChange={(e) => { setMonth(e.target.value); if (e.target.value) load(e.target.value); }} />
@@ -162,11 +177,18 @@ export default function ProduksiHrPage() {
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
       {done && <div className="card" style={{ padding: "10px 14px", marginBottom: 12, color: "var(--workshop)", fontWeight: 700 }}>{done}</div>}
 
-      {data.jenis.length === 0 ? (
+      <div className="no-print" style={{ display: "flex", gap: 6, marginBottom: 12 }}>                {/* G43-1b */}
+        <button className={view === "jenis" ? "btn-rust" : "btn-ghost"} onClick={() => setView("jenis")}>Per jenis</button>
+        <button className={view === "person" ? "btn-rust" : "btn-ghost"} onClick={() => setView("person")}>Per karyawan</button>
+      </div>
+
+      {view === "person" ? (
+        <ProductionPerson key={month} month={month} ro={ro} onChanged={() => load(month)} />
+      ) : data.jenis.length === 0 ? (
         <div className="card">
           {staff ? "Belum ada jenis yang diisi lewat Produksi. HR mengaturnya di Pengaturan payroll." : <>
           Belum ada tarif yang diisi lewat Produksi. Buka <Link href="/dashboard/payroll/pengaturan">Pengaturan payroll</Link> →
-          Tarif per satuan, lalu pilih <b>Diisi lewat: Produksi</b>, operatornya dan siapa yang berhak.</>}
+          Tarif per satuan, lalu pilih <b>Diisi lewat: Dicatat per hari</b> dan siapa yang berhak.</>}
         </div>
       ) : data.jenis.map(jenisCard)}
     </div>
