@@ -68,6 +68,8 @@ class AccessRole(models.Model):
     levels       = models.JSONField(default=dict, blank=True, verbose_name="Tidak / Lihat / Ubah per area")
     # ready for "only these lokasi" (not used yet): True = every site
     all_sites    = models.BooleanField(default=True, verbose_name="Semua lokasi")
+    # G39-1: the company's «Staf HR (tanpa uang)»: every staff login without a role of its own uses it (one per company)
+    is_default   = models.BooleanField(default=False, verbose_name="Peran bawaan")
     created_at   = models.DateTimeField(auto_now_add=True)
     updated_at   = models.DateTimeField(auto_now=True)
 
@@ -76,6 +78,8 @@ class AccessRole(models.Model):
         verbose_name_plural = "Access Roles"
         unique_together     = [("organization", "name")]
         ordering            = ["created_at"]
+        constraints         = [models.UniqueConstraint(fields=["organization"], condition=models.Q(is_default=True),
+                                                       name="one_default_access_role")]
 
     def __str__(self):
         return f"{self.name} @ {self.organization}"
