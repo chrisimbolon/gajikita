@@ -7,8 +7,12 @@
 // reaches the payroll line. "+ Catat" for HR, "Cetak rekapan" (the browser's print) and "Unduh Excel".
 // Everything is worked out by the server (backend/apps/payroll/production.py person_payload): this page only shows
 // it, so it can never disagree with the payroll. A staff role gets no rupiah (the server strips it).
+// G43-2b: a «Bagi hasil kendaraan» rate (Ismet): trips by route, «ongkos − solar = kotor × 30%», and its Isi solar
+// list; a «Hari kerja» rate (uang makan harian) lists its days with HR's added / removed ones
+// (components/ProductionPersonExtras.tsx).
 // =============================================================================
 import ProductionEntryForm from "@/components/ProductionEntryForm";
+import { FuelPanel, WorkdayPanel } from "@/components/ProductionPersonExtras";            // G43-2b
 import { readErrors } from "@/lib/api/hr";
 import { periodText } from "@/lib/api/leave";
 import { EntryBody, PersonDay, PersonPeriod, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
@@ -63,7 +67,9 @@ export default function ProductionPerson({ month, ro, onChanged }: {
     (person?.days ?? []).forEach((d) => { out[`${d.code}|${d.date}`] = d; });
     return out;
   }, [person]);
-  const entryRates = (person?.summary ?? []).filter((s) => s.source === "produksi");
+  const entryRates = (person?.summary ?? []).filter((s) => s.source === "produksi" || s.source === "bagi_hasil");
+  const routeName = (x: ProdEntry) =>                                                       // G43-2b
+    x.route ? person?.summary.find((s) => s.code === x.code)?.routes?.find((r) => r.code === x.route)?.name ?? x.route : "";
   const toolsFor = (code: string) =>
     Array.from(new Set((person?.entries ?? []).filter((x) => x.code === code && x.tool).map((x) => x.tool as string)));
 
@@ -163,7 +169,8 @@ export default function ProductionPerson({ month, ro, onChanged }: {
                   <ProductionEntryForm key={`${s.code}-${person.id}`} code={s.code} unit={s.entry_unit}
                                        people={[{ id: person.id, full_name: person.full_name, employee_no: person.employee_no }]}
                                        today={data.period.end < todayISO() ? data.period.end : todayISO()} earliest={data.period.start}
-                                       askTool={s.ask_tool} tools={toolsFor(s.code)} onSave={save} />
+                                       askTool={s.ask_tool} tools={toolsFor(s.code)} onSave={save}
+                                       routes={s.source === "bagi_hasil" ? s.routes ?? [] : []} />
                 </div>
               ))}
             </div>
@@ -189,7 +196,7 @@ export default function ProductionPerson({ month, ro, onChanged }: {
                         <tr>
                           <td className="mono" style={{ whiteSpace: "nowrap" }}>{first ? periodText(x.date, x.date) : ""}</td>
                           <td><span className="pill" style={chip[x.code]}>{label(x.code)}</span></td>
-                          <td>{[x.ref && `No. ${x.ref}`, x.note].filter(Boolean).join(" · ") || "-"}</td>
+                          <td>{[routeName(x), x.ref && `No. ${x.ref}`, x.note].filter(Boolean).join(" · ") || "-"}</td>
                           <td>{x.tool || "-"}</td>
                           <td className="mono" style={{ textAlign: "right", whiteSpace: "nowrap" }}>{qtyText(x.quantity)} {x.unit}</td>
                           <td className="mono" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
@@ -243,6 +250,17 @@ export default function ProductionPerson({ month, ro, onChanged }: {
             {person.summary.map((s) => (
               <div key={s.code} style={{ background: "var(--paper)", borderRadius: 12, padding: 12 }}>
                 <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--steel)", textTransform: "uppercase" }}>{s.label}</div>
+                {s.source === "bagi_hasil" ? (                                                   /* G43-2b */
+                  <div className="mono" style={{ fontSize: 13, marginTop: 3, lineHeight: 1.5 }}>
+                    <b>{qtyText(s.quantity)} trip</b>
+                    {s.fares_amount !== undefined && <>
+                      <br />ongkos {rupiah(s.fares_amount)} − solar {qtyText(s.fuel_liters ?? 0)} L {rupiah(s.fuel_amount ?? 0)}
+                      <br />= kotor {rupiah(s.net_amount ?? 0)} × {qtyText(s.share ?? 0)}%
+                    </>}
+                    {s.fares_amount === undefined && <> · solar {qtyText(s.fuel_liters ?? 0)} L · bagian {qtyText(s.share ?? 0)}%</>}
+                    {!!s.unpriced && <div style={{ color: "var(--danger)" }}>{s.unpriced} trip tanpa ongkos (rute tidak ada di tanggal itu)</div>}
+                  </div>
+                ) : (
                 <div className="mono" style={{ fontSize: 13, marginTop: 3 }}>
                   {s.source === "hari_kerja"
                     ? <><b>{qtyText(s.quantity)} {s.unit}</b> kerja (dari {s.from.join(", ")})</>
@@ -251,6 +269,7 @@ export default function ProductionPerson({ month, ro, onChanged }: {
                       : <b>{qtyText(s.quantity)} {s.unit}</b>}
                   {s.rate !== undefined && <> × {rupiah(s.rate)}{s.own_rate ? " (tarif sendiri)" : ""}</>}
                 </div>
+                )}
                 {s.amount !== undefined && <div className="display mono" style={{ fontSize: 20 }}>{rupiah(s.amount)}</div>}
               </div>
             ))}
@@ -274,6 +293,16 @@ export default function ProductionPerson({ month, ro, onChanged }: {
             hitungan penuh menurut aturan; <span style={{ color: "var(--action)", fontWeight: 700 }}>biru</span> = diubah HR.
             {canWrite && " Klik angka «Dihitung» untuk mengubah satu tanggal (alasan wajib)."}
           </div>
+          {person.summary.filter((s) => s.source === "bagi_hasil").map((s) => (                   /* G43-2b */
+            <FuelPanel key={`fuel-${s.code}`} s={s} fills={(person.fuel ?? []).filter((f) => f.code === s.code)}
+                       employee={person.id} period={data.period} canWrite={canWrite} tools={toolsFor(s.code)}
+                       onDone={after} onError={(m) => { setDone(null); setError(m); }} />
+          ))}
+          {person.summary.filter((s) => s.source === "hari_kerja").map((s) => (
+            <WorkdayPanel key={`days-${s.code}`} s={s} days={person.days.filter((d) => d.code === s.code)}
+                          employee={person.id} period={data.period} canWrite={canWrite}
+                          onDone={after} onError={(m) => { setDone(null); setError(m); }} />
+          ))}
         </>
       )}
     </div>

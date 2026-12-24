@@ -10,8 +10,10 @@
 // Every option is off by default, so a rate made before G43 looks and pays exactly as before.
 // G43-1b-1: «Jadi hari» is offered only for a rate paid per day (satuan hari / shift); a Kubikasi TM per m3 keeps
 // «Apa adanya» without a choice. Tarif sendiri stays folded until it is used or opened.
+// G43-2b: BagiHasilOptions (share %, fuel price, the route list with fares «berlaku mulai» a date) and DaftarColumn
+// (the «Kolom di Daftar gaji» of any rate; empty = automatic, as before).
 // =============================================================================
-import { PieceRateRow } from "@/lib/api/payroll";
+import { PieceRateRow, PieceRoute } from "@/lib/api/payroll";
 import { useState } from "react";
 
 /** a rate paid per day: only then can trips or hours of a date become 1 / ½ day */
@@ -136,14 +138,15 @@ export function OwnRates({ row, people, onChange }: { row: PieceRateRow; people:
 }
 
 export function WorkdaySources({ row, rates, onChange }: { row: PieceRateRow; rates: PieceRateRow[]; onChange: Change }) {
-  const daily = rates.filter((r) => r !== row && r.source === "produksi" && r.label.trim());
+  const daily = rates.filter((r) => r !== row && (r.source === "produksi" || r.source === "bagi_hasil") && r.label.trim());
   const chosen = row.from_codes ?? [];
   const toggle = (code: string) =>
     onChange({ from_codes: chosen.includes(code) ? chosen.filter((c) => c !== code) : [...chosen, code] });
   return (
     <div>
       <div style={title}>Dihitung dari catatan harian</div>
-      <div style={small}>Jumlahnya = tanggal yang punya catatan di tarif ini (satu tanggal dihitung sekali). Tidak perlu diketik.</div>
+      <div style={small}>Jumlahnya = tanggal yang punya catatan di tarif ini (satu tanggal dihitung sekali). Tidak perlu diketik.
+        HR bisa menambah hari tanpa catatan (mis. klaim uang makan) di Produksi → Per karyawan, dengan alasan.</div>
       {daily.length === 0
         ? <div style={{ ...small, marginTop: 4 }}>Belum ada tarif «Dicatat per hari». Buat dulu, mis. Jam alat berat.</div>
         : daily.map((r) => (
@@ -152,5 +155,94 @@ export function WorkdaySources({ row, rates, onChange }: { row: PieceRateRow; ra
           </label>
         ))}
     </div>
+  );
+}
+
+// ── G43-2b: «Bagi hasil kendaraan» ──────────────────────────────────────────────────────────────────────────────
+const NEW_ROUTE: PieceRoute = { name: "", fare: "", liters: "", from: "" };
+const plain = (t: string) => String(t ?? "").replace(/\.00$/, "");
+
+export function BagiHasilOptions({ row, onChange }: { row: PieceRateRow; onChange: Change }) {
+  const routes = row.routes ?? [];
+  const setRoute = (i: number, patch: Partial<PieceRoute>) =>
+    onChange({ routes: routes.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const cell: React.CSSProperties = { padding: "5px 8px" };
+  return (
+    <div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 18, marginTop: 10, alignItems: "flex-end" }}>
+        <label style={{ fontSize: 13.5 }}><div style={title}>Bagian karyawan</div>
+          <span style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
+            <input className="input" inputMode="decimal" value={plain(row.share ?? "").replace(".", ",")} style={{ width: 70, ...cell, textAlign: "center" }}
+                   aria-label="Bagian karyawan (persen)" onChange={(e) => onChange({ share: qty(e.target.value) })} />
+            % dari (ongkos − solar)</span></label>
+        <label style={{ fontSize: 13.5 }}><div style={title}>Harga solar (bawaan)</div>
+          <span style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>Rp
+            <input className="input" inputMode="numeric" value={money(row.fuel_price ?? "")} style={{ width: 110, ...cell }}
+                   aria-label="Harga solar per liter" onChange={(e) => onChange({ fuel_price: digits(e.target.value) })} /> / liter</span></label>
+      </div>
+      <div style={{ ...small, marginTop: 4 }}>Harga ini muncul saat «Isi solar»; setiap pengisian boleh beda harga. Sparepart dan servis tidak dipotong.</div>
+      <div style={title}>Rute &amp; ongkos per trip</div>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ borderCollapse: "collapse", fontSize: 13.5, marginTop: 4 }}>
+          <thead><tr style={{ ...small, textAlign: "left" }}>
+            <th style={cell}>Rute</th><th style={cell}>Ongkos / trip (Rp)</th><th style={cell}>Solar / trip (L)</th>
+            <th style={cell}>Berlaku mulai</th><th /></tr></thead>
+          <tbody>
+            {routes.map((r, i) => (
+              <tr key={i}>
+                <td style={cell}><input className="input" value={r.name} maxLength={80} style={{ width: 260, ...cell }} placeholder="mis. Angkut Pasir (PT TNI - DKCB)"
+                                        aria-label="Nama rute" onChange={(e) => setRoute(i, { name: e.target.value })} /></td>
+                <td style={cell}><input className="input" inputMode="numeric" value={money(r.fare)} style={{ width: 120, ...cell }}
+                                        aria-label="Ongkos per trip" onChange={(e) => setRoute(i, { fare: digits(e.target.value) })} /></td>
+                <td style={cell}><input className="input" inputMode="decimal" value={plain(r.liters).replace(".", ",")} style={{ width: 70, ...cell }}
+                                        aria-label="Solar per trip" onChange={(e) => setRoute(i, { liters: qty(e.target.value) })} /></td>
+                <td style={cell}><input className="input" type="date" value={r.from} style={{ width: 150, ...cell }}
+                                        aria-label="Berlaku mulai" onChange={(e) => setRoute(i, { from: e.target.value })} /></td>
+                <td style={cell}><button type="button" className="btn-ghost" style={{ padding: "3px 10px", fontSize: 12.5 }}
+                                         onClick={() => onChange({ routes: routes.filter((_, j) => j !== i) })}>Hapus</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+        <button type="button" className="btn-ghost" style={{ padding: "4px 12px", fontSize: 13 }}
+                onClick={() => onChange({ routes: [...routes, NEW_ROUTE] })}>+ Tambah rute</button>
+      </div>
+      <div style={{ ...small, marginTop: 4 }}>
+        Ongkos berubah? Jangan ubah baris lama: tambah baris dengan nama rute yang sama, ongkos baru, dan «berlaku mulai».
+        Trip sebelum tanggal itu tetap memakai ongkos lama. «Berlaku mulai» kosong = sejak awal. Solar per trip hanya untuk cek solar.
+      </div>
+    </div>
+  );
+}
+
+export const DAFTAR_COLUMNS: [string, string][] = [
+  ["", "Otomatis"],
+  ["base", "Gaji Pokok"], ["piece", "Kubikasi / Insentif Kubikasi"], ["meal", "Uang Makan"], ["other_earning", "Insentif / Lainnya"],
+];
+
+/** G43-2b-1: where «Otomatis» puts this rate — the same words test as the server (r1_compare.item_component) */
+export function autoColumn(row: PieceRateRow): string {
+  const text = `${rateCode(row).replace(/_/g, " ")} ${row.label}`.toLowerCase().trim();
+  if (text.includes("kubikasi") || text.includes("semen") || text.startsWith("cp") || text.startsWith("tm")) return "Kubikasi / Insentif Kubikasi";
+  if (text.includes("bpjs")) return "Insentif BPJS Kesehatan";
+  if (text.includes("thr")) return "THR";
+  return "Insentif / Lainnya";
+}
+
+export function DaftarColumn({ row, onChange }: { row: PieceRateRow; onChange: Change }) {
+  return (
+    <label style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 13.5, marginTop: 10 }}>
+      <span style={{ fontWeight: 600 }}>Kolom di Daftar gaji</span>
+      <select className="input" value={row.column ?? ""} style={{ width: 260, padding: "5px 9px" }} aria-label="Kolom di Daftar gaji"
+              onChange={(e) => onChange({ column: e.target.value as PieceRateRow["column"] })}>
+        {DAFTAR_COLUMNS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+      <span style={small}>
+        {!row.column && <>Otomatis sekarang: <b>{autoColumn(row)}</b>. </>}
+        Hanya letak di Daftar gaji / Laporan; slip dan gaji bersih tidak berubah.
+      </span>
+    </label>
   );
 }
