@@ -40,6 +40,37 @@ def _run(request, pk):
     return get_object_or_404(PayRun.objects.filter(organization=request.hr_org).select_related("organization"), pk=pk)
 
 
+def slip_line(run, line):
+    """One printed slip (G42: the phone shows exactly the same)."""
+    emp = line.employee
+    leave = annual_balance(emp, run.period_end)
+    result = line.result or {}
+    return {
+        "line_id": str(line.id),
+        "employee": {"employee_no": emp.employee_no, "full_name": emp.full_name, "position": emp.position},
+        "earnings": result.get("earnings", []),
+        "deductions": result.get("deductions", []),
+        "gross": _money(line.gross), "deductions_total": _money(line.deductions), "net": _money(line.net),
+        "loan_balance": _money(line.loan_balance) if line.loan_balance is not None else None,
+        "leave_left": leave["left"] if leave["entitled"] else None,
+        "company_tax": _money(sum((Decimal(str(x.get("amount") or 0)) for x in result.get("employer", [])
+                                  if x.get("code") == "pph21_company"), Decimal("0"))),          # G23-2
+    }
+
+
+def slip_head(run, cfg):
+    """What every slip of a payroll shares: company, payroll, place and signer."""
+    org = run.organization
+    return {
+        # G33-1: all from Profil perusahaan (the old "Alamat di slip" was copied there by migration)
+        "company": {"name": org.name, "address": org.address, "phone": org.phone, "logo": data_url(org)},
+        "run": {"id": str(run.id), "name": run.name, "status": run.status, "draft": not run.is_locked,
+                "period": f"{long_date(run.period_start)} - {long_date(run.period_end)}",
+                "pay_date": long_date(run.pay_date)},
+        "place": cfg.slip_place, "signer": cfg.slip_signer or "HRD",
+    }
+
+
 class SlipsView(APIView):
     permission_classes = [IsCompanyHR]
 
@@ -49,33 +80,7 @@ class SlipsView(APIView):
         lines = run.lines.select_related("employee").order_by("employee__full_name")
         if request.query_params.get("line"):
             lines = lines.filter(pk=request.query_params["line"])
-        slips = []
-        for line in lines:
-            emp = line.employee
-            leave = annual_balance(emp, run.period_end)
-            result = line.result or {}
-            slips.append({
-                "line_id": str(line.id),
-                "employee": {"employee_no": emp.employee_no, "full_name": emp.full_name, "position": emp.position},
-                "earnings": result.get("earnings", []),
-                "deductions": result.get("deductions", []),
-                "gross": _money(line.gross), "deductions_total": _money(line.deductions), "net": _money(line.net),
-                "loan_balance": _money(line.loan_balance) if line.loan_balance is not None else None,
-                "leave_left": leave["left"] if leave["entitled"] else None,
-                "company_tax": _money(sum((Decimal(str(x.get("amount") or 0)) for x in result.get("employer", [])
-                                          if x.get("code") == "pph21_company"), Decimal("0"))),          # G23-2
-            })
-        org = run.organization
-        return Response({
-            "success": True,
-            # G33-1: all from Profil perusahaan (the old "Alamat di slip" was copied there by migration)
-            "company": {"name": org.name, "address": org.address, "phone": org.phone, "logo": data_url(org)},
-            "run": {"id": str(run.id), "name": run.name, "status": run.status, "draft": not run.is_locked,
-                    "period": f"{long_date(run.period_start)} - {long_date(run.period_end)}",
-                    "pay_date": long_date(run.pay_date)},
-            "place": cfg.slip_place, "signer": cfg.slip_signer or "HRD",
-            "slips": slips,
-        })
+        return Response({"success": True, **slip_head(run, cfg), "slips": [slip_line(run, line) for line in lines]})
 
 
 class TransfersView(APIView):

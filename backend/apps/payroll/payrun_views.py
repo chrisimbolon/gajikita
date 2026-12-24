@@ -110,6 +110,13 @@ class SettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(str(e))
         return v or []
 
+    def validate_phone_slips(self, v):                                                 # G42
+        from .phone_slip import PhoneSlipError, parse
+        try:
+            return parse(v).as_json()
+        except PhoneSlipError as e:
+            raise serializers.ValidationError(str(e))
+
     def validate_kasbon_requests(self, v):                                             # G29-1
         from .kasbon_rules import KasbonRuleError, parse
         try:
