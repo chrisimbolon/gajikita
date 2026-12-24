@@ -65,6 +65,7 @@ export interface PayrollSettings {
   pph21_enabled?:               boolean;  // G16-3: PPh 21 on the slip
   slip_place:                   string;
   slip_signer:                  string;
+  phone_slips?:                 import("@/lib/api/phoneSlips").PhoneSlipRules;   // G42: Slip gaji di HP
   updated_at:                   string;
 }
 

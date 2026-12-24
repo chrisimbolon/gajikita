@@ -136,6 +136,7 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
   {
     id: "gaji", title: "Gaji dan slip",
     lead: "Gaji tidak tampil di HP.",
-    body: () => <p>Slip gaji dibagikan HR. Ada yang kurang jelas tentang potongan atau uang makan? Tanyakan ke HR; HR bisa melihat rincian setiap hari Anda.</p>,
+    body: () => <p>Slip gaji dibagikan HR, dan bila perusahaan memakainya juga ada di HP: kotak <b>Slip gaji</b> di Absen
+      (angka tersembunyi sampai dibuka; «Unduh PDF» untuk menyimpannya). Ada yang kurang jelas tentang potongan atau uang makan? Tanyakan ke HR; HR bisa melihat rincian setiap hari Anda.</p>,
   },
 ];

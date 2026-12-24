@@ -40,6 +40,7 @@ const PAYROLL_SECTIONS: [string, string][] = [
   ["Hak akhir", "Uang pisah dan usaha mikro / kecil, untuk Hitung hak akhir."],
   ["PPh 21", "PPh 21 di slip atau tidak, dan masa pajaknya."],
   ["Slip gaji", "Tempat dan penanda tangan di slip. Logo, nama dan alamat ada di Profil perusahaan."],
+  ["Slip gaji di HP", "Karyawan melihat slipnya sendiri di HP: saat payroll dikunci atau pada tanggal bayar pukul sekian; slip lama boleh ikut atau mulai bulan tertentu."],   // G42
 ];
 
 export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
@@ -229,6 +230,8 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>File transfer bank</b> (muncul setelah dikunci): file CSV berisi bank, no. rekening dan jumlah per orang.
             Karyawan yang belum bisa ditransfer (mis. rekening belum diisi) disebutkan dulu dan tidak masuk file.</li>
           <li><b>Slip gaji</b>: cetak semua slip sekaligus, atau satu slip dari rincian orangnya (<b>Cetak slip ini</b>).</li>
+          <li><b>Slip di HP</b> (bila aktif di Pengaturan payroll): setelah dikunci, setiap karyawan dengan login HP melihat
+            slipnya sendiri. Kotak «Slip di HP» di halaman payroll menunjukkan sejak kapan dan berapa orang sudah membuka.</li>
           <li><L href="/dashboard/laporan">Laporan</L> → <b>BPJS &amp; PPh 21</b>: iuran BPJS Ketenagakerjaan dan PPh 21 per karyawan
             yang disetor untuk payroll itu (bisa diunduh Excel).</li>
         </Steps>
