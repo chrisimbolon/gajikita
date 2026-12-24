@@ -145,6 +145,8 @@ class PayrollSettings(TenantScopedModel):
     slip_address      = models.TextField(blank=True, default="", verbose_name="Alamat di slip")
     slip_place        = models.CharField(max_length=60, blank=True, default="", verbose_name="Tempat di slip")
     slip_signer       = models.CharField(max_length=60, blank=True, default="HRD", verbose_name="Penanda tangan slip")
+    # G42 (24 Des 2026): the slip on the worker's phone (phone_slip.py): on/off, when it shows, from which month
+    phone_slips       = models.JSONField(default=dict, blank=True, verbose_name="Slip gaji di HP")
     updated_at        = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -479,3 +481,17 @@ class FinalPay(TenantScopedModel):
 
     def _resolve_organization(self):
         return self.employee.organization if self.employee_id else None
+
+
+class PhoneSlipOpen(models.Model):
+    """G42 (24 Des 2026): a worker opened his slip of this payroll on the phone (first and last time).
+    Only for «Baru» on the phone and «Sudah membuka» for HR; nothing else reads it."""
+    id         = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    run        = models.ForeignKey(PayRun, on_delete=models.CASCADE, related_name="phone_opens")
+    employee   = models.ForeignKey("employees.Employee", on_delete=models.CASCADE, related_name="phone_slip_opens")
+    first_at   = models.DateTimeField(auto_now_add=True)
+    last_at    = models.DateTimeField(auto_now=True)
+    times      = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        unique_together = [("run", "employee")]
