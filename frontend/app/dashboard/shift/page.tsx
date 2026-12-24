@@ -9,7 +9,7 @@ import { DAY_NAMES, hhmm } from "@/lib/format";
 import { ArrowLeft, Loader2, Moon, Plus, Save } from "lucide-react";
 import Link from "next/link";                                                                   // G30-1
 import { useCallback, useEffect, useState } from "react";
-import { ReadOnly, ReadOnlyNote, useStaffView } from "@/components/StaffReadOnly";        // G38-3
+import { ReadOnly, useAreaLevel } from "@/components/StaffReadOnly";                     // G38-3, G39-2
 
 interface Form { name: string; start_time: string; end_time: string; grace_minutes: number; working_days: string; is_active: boolean;
                  saturday_end_time: string | null }   // G17-5
@@ -18,7 +18,7 @@ const blank: Form = { name: "", start_time: "08:00", end_time: "17:00", grace_mi
                       saturday_end_time: null };
 
 export default function ShiftPage() {
-  const staff = useStaffView();                                    // G38-3: Staf HR reads; changing: HR
+  const staff = useAreaLevel("shift") !== "edit";              // G39-2: read-only by the role (layout: the note)
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -78,7 +78,6 @@ export default function ShiftPage() {
         Jam kerja yang direncanakan. Terlambat dihitung dari jam mulai ditambah toleransi.
       </p>
       {pageError && <div className="card" style={{ color: "var(--danger)", marginBottom: 16 }}>{pageError}</div>}
-      {staff && <ReadOnlyNote what="shift" />}
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gap: 18, alignItems: "start" }}>
         <div className="card" style={{ padding: 0 }}>

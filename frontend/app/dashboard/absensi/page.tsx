@@ -9,6 +9,7 @@ import { Counter, DayRow, attendanceApi, minutesText } from "@/lib/api/attendanc
 import { readErrors } from "@/lib/api/hr";
 import { todayISO } from "@/lib/format";
 import FingerprintImport from "@/components/FingerprintImport";
+import { useAreaLevel } from "@/components/StaffReadOnly";                                  // G39-2
 import AbsensiTabs from "@/components/AbsensiTabs";
 import { HrNoteLine, NoteCode, noteTitle } from "@/components/HrNote";
 import { ChevronLeft, ChevronRight, Fingerprint, Loader2 } from "lucide-react";
@@ -31,6 +32,7 @@ export default function AbsensiPage() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<DayRow | null>(null);
   const [importing, setImporting] = useState(false);
+  const canImport = useAreaLevel("import_mesin") === "edit";                                 // G39-2: the role
 
   const load = useCallback(async (d: string) => {
     setLoading(true);
@@ -63,10 +65,10 @@ export default function AbsensiPage() {
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14 }}>Status setiap karyawan per hari. Klik angka untuk menyaring.</p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <button className="btn-ghost" onClick={() => setImporting(true)}
+          {canImport && <button className="btn-ghost" onClick={() => setImporting(true)}
                   style={{ display: "flex", alignItems: "center", gap: 6, marginRight: 8 }}>
             <Fingerprint size={15} /> Import fingerprint
-          </button>
+          </button>}
           <button className="btn-ghost" onClick={() => setDate(shiftDate(date, -1))} style={{ padding: "6px 8px" }} aria-label="Hari sebelumnya"><ChevronLeft size={16} /></button>
           <input className="input" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} style={{ width: 160 }} />
           <button className="btn-ghost" onClick={() => setDate(shiftDate(date, 1))} style={{ padding: "6px 8px" }} aria-label="Hari berikutnya"><ChevronRight size={16} /></button>

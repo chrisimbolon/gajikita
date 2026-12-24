@@ -13,7 +13,7 @@ import { dateTimeWIB } from "@/lib/format";
 import { ArrowLeft, Crosshair, Loader2, MapPin, Plus, Save } from "lucide-react";
 import Link from "next/link";                                                                   // G30-1
 import { useCallback, useEffect, useState } from "react";
-import { ReadOnly, ReadOnlyNote, useStaffView } from "@/components/StaffReadOnly";        // G38-3
+import { ReadOnly, useAreaLevel, useStaffView } from "@/components/StaffReadOnly";       // G38-3, G39-2
 
 const RADIUS_PRESETS = [100, 150, 300, 500];
 const KIND_HELP: Record<SiteKind, string> = {
@@ -24,7 +24,8 @@ const KIND_HELP: Record<SiteKind, string> = {
 };
 
 export default function LokasiPage() {
-  const staff = useStaffView();                                    // G38-3: Staf HR reads; adding and changing: HR
+  const staff = useStaffView();                                    // G38-3: «Masuk/Pulang di HP» stays with HR
+  const ro = useAreaLevel("lokasi") !== "edit";                  // G39-2: the role's level (layout shows the note)
   const [sites, setSites] = useState<Site[]>([]);
   const [selected, setSelected] = useState<Site | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,12 +85,11 @@ export default function LokasiPage() {
         Tempat karyawan absen. Absen di luar radius tetap tercatat, tapi ditandai untuk ditinjau HR.
       </p>
       {pageError && <div className="card" style={{ color: "var(--danger)", marginBottom: 16 }}>{pageError}</div>}
-      {staff && <ReadOnlyNote what="lokasi dan mesin finger" />}
 
       <div style={{ display: "grid", gridTemplateColumns: "280px minmax(0, 1fr)", gap: 18, alignItems: "start" }}>
         {/* site list + add */}
         <div>
-          {!staff && <form onSubmit={add} className="card" style={{ padding: 14, marginBottom: 12 }}>
+          {!ro && <form onSubmit={add} className="card" style={{ padding: 14, marginBottom: 12 }}>
             <label className="label">Lokasi baru</label>
             <input className="input" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="mis. Proyek Jalan Lintas Barat" required />
             <select className="input" value={newKind} onChange={(e) => setNewKind(e.target.value as SiteKind)} style={{ marginTop: 8 }}>
@@ -123,15 +123,15 @@ export default function LokasiPage() {
         </div>
 
         {/* the selected site */}
-        {selected ? <ReadOnly on={staff}><SiteEditor key={selected.id} site={selected} onChanged={onChanged} readOnly={staff} /></ReadOnly> : (
-          <div className="card" style={{ color: "var(--steel)" }}>{staff ? "Belum ada lokasi." : "Tambahkan lokasi pertama di sebelah kiri."}</div>
+        {selected ? <ReadOnly on={ro}><SiteEditor key={selected.id} site={selected} onChanged={onChanged} readOnly={ro} /></ReadOnly> : (
+          <div className="card" style={{ color: "var(--steel)" }}>{ro ? "Belum ada lokasi." : "Tambahkan lokasi pertama di sebelah kiri."}</div>
         )}
       </div>
 
       {/* G25-0: Masuk / Pulang on the phone, or the fingerprint machine only (HR's setting: not for Staf HR) */}
       {!staff && <PhoneClockCard />}
       {/* G12f.1b: the fingerprint machines of this company (G38-3: Staf HR sees them, changes nothing) */}
-      <ReadOnly on={staff}><MachinesCard sites={sites} /></ReadOnly>
+      <ReadOnly on={ro}><MachinesCard sites={sites} /></ReadOnly>
     </div>
   );
 }

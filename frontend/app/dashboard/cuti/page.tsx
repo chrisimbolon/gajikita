@@ -24,6 +24,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { isStaff } from "@/lib/staff";                                                        // G38-1
+import { useAreaLevel } from "@/components/StaffReadOnly";                                  // G39-2
 
 const TABS: { key: LeaveTab; label: string }[] = [
   { key: "pending", label: "Menunggu" },
@@ -384,6 +385,12 @@ function CutiTable() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [halfReload, setHalfReload] = useState(0);                                          // G27-8
   const [sisa, setSisa] = useState(false);                                                  // G41c: «Sisa cuti»
+  // G39-2: the role decides: Cuti «Tidak» = only Sisa cuti; Sisa cuti «Tidak» = no tab; Catat formulir = «Ubah»
+  const cutiLevel = useAreaLevel("cuti");
+  const sisaOpen = useAreaLevel("sisa_cuti") !== "none";
+  const rulesOpen = useAreaLevel("pengaturan_cuti") !== "none";
+  const onlySisa = cutiLevel === "none";
+  const showSisa = (sisa || onlySisa) && sisaOpen;
 
   const load = useCallback(async (t: LeaveTab, query: string) => {
     setLoading(true);
@@ -393,9 +400,10 @@ function CutiTable() {
   }, []);
 
   useEffect(() => {
+    if (onlySisa) { setLoading(false); return; }                                           // G39-2: not hers to read
     const timer = window.setTimeout(() => load(tab, q.trim()), q ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [tab, q, load]);
+  }, [tab, q, load, onlySisa]);
 
   const done = async (msg: string) => {
     setNoteFor(null); setPaper(false); setFlash(msg);
@@ -434,16 +442,16 @@ function CutiTable() {
             sebagai cuti, bukan tidak hadir.
             {data?.sick_needs_hr && " Sakit dari HP: setelah atasan setuju, HR memeriksa surat dokter asli (tanpa surat dokter = tidak dibayar)."}
           </p>
-          <Link href="/dashboard/cuti/pengaturan" style={{ fontSize: 13.5, fontWeight: 600 }}>Pengaturan cuti →</Link>{/* G38-3 */}
+          {rulesOpen && <Link href="/dashboard/cuti/pengaturan" style={{ fontSize: 13.5, fontWeight: 600 }}>Pengaturan cuti →</Link>}{/* G38-3, G39-2 */}
         </div>
-        <button className="btn-rust" onClick={() => setPaper(true)} disabled={!data}
-                style={{ display: "flex", alignItems: "center", gap: 6 }}><FilePlus2 size={16} /> Catat formulir</button>
+        {cutiLevel === "edit" && <button className="btn-rust" onClick={() => setPaper(true)} disabled={!data}
+                style={{ display: "flex", alignItems: "center", gap: 6 }}><FilePlus2 size={16} /> Catat formulir</button>}
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {TABS.filter((t) => t.key !== "waiting_hr" || data?.sick_needs_hr || (data?.counts.waiting_hr ?? 0) > 0).map((t) => {
-            const on = !sisa && tab === t.key;
+          {!onlySisa && TABS.filter((t) => t.key !== "waiting_hr" || data?.sick_needs_hr || (data?.counts.waiting_hr ?? 0) > 0).map((t) => {
+            const on = !showSisa && tab === t.key;
             const n = data && t.key !== "all" ? (t.key === "waiting_hr" ? data.counts.waiting_hr ?? 0 : data.counts[t.key]) : null;
             return (
               <button key={t.key} onClick={() => { setSisa(false); setTab(t.key); }} style={{
@@ -460,11 +468,11 @@ function CutiTable() {
               </button>
             );
           })}
-          <button onClick={() => setSisa(true)} style={{                                                    /* G41c */
+          {sisaOpen && <button onClick={() => setSisa(true)} style={{                                      /* G41c */
             padding: "7px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 700, cursor: "pointer",
-            border: sisa ? "1px solid var(--midnight)" : "1px solid var(--line)",
-            background: sisa ? "var(--midnight)" : "#FFFFFF", color: sisa ? "#FFFFFF" : "var(--ink)",
-          }}>Sisa cuti</button>
+            border: showSisa ? "1px solid var(--midnight)" : "1px solid var(--line)",
+            background: showSisa ? "var(--midnight)" : "#FFFFFF", color: showSisa ? "#FFFFFF" : "var(--ink)",
+          }}>Sisa cuti</button>}
         </div>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", left: 10, top: 11, color: "var(--steel)" }} />
@@ -477,7 +485,7 @@ function CutiTable() {
                               fontWeight: 600, fontSize: 14, marginBottom: 12 }}>{flash}</div>}
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
 
-      {sisa ? <AnnualBalances q={q} /> : loading && !data ? (
+      {showSisa ? <AnnualBalances q={q} /> : loading && !data ? (
         <div style={{ padding: 24, color: "var(--steel)" }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>
       ) : data && data.requests.length === 0 ? (
         <div className="card" style={{ color: "var(--steel)", fontSize: 14 }}>
@@ -570,7 +578,7 @@ function CutiTable() {
         </div>
       )}
 
-      {!sisa && <HalfDays reload={halfReload} onDone={done} onError={(m) => { setFlash(null); setError(m); }} />}
+      {!showSisa && !onlySisa && <HalfDays reload={halfReload} onDone={done} onError={(m) => { setFlash(null); setError(m); }} />}
 
       {noteFor && <NoteDialog leave={noteFor.leave} action={noteFor.action} onClose={() => setNoteFor(null)} onDone={done} />}
       {paper && data && <PaperFormDialog data={data} onClose={() => setPaper(false)} onDone={done} />}

@@ -23,6 +23,7 @@ import Link from "next/link";                                                   
 import { ringkasanHref } from "@/lib/api/ringkasan";                                // G21-2
 import { useAuth } from "@/context/AuthContext";
 import { isStaff } from "@/lib/staff";                                              // G38-1
+import { ReadOnly, useAreaLevel } from "@/components/StaffReadOnly";                 // G39-2
 
 // G38-1: the only fields a Staf HR sends (backend STAFF_FIELDS minus the read-only ones)
 const STAFF_KEYS = ["employee_no", "full_name", "position", "gender", "join_date", "employment_type", "phone",
@@ -83,6 +84,9 @@ function loginPill(e: Employee) {
 
 export default function KaryawanPage() {
   const staff = isStaff(useAuth().orgRole);                                        // G38-1
+  // G39-2: «Detail karyawan» of the role: Tidak = the list only (a name opens nothing, no «Tambah»), Lihat = the
+  // panel read-only, Ubah = as before (HR: always Ubah)
+  const detail = useAreaLevel("karyawan_detail");
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -145,7 +149,7 @@ export default function KaryawanPage() {
               <FileSpreadsheet size={16} /> Import Excel
             </button>
           )}
-          <button className="btn-rust" onClick={() => setEditing("new")}><Plus size={16} /> Tambah Karyawan</button>
+          {detail === "edit" && <button className="btn-rust" onClick={() => setEditing("new")}><Plus size={16} /> Tambah Karyawan</button>}
         </div>
       </div>
 
@@ -160,7 +164,7 @@ export default function KaryawanPage() {
             <input className="input" style={{ border: "none", background: "transparent", padding: 4 }}
                    placeholder="Cari nama, no. karyawan atau no. HP" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          {picked.size > 0 && (
+          {picked.size > 0 && detail === "edit" && (
             <BulkBar picked={picked} employees={employees} onClear={() => setPicked(new Set())} onDone={load} onSlips={setSlips} staff={staff} />
           )}
           {loading ? (
@@ -173,17 +177,17 @@ export default function KaryawanPage() {
             <table className="data-table">
               <thead>
                 <tr><th style={{ width: 34 }}>
-                  <input type="checkbox" aria-label="Pilih semua yang tampil" checked={shown.length > 0 && shown.every((e) => picked.has(e.id))}
-                         onChange={(ev) => setPicked(ev.target.checked ? new Set(shown.map((e) => e.id)) : new Set())} /></th>
+                  {detail === "edit" && <input type="checkbox" aria-label="Pilih semua yang tampil" checked={shown.length > 0 && shown.every((e) => picked.has(e.id))}
+                         onChange={(ev) => setPicked(ev.target.checked ? new Set(shown.map((e) => e.id)) : new Set())} />}</th>
                   <th>No.</th><th>Nama</th>{!short && !staff && <th>Upah</th>}{!short && <th>Lokasi utama</th>}{!short && <th>Atasan</th>}<th>Login</th></tr>
               </thead>
               <tbody>
                 {shown.map((e) => (
-                  <tr key={e.id} onClick={() => setEditing(e)} style={{ cursor: "pointer",
+                  <tr key={e.id} onClick={() => { if (detail !== "none") setEditing(e); }} style={{ cursor: detail !== "none" ? "pointer" : "default",
                       background: editing !== "new" && editing?.id === e.id ? "var(--paper)" : undefined,
                       opacity: hasLeft(e) ? 0.55 : 1 }}>
                     <td onClick={(ev) => ev.stopPropagation()}>
-                      <input type="checkbox" aria-label={`Pilih ${e.full_name}`} checked={picked.has(e.id)} onChange={() => togglePick(e.id)} /></td>
+                      {detail === "edit" && <input type="checkbox" aria-label={`Pilih ${e.full_name}`} checked={picked.has(e.id)} onChange={() => togglePick(e.id)} />}</td>
                     <td className="mono" style={{ fontSize: 13, whiteSpace: "nowrap" }}>{e.employee_no}</td>
                     <td style={{ fontWeight: 600 }}>{e.full_name}{hasLeft(e) ? ` (keluar${e.end_date ? " " + e.end_date.split("-").reverse().join("/") : ""})` : ""}
                       {e.attendance_exempt && (
@@ -216,7 +220,7 @@ export default function KaryawanPage() {
         {editing && (
           <EmployeePanel key={editing === "new" ? "new" : editing.id} employee={editing === "new" ? null : editing}
                          employees={employees} sites={sites} shifts={shifts} machines={machines}
-                         onClose={() => setEditing(null)} onSaved={onSaved} staff={staff} />
+                         onClose={() => setEditing(null)} onSaved={onSaved} staff={staff} readOnly={detail !== "edit"} />
         )}
       </div>
     </div>
@@ -306,13 +310,14 @@ interface PanelProps {
   onClose:   () => void;
   onSaved:   (e: Employee) => void;
   staff?:    boolean;                                                           // G38-1: without money
+  readOnly?: boolean;                                                           // G39-2: «Detail karyawan: Lihat»
 }
 
 type MachineIds = Record<string, string>;      // machine id -> this employee's ID on it ("" = none)
 const toMachineIds = (rows: Employee["machine_ids"] | undefined): MachineIds =>
   Object.fromEntries((rows ?? []).map((r) => [r.machine, r.fingerprint_id]));
 
-function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, onSaved, staff = false }: PanelProps) {
+function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, onSaved, staff = false, readOnly = false }: PanelProps) {
   const [form, setForm] = useState<Form>(employee ? fromEmployee(employee) : blank());
   const [mids, setMids] = useState<MachineIds>(toMachineIds(employee?.machine_ids));   // G12f.1b
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -426,7 +431,9 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
         <div style={{ fontWeight: 700, fontSize: 17 }}>{employee ? employee.full_name : "Karyawan baru"}</div>
         <button onClick={onClose} aria-label="Tutup" style={{ background: "none", border: "none", color: "var(--steel)" }}><X size={18} /></button>
       </div>
+      {readOnly && <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 6 }}>Peran Anda hanya melihat data karyawan.</div>}
 
+      <ReadOnly on={readOnly}>
       {section("Data diri")}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
         {text("employee_no", "No. karyawan", { placeholder: "BWI-001" })}
@@ -614,12 +621,13 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
       {saved && !summary && <div style={{ color: "var(--workshop)", fontSize: 13.5, margin: "8px 0", fontWeight: 600 }}>
         Tersimpan.{moved > 0 && ` ${moved} hari absensi yang belum dikunci sekarang memakai shift ini. Hitung ulang payroll supaya angkanya ikut berubah.`}
       </div>}
-      <button className="btn-rust" onClick={save} disabled={saving} style={{ width: "100%", justifyContent: "center", marginTop: 6 }}>
+      {!readOnly && <button className="btn-rust" onClick={save} disabled={saving} style={{ width: "100%", justifyContent: "center", marginTop: 6 }}>
         {saving ? <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /> : <Save size={16} />}
         {employee ? "Simpan perubahan" : "Simpan karyawan"}
-      </button>
+      </button>}
+      </ReadOnly>
 
-      {employee && <LoginBox employee={employee} onSaved={onSaved} staff={staff} />}
+      {employee && !readOnly && <LoginBox employee={employee} onSaved={onSaved} staff={staff} />}
       {employee && !staff && (                                                       // G21-2
         <div style={{ marginTop: 22, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>Ringkasan karyawan</div>

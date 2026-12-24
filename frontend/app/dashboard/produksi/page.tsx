@@ -12,14 +12,15 @@ import { periodText } from "@/lib/api/leave";
 import { DayBody, EntryBody, HrJenis, HrProduction, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
 import { dateTimeWIB, rupiah, todayISO } from "@/lib/format";
 import { Loader2, Lock, X } from "lucide-react";
-import { ReadOnlyNote, useStaffView } from "@/components/StaffReadOnly";                   // G38-3
+import { useAreaLevel, useStaffView } from "@/components/StaffReadOnly";                  // G38-3, G39-2
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 const small: React.CSSProperties = { fontSize: 12.5, color: "var(--steel)" };
 
 export default function ProduksiHrPage() {
-  const staff = useStaffView();                       // G38-3: Staf HR reads the quantities; the server sends no rupiah
+  const staff = useStaffView();                       // G38-3: no rupiah for any staff role (the server strips it)
+  const ro = useAreaLevel("produksi") !== "edit";     // G39-2: adding by the role's level
   const [month, setMonth] = useState("");
   const [data, setData] = useState<HrProduction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +90,7 @@ export default function ProduksiHrPage() {
         </tbody>
       </table>
 
-      {!p.locked && !staff && (adding?.startsWith(`${j.code}|`) ? (
+      {!p.locked && !ro && (adding?.startsWith(`${j.code}|`) ? (
         <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 12, marginTop: 12, maxWidth: 520 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <b>{adding === `${j.code}|day` ? "Isi per hari" : "Tambah catatan"} {j.label}</b>
@@ -153,7 +154,6 @@ export default function ProduksiHrPage() {
       <div style={{ ...small, fontSize: 13.5, marginBottom: 12 }}>
         Periode {periodText(p.start, p.end)}{p.run ? <> · {staff ? p.run.name : <Link href={`/dashboard/payroll/run?id=${p.run.id}`}>{p.run.name}</Link>}</> : " · payroll belum dibuat"}
       </div>
-      {staff && <ReadOnlyNote what="Produksi (tanpa tarif dan rupiah)" />}
       {p.locked && (
         <div style={{ background: "var(--workshop-lt)", color: "var(--workshop)", borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 12 }}>
           <Lock size={14} style={{ verticalAlign: "-2px" }} /> Payroll periode ini sudah dikunci: hanya bisa dilihat.

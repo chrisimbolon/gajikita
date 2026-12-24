@@ -10,7 +10,7 @@ import { LeaveSettings, leaveSettingsApi } from "@/lib/api/leave";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ReadOnly, ReadOnlyNote, useStaffView } from "@/components/StaffReadOnly";        // G38-3
+import { ReadOnly, useAreaLevel, useStaffView } from "@/components/StaffReadOnly";       // G38-3, G39-2
 
 // G25-4: mirrors backend/apps/leave/rules.py NOTICE_CHOICES
 const NOTICE: [number, string][] = [
@@ -31,7 +31,8 @@ function Law({ ok, text }: { ok: boolean; text: string }) {
 }
 
 export default function LeaveSettingsPage() {
-  const staff = useStaffView();                                    // G38-3: Staf HR reads the rules; changing: HR
+  const staff = useStaffView();                                    // G38-3: Aturan vs UU stays with HR
+  const ro = useAreaLevel("pengaturan_cuti") !== "edit";         // G39-2: the role's level (layout shows the note)
   const [form, setForm] = useState<LeaveSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -66,9 +67,8 @@ export default function LeaveSettingsPage() {
         Bawaan SeeGaji mengikuti UU No. 27 Tahun 2026. Perusahaan boleh memilih lain; SeeGaji mencatat siapa yang mengubah.
       </p>
 
-      {staff && <ReadOnlyNote what="aturan cuti" />}
-      <ReadOnly on={staff}>
-      <AnnualLeaveSettings readOnly={staff} />
+      <ReadOnly on={ro}>
+      <AnnualLeaveSettings readOnly={ro} />
 
       {!form && !message && <div style={{ padding: 24 }}><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /></div>}
       {form && (
@@ -200,7 +200,7 @@ export default function LeaveSettingsPage() {
             </select>
           </div>
 
-          {!staff && <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          {!ro && <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <button className="btn-rust" onClick={save} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 6 }}>
               {busy ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <Save size={15} />} Simpan
             </button>

@@ -3,7 +3,8 @@ import { BackToPhone, PhoneNav, PhoneTop } from "@/components/layout/PhoneNav"; 
 import Sidebar from "@/components/layout/Sidebar";
 import { useAuth } from "@/context/AuthContext";
 import { useView } from "@/lib/useView";                                                     // G34-1
-import { STAFF_HOME, isStaff, staffMayOpen } from "@/lib/staff";                              // G38-1
+import { VIEW_ONLY_AREAS, isStaff, pageArea, staffHome, staffLevel, staffMayOpen } from "@/lib/staff";   // G38-1, G39-2
+import { ReadOnlyNote } from "@/components/StaffReadOnly";                                   // G39-2
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -21,7 +22,7 @@ function startFolded(): boolean {
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, unreachable, retry, orgRole } = useAuth();
+  const { user, loading, unreachable, retry, orgRole, accessRole } = useAuth();
   const staff = isStaff(orgRole);                                                            // G38-1
   const router = useRouter();
   const pathname = usePathname();
@@ -42,6 +43,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Workers have their own phone page; the office dashboard isn't for them.
     if (!loading && user?.role === "employee") router.replace("/absen");
     if (!loading && mustChange) router.replace("/dashboard/akun");
+    // G39-2: after login everyone lands on Ringkasan; a role without it goes to its first page (never a spinner)
+    if (!loading && user && !mustChange && staff && pathname === "/dashboard" && !staffMayOpen("/dashboard")) {
+      router.replace(staffHome());
+    }
   }, [loading, user, unreachable, router, mustChange, staff, pathname]);
 
   if (!loading && unreachable && !user) {                                                        // G33-4
@@ -75,15 +80,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           instead of pushing the whole page sideways */}
       <main className={phone ? "phone-main" : undefined}
             style={phone ? undefined : { flex: 1, minWidth: 0, padding: "32px 40px", maxWidth: folded ? 1264 : 1100 }}>
-        {staff && !staffMayOpen(pathname) ? (                                                   /* G38-1 */
+        {staff && !staffMayOpen(pathname) ? (                                                   /* G38-1, G39-2 */
           <div className="card" style={{ maxWidth: 460 }}>
-            <div style={{ fontWeight: 800, color: "var(--midnight)", marginBottom: 6 }}>Halaman ini hanya untuk HR</div>
+            <div style={{ fontWeight: 800, color: "var(--midnight)", marginBottom: 6 }}>Halaman ini tidak dibuka untuk peran Anda</div>
             <div style={{ fontSize: 14, color: "var(--steel)", marginBottom: 14 }}>
-              Staf HR bekerja dengan absensi, cuti &amp; izin, dan data karyawan, tanpa gaji dan uang.
+              Peran «{accessRole ?? "Staf HR"}» tidak membuka halaman ini. Pemilik atau Admin mengaturnya di
+              Pengaturan → Akses pengguna. Gaji dan uang selalu hanya untuk HR.
             </div>
-            <Link href={STAFF_HOME} className="btn-rust" style={{ display: "inline-flex" }}>Ke Absensi</Link>
+            <Link href={staffHome()} className="btn-rust" style={{ display: "inline-flex" }}>Ke halaman saya</Link>
           </div>
-        ) : children}
+        ) : (
+          <>
+            {staff && (() => {                                                                  /* G39-2: «Lihat» */
+              const area = pageArea(pathname);
+              return area && !VIEW_ONLY_AREAS.has(area) && staffLevel(area) === "view"
+                ? <ReadOnlyNote what="halaman ini" /> : null;
+            })()}
+            {children}
+          </>
+        )}
       </main>
       {phone && <PhoneNav />}
     </div>
