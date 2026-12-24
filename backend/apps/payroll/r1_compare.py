@@ -176,13 +176,15 @@ def item_component(code, label, earning):
     return "other_deduction"
 
 
-def seegaji_amounts(result, net=None):
-    """PayRunLine.result ({"earnings": [...], "deductions": [...]}) -> {component: Decimal}."""
+def seegaji_amounts(result, net=None, columns=None):
+    """PayRunLine.result ({"earnings": [...], "deductions": [...]}) -> {component: Decimal}.
+    G43-2b: columns = {code: component} chosen per rate («Kolom di Daftar gaji»), for earnings only, first."""
     amounts = {}
     for kind, known in (("earnings", EARN_CODES), ("deductions", DEDUCT_CODES)):
         for line in (result or {}).get(kind, []):
             code = line.get("code", "")
-            key = known.get(code) or item_component(code, line.get("label", ""), kind == "earnings")
+            key = ((columns or {}).get(code) if kind == "earnings" else None) or known.get(code) \
+                or item_component(code, line.get("label", ""), kind == "earnings")
             amounts[key] = amounts.get(key, ZERO) + to_dec(line.get("amount"))
     if net is not None:                       # G13-3: JHT the company pays shows in the book's JHT column
         for line in (result or {}).get("employer", []):

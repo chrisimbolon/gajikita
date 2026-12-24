@@ -66,10 +66,10 @@ def natural_key(text):
     return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", str(text or ""))]
 
 
-def row_amounts(result, net):
+def row_amounts(result, net, columns=None):
     """One line -> {column key: Decimal}, plus "A", "B", "C" and "net". A - B + C = net, or "check" says by how much
-    it does not (a slip with an item the columns don't know)."""
-    amounts = seegaji_amounts(result or {}, net=net)
+    it does not (a slip with an item the columns don't know). G43-2b: columns = the «Kolom di Daftar gaji» per rate."""
+    amounts = seegaji_amounts(result or {}, net=net, columns=columns)
     row = {k: amounts.get(k, ZERO) for k, _ in EARNINGS + DEDUCTIONS}
     row["A"] = sum((row[k] for k, _ in EARNINGS), ZERO)
     row["B"] = sum((row[k] for k, _ in DEDUCTIONS), ZERO)
@@ -83,9 +83,11 @@ def row_amounts(result, net):
 def build(run):
     """-> {"tetap": [row...], "tidak_tetap": [row...]} sorted by employee number; each row also has the employee."""
     sections = {TETAP: [], TIDAK_TETAP: []}
+    from .piece_rates import daftar_columns                                             # G43-2b
+    columns = daftar_columns(PayrollSettings.for_org(run.organization).piece_rates)
     for line in run.lines.select_related("employee"):
         e = line.employee
-        row = row_amounts(line.result, line.net)
+        row = row_amounts(line.result, line.net, columns)
         row.update(employee=e, loan_balance=line.loan_balance)
         sections[section_of(e, run.period_end)].append(row)
     for rows in sections.values():

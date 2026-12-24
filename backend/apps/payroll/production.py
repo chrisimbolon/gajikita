@@ -439,6 +439,7 @@ def hr_payload(org, cfg, start, end):
         jenis.append({"code": r.code, "label": r.label, "unit": r.entry_unit, "rate": str(r.rate),
                       "paid_unit": r.unit, "rule": _rule_words(r), "ask_tool": r.ask_tool,               # G43-1a
                       "shared": r.shared,                                                                 # G43-2a
+                      "share": str(r.share) if r.shared else None,
                       "routes": [{"code": c, "name": n} for c, n in r.route_list()],
                       "operators": [by_id[i].full_name for i in r.operators if i in by_id],
                       "eligible": [_emp(by_id[i]) for i in r.eligible if i in by_id],

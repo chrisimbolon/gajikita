@@ -46,6 +46,11 @@ fuel put into his vehicle is a log (FuelFill: liters x price per fill). His pay 
                 new fare from a date never changes the trips before it. "liters" (per trip) is only for the fuel check.
 Uang makan per day with a trip: a «Hari kerja» rate counting this rate (its from_codes), with HR adding a day.
 
+G43-2b (24 Des 2026) — «Kolom di Daftar gaji» (column) for every rate: where its slip line goes in the Daftar gaji
+Excel and Laporan, like the company's own book (DKCB: Basri's Hari Fuso and Ismet's bagi hasil under Gaji Pokok, uang
+makan harian under Uang Makan). "" = automatic, as before (kubikasi / semen -> Kubikasi, the rest -> Insentif /
+Lainnya). Presentation only: the slip and the net never change; a payroll shows the columns set when it is printed.
+
 Pure: no Django.
 """
 import re
@@ -61,6 +66,8 @@ BAGI_HASIL = "bagi_hasil"                                                  # G43
 SOURCES = {MANUAL: "Item manual (HR)", PRODUKSI: "Dicatat per hari", HARI_KERJA: "Hari kerja dari catatan harian",
            BAGI_HASIL: "Bagi hasil kendaraan"}
 MAX_ROUTES = 40
+COLUMNS = {"base": "Gaji Pokok", "piece": "Kubikasi / Insentif Kubikasi", "meal": "Uang Makan",     # G43-2b
+           "other_earning": "Insentif / Lainnya"}
 MAX_FARE, MAX_LITERS = Decimal("100000000"), Decimal("9999.99")
 HALF, NONE = "half", "none"                                                # G43-1a: per_day "short"
 SHORTS = {HALF: "½ hari", NONE: "tidak dihitung"}
@@ -136,6 +143,7 @@ class PieceRate:
     share: Decimal = None                    # G43-2a: BAGI_HASIL, the driver's percent of the net
     fuel_price: Decimal = None               # G43-2a: rupiah per liter offered for a new fill
     routes: tuple = ()                       # G43-2a: (Route, ...)
+    column: str = ""                         # G43-2b: Daftar gaji column ("" = automatic)
 
     @property
     def from_production(self):
@@ -197,6 +205,8 @@ class PieceRate:
             out["own_rates"] = {i: str(r) for i, r in self.own_rates}
         if self.from_codes:
             out["from_codes"] = list(self.from_codes)
+        if self.column:                                                                   # G43-2b
+            out["column"] = self.column
         if self.shared:                                                                   # G43-2a
             out.update(share=str(self.share), fuel_price=str(self.fuel_price),
                        routes=[r.as_json() for r in self.routes])
@@ -389,8 +399,11 @@ def parse_rates(raw):
             from_codes = tuple(dict.fromkeys(str(c or "").strip() for c in codes))
         elif row.get("from_codes"):
             raise RateError(f"{label}: «dihitung dari» hanya untuk Hari kerja dari catatan harian.")
+        column = str(row.get("column") or "")                                             # G43-2b
+        if column and column not in COLUMNS:
+            raise RateError(f"{label}: pilih kolom di Daftar gaji dari daftar.")
         out.append(PieceRate(code, label, unit, rate.quantize(CENT), source, operators, eligible,
-                             per_day, ask_tool, own, from_codes, share, fuel_price, routes))
+                             per_day, ask_tool, own, from_codes, share, fuel_price, routes, column))
     daily = {r.code: r for r in out if r.from_production}                                 # G43-1a
     for r in out:
         for c in r.from_codes:
@@ -398,6 +411,11 @@ def parse_rates(raw):
                 raise RateError(f"{r.label}: hari kerja hanya bisa dihitung dari tarif yang dicatat per hari "
                                 f"(tarif «{c}» tidak ada atau tidak dicatat per hari).")
     return out
+
+
+def daftar_columns(raw):
+    """G43-2b: {code: Daftar gaji column} of the rates where HR chose one (the others stay automatic)."""
+    return {code: r.column for code, r in by_code(raw).items() if r.column}
 
 
 def by_code(raw):
