@@ -92,6 +92,7 @@ URL_AREAS = {
     "hr-employees-bulk-atasan": "karyawan_detail", "hr-employee-machine-ids": "karyawan_detail",
     # Produksi (rupiah stripped for every staff role)
     "hr-production": "produksi", "hr-production-day": "produksi", "hr-production-entry": "produksi",
+    "hr-production-person": "produksi", "hr-production-day-fix": "produksi",                           # G43-1a
     # Lokasi & mesin finger
     "hr-sites": "lokasi", "hr-site": "lokasi", "hr-site-pin": "lokasi", "hr-fp-machines": "lokasi",
     "hr-fp-machine-main": "lokasi", "hr-fp-machine-fill-site": "lokasi", "hr-fp-machine": "lokasi",

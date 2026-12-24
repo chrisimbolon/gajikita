@@ -28,9 +28,19 @@ batching plant; Feny Saputra, Kepala Logistik, for Bongkar Semen) fills it in fo
     POST   /api/hr/production/                   same body as the phone
     DELETE /api/hr/production/<id>/
     POST   /api/hr/production/day/               G26-3, same body as the phone's
+    GET    /api/hr/production/person/?month=2026-11&employee=<id>   G43-1a: one person's period («Per karyawan»)
+    POST   /api/hr/production/day-fix/           G43-1a: {code, employee, date, value: "1"|"0,5"|"0"|null, reason}
+
+G43-1a (24 Des 2026) — "Dicatat per hari" (piece_rates.py): a «Jadi hari» rate pays each date 1 / ½ / 0 from the
+entries of that date (Basri: 2 trip = 1 hari), HR may count one date by hand (ProductionDayFix, a reason, audited),
+a rate may ask for the vehicle or machine of every entry (ProductionEntry.tool), a person may have his own rate, and a
+«Hari kerja» rate counts the dates a person has a counted day in other rates (uang makan per hari kerja). One function
+works the period out for everyone (paid_quantities): payroll, Item manual, the Produksi page and «Per karyawan» all
+read it, so they can never disagree. A rate without these options is paid exactly as before (the sum).
 """
 import re
 from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import date as Date, timedelta
 from decimal import Decimal
 
@@ -51,10 +61,10 @@ from apps.organizations.permissions import IsCompanyHR, IsCompanyStaffRead, own_
 
 from . import engine
 from . import piece_rates as P
-from .models import PayrollSettings, PayRun, PayRunLine, ProductionEntry
+from .models import PayrollSettings, PayRun, PayRunLine, ProductionDayFix, ProductionEntry
 
 OPERATOR_DAYS = 40
-MAX_REF, MAX_NOTE = 40, 200
+MAX_REF, MAX_NOTE, MAX_TOOL, MAX_REASON = 40, 200, 60, 200
 LOCKED = "Payroll periode itu sudah dikunci HR. Hubungi HR bila perlu diubah."
 NOT_OPERATOR = "Anda bukan operator produksi. Diatur HR di Pengaturan payroll."
 NOT_YOUR_JENIS = "Anda bukan operator untuk jenis ini."
@@ -62,8 +72,83 @@ NOT_YOUR_JENIS = "Anda bukan operator untuk jenis ini."
 
 # ── rules ───────────────────────────────────────────────────────────────────────────────────────────────────────
 def production_rates(cfg):
-    """{code: PieceRate} of the rates filled through Produksi."""
+    """{code: PieceRate} of the rates filled through Produksi (entered per date)."""
     return {c: r for c, r in P.by_code(cfg.piece_rates).items() if r.from_production}
+
+
+def made_rates(cfg):
+    """G43-1a: {code: PieceRate} of every rate payroll works out by itself: entered per date, and «Hari kerja»."""
+    return {c: r for c, r in P.by_code(cfg.piece_rates).items() if r.made}
+
+
+@dataclass
+class Paid:
+    """G43-1a: one person, one rate, one period."""
+    quantity: Decimal = Decimal("0")         # what is paid, in the rate's unit (7,5 hari)
+    recorded: Decimal = Decimal("0")         # what was entered, in the entry unit (21 trip)
+    days: set = field(default_factory=set)   # the dates that counted (more than 0)
+
+
+def day_value(rate, total, fix=None):
+    """One person's entries on one date for a rate -> what it pays (in the rate's unit). Pure.
+    «Jadi hari»: HR's value for that date when set, else the rule. Otherwise the quantity itself."""
+    if rate.per_day is None:
+        return Decimal(total)
+    return fix if fix is not None else rate.per_day.value(total)
+
+
+def count_period(rates, day_totals, fixes, employee_ids=None):
+    """The whole calculation, pure. rates = {code: PieceRate} (every made rate: «Hari kerja» needs the ones it counts);
+    day_totals = {(employee_id str, code, date): Decimal}; fixes = {(employee_id str, code, date): Decimal}.
+    -> {(employee_id str, code): Paid}. A «Hari kerja» rate pays its eligible people the dates with a counted day in
+    its from_codes (a day counted 0, e.g. 1 trip with «tidak dihitung», is not a working day)."""
+    out = {}
+    for (emp, code, d), total in day_totals.items():
+        r = rates.get(code)
+        if r is None or not r.from_production:
+            continue
+        v = day_value(r, total, fixes.get((emp, code, d)))
+        p = out.setdefault((emp, code), Paid())
+        p.recorded += Decimal(total)
+        p.quantity += v
+        if v > 0:
+            p.days.add(d)
+    for code, r in rates.items():
+        if not r.counted:
+            continue
+        for emp in r.eligible:
+            if employee_ids is not None and emp not in employee_ids:
+                continue
+            days = set().union(*[out[(emp, c)].days for c in r.from_codes if (emp, c) in out])
+            if days:
+                n = Decimal(len(days))
+                out[(emp, code)] = Paid(n, n, days)
+    for p in out.values():                                     # one shape everywhere: "7.50", "27.00", "8.00"
+        p.quantity, p.recorded = p.quantity.quantize(P.CENT), p.recorded.quantize(P.CENT)
+    return out
+
+
+def paid_quantities(org_id, rates, employee_ids, start, end):
+    """{(employee_id str, code): Paid} for the period start..end (employee_ids None = everyone). See count_period."""
+    codes = [c for c, r in rates.items() if r.from_production]
+    if not codes:
+        return {}
+    ids = None if employee_ids is None else [str(i).lower() for i in employee_ids]
+    qs = ProductionEntry.objects.filter(organization_id=org_id, code__in=codes, date__gte=start, date__lte=end)
+    fx = ProductionDayFix.objects.filter(organization_id=org_id, code__in=codes, date__gte=start, date__lte=end)
+    if ids is not None:
+        qs, fx = qs.filter(employee_id__in=ids), fx.filter(employee_id__in=ids)
+    day_totals = {(str(r["employee_id"]), r["code"], r["date"]): r["q"]
+                  for r in qs.values("employee_id", "code", "date").annotate(q=Sum("quantity"))}
+    fixes = {(str(f.employee_id), f.code, f.date): f.value for f in fx}
+    return count_period(rates, day_totals, fixes, None if ids is None else set(ids))
+
+
+def slip_label(rate, paid):
+    """"Hari Fuso (21 trip)" for a «Jadi hari» rate (the slip's quantity column says 7,5 hari), else the name."""
+    if rate.per_day is None:
+        return rate.label
+    return f"{rate.label} ({P.quantity_text(paid.recorded)} {rate.per_day.unit})"
 
 
 def period_containing(d, start_day):
@@ -105,18 +190,21 @@ def totals(org_id, codes, employee_ids, start, end):
 
 
 def production_extras(line, cfg):
-    """(slip lines, codes) for a payroll line: one line per Produksi rate with a quantity in the period. `codes` are
-    every Produksi code: items typed with them are ignored by payroll, so nothing is paid twice."""
-    rates = production_rates(cfg)
+    """(slip lines, codes) for a payroll line: one line per made rate (Produksi, «Hari kerja») paying something in the
+    period, at the person's rate. `codes` are every made code: items typed with them are ignored by payroll, so
+    nothing is paid twice. G43-1a: «Jadi hari» and «Hari kerja» via paid_quantities."""
+    rates = made_rates(cfg)
     if not rates:
         return (), set()
     run = line.run
-    sums = totals(run.organization_id, rates, [line.employee_id], run.period_start, run.period_end)
+    paid = paid_quantities(run.organization_id, rates, [line.employee_id], run.period_start, run.period_end)
     extras = []
     for code, r in rates.items():
-        q = sums.get((line.employee_id, code))
-        if q:
-            extras.append(engine.Extra(code, r.label, P.amount(q, r.rate), quantity=q, unit=r.unit, rate=r.rate))
+        p = paid.get((str(line.employee_id), code))
+        if p and p.quantity:
+            rate = r.rate_for(line.employee_id)
+            extras.append(engine.Extra(code, slip_label(r, p), P.amount(p.quantity, rate), quantity=p.quantity,
+                                       unit=r.unit, rate=rate))
     return tuple(extras), set(rates)
 
 
@@ -142,7 +230,13 @@ def _emp(e):
 def _entry(x, can_delete):
     return {"id": str(x.pk), "code": x.code, "date": x.date.isoformat(), "employee": _emp(x.employee),
             "quantity": str(x.quantity), "unit": x.unit, "ref": x.ref, "note": x.note, "source": x.source,
+            "tool": x.tool,                                                                         # G43-1a
             "entered_by": x.entered_by_name, "entered_at": x.created_at.isoformat(), "can_delete": can_delete}
+
+
+def _rule_words(r):
+    """G43-1a: how a rate counts, for the screens: "mulai 2 trip = 1 hari · kurang = ½ hari" or ""."""
+    return r.per_day.words(r.unit) if r.per_day else ""
 
 
 def _people(org, ids, today):
@@ -164,7 +258,7 @@ def worker_home(me, today):
     for r in my_jenis(me, PayrollSettings.for_org(org)):
         entries = (ProductionEntry.objects.filter(organization=org, code=r.code, date__gte=earliest)
                    .select_related("employee").order_by("-date", "-created_at")[:1500])          # G26-3: a day grid
-        jenis.append({"code": r.code, "label": r.label, "unit": r.unit,
+        jenis.append({"code": r.code, "label": r.label, "unit": r.entry_unit, "ask_tool": r.ask_tool,   # G43-1a
                       "people": [_emp(e) for e in _people(org, r.eligible, today)],
                       "entries": [_entry(x, not _in(locked, x.date)) for x in entries]})
     return {"success": True, "employee": _emp(me), "today": today.isoformat(), "earliest": earliest.isoformat(),
@@ -172,7 +266,10 @@ def worker_home(me, today):
 
 
 def hr_payload(org, cfg, start, end):
+    """The Produksi page. G43-1a: "unit" is what is entered (trip); each person's "paid_quantity" in "paid_unit"
+    (7,5 hari) and "amount" come from paid_quantities, at his own rate."""
     rates = production_rates(cfg)
+    paid = paid_quantities(org.id, made_rates(cfg), None, start, end)
     run = PayRun.objects.filter(organization=org, period_start=start).first()
     locked = bool(run and run.is_locked)
     entries = list(ProductionEntry.objects.filter(organization=org, code__in=list(rates), date__gte=start,
@@ -187,15 +284,20 @@ def hr_payload(org, cfg, start, end):
             qty[str(x.employee_id)] += x.quantity
             count[str(x.employee_id)] += 1
         order = [i for i in r.eligible if i in by_id] + sorted({i for i in qty if i not in r.eligible})
-        people = [{"employee": _emp(by_id[i]), "eligible": i in r.eligible, "quantity": str(qty[i]),
-                   "amount": str(P.amount(qty[i], r.rate)), "entries": count[i]} for i in order]
+        people = []
+        for i in order:
+            p = paid.get((i, r.code)) or Paid()
+            people.append({"employee": _emp(by_id[i]), "eligible": i in r.eligible, "quantity": str(qty[i]),
+                           "paid_quantity": str(p.quantity), "amount": str(P.amount(p.quantity, r.rate_for(i))),
+                           "entries": count[i]})
         people.sort(key=lambda p: (not p["eligible"], p["employee"]["full_name"]))
         total = sum(qty.values(), Decimal("0"))
-        jenis.append({"code": r.code, "label": r.label, "unit": r.unit, "rate": str(r.rate),
+        jenis.append({"code": r.code, "label": r.label, "unit": r.entry_unit, "rate": str(r.rate),
+                      "paid_unit": r.unit, "rule": _rule_words(r), "ask_tool": r.ask_tool,               # G43-1a
                       "operators": [by_id[i].full_name for i in r.operators if i in by_id],
                       "eligible": [_emp(by_id[i]) for i in r.eligible if i in by_id],
                       "people": people, "total_quantity": str(total),
-                      "total_amount": str(sum((P.amount(q, r.rate) for q in qty.values()), Decimal("0"))),
+                      "total_amount": str(sum((Decimal(p["amount"]) for p in people), Decimal("0"))),
                       "entries": [_entry(x, not locked) for x in mine]})
     return {"success": True, "period": {"start": start.isoformat(), "end": end.isoformat(), "locked": locked,
                                         "run": {"id": str(run.id), "name": run.name} if run else None},
@@ -222,15 +324,21 @@ def add_entry(*, org, user, by_name, source, rate, body, today, by_operator):
     emp = Employee.objects.filter(organization=org, pk=emp_id).first()
     if emp is None:
         return None, "Karyawan tidak ditemukan."
-    q = P.parse_quantity(body.get("quantity"), rate.unit)
+    unit = rate.entry_unit                                                               # G43-1a: trip, not hari
+    q = P.parse_quantity(body.get("quantity"), unit)
     if not q:
-        return None, f"Isi jumlah {rate.unit}, lebih dari 0 (pakai koma untuk desimal, mis. 84,8)."
+        return None, f"Isi jumlah {unit}, lebih dari 0 (pakai koma untuk desimal, mis. 84,8)."
     ref = re.sub(r"\s+", " ", str(body.get("ref") or "")).strip()
     note = re.sub(r"\s+", " ", str(body.get("note") or "")).strip()
+    tool = re.sub(r"\s+", " ", str(body.get("tool") or "")).strip()                       # G43-1a
     if len(ref) > MAX_REF:
         return None, f"No. DO paling panjang {MAX_REF} huruf."
     if len(note) > MAX_NOTE:
         return None, f"Catatan paling panjang {MAX_NOTE} huruf."
+    if len(tool) > MAX_TOOL:
+        return None, f"Alat / kendaraan paling panjang {MAX_TOOL} huruf."
+    if rate.ask_tool and not tool:
+        return None, f"Isi alat / kendaraan untuk {rate.label}, mis. Fuso BP 8850 BU."
     if _locked_ranges(org.id, d, d):
         return None, LOCKED
     with transaction.atomic():
@@ -240,16 +348,27 @@ def add_entry(*, org, user, by_name, source, rate, body, today, by_operator):
             if same:
                 return None, f"No. {ref} sudah dicatat: {same.employee.full_name}, {same.date:%d-%m-%Y}."
         x = ProductionEntry.objects.create(organization=org, employee=emp, code=rate.code, date=d, quantity=q,
-                                           unit=rate.unit, ref=ref, note=note, source=source,
+                                           unit=unit, ref=ref, note=note, tool=tool, source=source,
                                            entered_by=user if getattr(user, "is_authenticated", False) else None,
                                            entered_by_name=by_name[:120])
         record_audit(organization=org, actor=user, action="payroll.production_add", target=x,
-                     summary=f"{rate.label} {emp.full_name} {d:%d-%m-%Y}: {_qty_words(q, rate.unit)}"
-                             f"{f' (No. {ref})' if ref else ''}, dicatat {by_name}",
+                     summary=f"{rate.label} {emp.full_name} {d:%d-%m-%Y}: {_qty_words(q, unit)}"
+                             f"{f' (No. {ref})' if ref else ''}{f', {tool}' if tool else ''}, dicatat {by_name}",
                      after={"code": rate.code, "date": d.isoformat(), "employee": str(emp.pk), "quantity": str(q),
-                            "unit": rate.unit, "ref": ref, "note": note, "source": source})
+                            "unit": unit, "ref": ref, "note": note, "tool": tool, "source": source})
         recalc_lines(org, emp.pk, [d])
     return x, None
+
+
+def _orphan_fix(org, employee_id, code, d, leaving=None):
+    """G43-1a: HR's count for that date when no entry is left for it once `leaving` (an entry id) goes, else None.
+    Nothing left to count -> the count goes too (the caller deletes it)."""
+    rest = ProductionEntry.objects.filter(organization=org, employee_id=employee_id, code=code, date=d)
+    if leaving is not None:
+        rest = rest.exclude(pk=leaving)
+    if rest.exists():
+        return None
+    return ProductionDayFix.objects.filter(organization=org, employee_id=employee_id, code=code, date=d).first()
 
 
 def remove_entry(*, org, user, by_name, x):
@@ -257,14 +376,20 @@ def remove_entry(*, org, user, by_name, x):
     if _locked_ranges(org.id, x.date, x.date):
         return LOCKED
     with transaction.atomic():
+        before = {"code": x.code, "date": x.date.isoformat(), "employee": str(x.employee_id),
+                  "quantity": str(x.quantity), "unit": x.unit, "ref": x.ref, "note": x.note, "tool": x.tool,
+                  "entered_by": x.entered_by_name}
+        summary = f"{x.employee.full_name} {x.date:%d-%m-%Y}: {_qty_words(x.quantity, x.unit)} ({x.code}) dihapus oleh {by_name}"
+        fix = _orphan_fix(org, x.employee_id, x.code, x.date, leaving=x.pk)                 # G43-1a
+        if fix:
+            summary += f"; hitungan HR tanggal itu ({P.quantity_text(fix.value)}) ikut dihapus"
+            before["day_fix"] = {"value": str(fix.value), "reason": fix.reason}
         record_audit(organization=org, actor=user, action="payroll.production_delete", target=x,
-                     summary=f"{x.employee.full_name} {x.date:%d-%m-%Y}: {_qty_words(x.quantity, x.unit)} ({x.code}) "
-                             f"dihapus oleh {by_name}",
-                     before={"code": x.code, "date": x.date.isoformat(), "employee": str(x.employee_id),
-                             "quantity": str(x.quantity), "unit": x.unit, "ref": x.ref, "note": x.note,
-                             "entered_by": x.entered_by_name})
+                     summary=summary, before=before)
         emp_id, d = x.employee_id, x.date
         x.delete()
+        if fix:
+            fix.delete()
         recalc_lines(org, emp_id, [d])
     return None
 
@@ -306,6 +431,10 @@ def save_day(*, org, user, by_name, source, rate, body, today, by_operator):
         d = Date.fromisoformat(str(body.get("date") or ""))
     except ValueError:
         return None, "Pilih tanggalnya.", []
+    if rate.ask_tool:                                                                    # G43-1a
+        msg = f"{rate.label} dicatat satu per satu (dengan alat / kendaraan), bukan isi per hari."
+        return None, msg, [msg]
+    unit = rate.entry_unit
     rows = body.get("rows")
     if not isinstance(rows, list) or not rows or len(rows) > MAX_DAY_ROWS:
         return None, "Tidak ada yang diubah.", []
@@ -320,11 +449,11 @@ def save_day(*, org, user, by_name, source, rate, body, today, by_operator):
             errors.append("Ada karyawan yang tidak dikenal. Muat ulang halaman.")
             continue
         problem = entry_problem(rate, i, d, today, by_operator)
-        q = P.parse_quantity(r.get("quantity"), rate.unit)
+        q = P.parse_quantity(r.get("quantity"), unit)
         if problem:
             errors.append(f"{e.full_name}: {problem}")
         elif q is None:
-            errors.append(f"{e.full_name}: \"{r.get('quantity')}\" bukan jumlah {rate.unit} (pakai koma, mis. 7,5).")
+            errors.append(f"{e.full_name}: \"{r.get('quantity')}\" bukan jumlah {unit} (pakai koma, mis. 7,5).")
         else:
             wanted[e.pk] = q
     if errors:
@@ -346,32 +475,180 @@ def save_day(*, org, user, by_name, source, rate, body, today, by_operator):
             emp = names[str(a[1])]
             if a[0] == "add":
                 x = ProductionEntry.objects.create(organization=org, employee=emp, code=rate.code, date=d, quantity=a[2],
-                                                   unit=rate.unit, source=source, entered_by_name=by_name[:120],
+                                                   unit=unit, source=source, entered_by_name=by_name[:120],
                                                    entered_by=user if getattr(user, "is_authenticated", False) else None)
                 record_audit(organization=org, actor=user, action="payroll.production_add", target=x,
-                             summary=f"{rate.label} {emp.full_name} {day}: {_qty_words(a[2], rate.unit)}, dicatat {by_name} "
+                             summary=f"{rate.label} {emp.full_name} {day}: {_qty_words(a[2], unit)}, dicatat {by_name} "
                                      f"(isi per hari)",
                              after={"code": rate.code, "date": d.isoformat(), "employee": str(emp.pk),
-                                    "quantity": str(a[2]), "unit": rate.unit, "source": source})
+                                    "quantity": str(a[2]), "unit": unit, "source": source})
             elif a[0] == "change":
                 x = by_pk[a[2]]
                 x.quantity = a[4]
                 x.save(update_fields=["quantity"])
                 record_audit(organization=org, actor=user, action="payroll.production_change", target=x,
-                             summary=f"{rate.label} {emp.full_name} {day}: {_qty_words(a[3], rate.unit)} -> "
-                                     f"{_qty_words(a[4], rate.unit)}, diubah {by_name}",
+                             summary=f"{rate.label} {emp.full_name} {day}: {_qty_words(a[3], unit)} -> "
+                                     f"{_qty_words(a[4], unit)}, diubah {by_name}",
                              before={"quantity": str(a[3])}, after={"quantity": str(a[4])})
             else:
                 x = by_pk[a[2]]
+                fix = _orphan_fix(org, emp.pk, rate.code, d, leaving=x.pk)                    # G43-1a
                 record_audit(organization=org, actor=user, action="payroll.production_delete", target=x,
-                             summary=f"{rate.label} {emp.full_name} {day}: {_qty_words(a[3], rate.unit)} dihapus oleh "
+                             summary=f"{rate.label} {emp.full_name} {day}: {_qty_words(a[3], unit)} dihapus oleh "
                                      f"{by_name} (isi per hari)",
                              before={"code": x.code, "date": d.isoformat(), "employee": str(emp.pk),
                                      "quantity": str(x.quantity), "unit": x.unit, "entered_by": x.entered_by_name})
                 x.delete()
+                if fix:
+                    fix.delete()
         for emp_id in {a[1] for a in actions}:
             recalc_lines(org, emp_id, [d])
     return len(actions), None, []
+
+
+# ── G43-1a: HR counts one date by hand («Jadi hari» rates) ───────────────────────────────────────────────────────
+def parse_day_value(raw):
+    """"1" / "0,5" / "0.5" / "½" / "0" -> Decimal from P.DAY_VALUES; "" or None -> None (back to the rule);
+    anything else -> False."""
+    if raw is None or str(raw).strip() == "":
+        return None
+    text = str(raw).strip().replace("½", "0,5").replace(" ", "").lower().removesuffix("hari")
+    q = P.parse_quantity(text)
+    return q.normalize() if q is not None and q in P.DAY_VALUES else False
+
+
+def set_day_fix(*, org, user, by_name, rate, body):
+    """-> (message, None) or (None, the problem). HR's own count for one person, one date, one «Jadi hari» rate.
+    The same value as the rule removes HR's count (the date simply follows the rule again)."""
+    if rate.per_day is None:
+        return None, f"{rate.label} dihitung apa adanya; hanya tarif «Jadi hari» yang bisa diubah per tanggal."
+    try:
+        d = Date.fromisoformat(str(body.get("date") or ""))
+    except ValueError:
+        return None, "Pilih tanggalnya."
+    emp_id = str(body.get("employee") or "").strip().lower()
+    emp = Employee.objects.filter(organization=org, pk=emp_id).first() if P.UUID.fullmatch(emp_id) else None
+    if emp is None:
+        return None, "Karyawan tidak ditemukan."
+    value = parse_day_value(body.get("value"))
+    if value is False:
+        return None, f"Pilih 1 {rate.unit}, ½ {rate.unit}, atau 0."
+    reason = re.sub(r"\s+", " ", str(body.get("reason") or "")).strip()
+    if len(reason) > MAX_REASON:
+        return None, f"Alasan paling panjang {MAX_REASON} huruf."
+    if _locked_ranges(org.id, d, d):
+        return None, LOCKED
+    total = (ProductionEntry.objects.filter(organization=org, employee=emp, code=rate.code, date=d)
+             .aggregate(q=Sum("quantity"))["q"])
+    if not total:
+        return None, f"Belum ada catatan {rate.label} {emp.full_name} tanggal {d:%d-%m-%Y}. Catat dulu, baru diubah."
+    rule = rate.per_day.value(total)
+    if value is not None and value != rule and not reason:          # G43-1a-1: back to the rule needs no reason
+        return None, "Tulis alasannya, mis. «hari pertama, 1 trip dihitung 1 hari (disetujui Pak Anthony)»."
+    day, recorded = f"{d:%d-%m-%Y}", _qty_words(total, rate.per_day.unit)
+    with transaction.atomic():
+        fix = (ProductionDayFix.objects.select_for_update()
+               .filter(organization=org, employee=emp, code=rate.code, date=d).first())
+        old = fix.value if fix else None
+        if value is None or value == rule:
+            if fix is None:
+                return f"{emp.full_name} {day}: sudah mengikuti aturan ({P.quantity_text(rule)} {rate.unit}).", None
+            record_audit(organization=org, actor=user, action="payroll.production_day_fix", target=fix,
+                         summary=f"{rate.label} {emp.full_name} {day}: kembali ke aturan, {recorded} = "
+                                 f"{P.quantity_text(rule)} {rate.unit} (sebelumnya diubah HR: {P.quantity_text(old)}), "
+                                 f"oleh {by_name}",
+                         before={"value": str(old), "reason": fix.reason}, after={"value": None})
+            fix.delete()
+            message = f"{emp.full_name} {day}: kembali ke aturan ({P.quantity_text(rule)} {rate.unit})."
+        else:
+            if fix is None:
+                fix = ProductionDayFix(organization=org, employee=emp, code=rate.code, date=d)
+            fix.value, fix.reason, fix.set_by_name = value, reason, by_name[:120]
+            fix.set_by = user if getattr(user, "is_authenticated", False) else None
+            fix.save()
+            record_audit(organization=org, actor=user, action="payroll.production_day_fix", target=fix,
+                         summary=f"{rate.label} {emp.full_name} {day}: {recorded} dihitung {P.quantity_text(value)} "
+                                 f"{rate.unit} (aturan: {P.quantity_text(rule)}), alasan: {reason}, oleh {by_name}",
+                         before={"value": str(old) if old is not None else None},
+                         after={"value": str(value), "reason": reason, "rule": str(rule)})
+            message = f"{emp.full_name} {day}: dihitung {P.quantity_text(value)} {rate.unit}."
+        recalc_lines(org, emp.pk, [d])
+    return message, None
+
+
+# ── G43-1a: «Per karyawan» — one person's period, the way his paper rekapan reads ────────────────────────────────
+def person_choices(org, rates, start, end):
+    """Everyone with a made rate (eligible) or an entry in the period, by name."""
+    ids = {i for r in rates.values() for i in r.eligible}
+    ids |= {str(i) for i in ProductionEntry.objects.filter(organization=org, code__in=list(rates), date__gte=start,
+                                                           date__lte=end).values_list("employee_id", flat=True)}
+    return list(Employee.objects.filter(organization=org, pk__in=list(ids)).order_by("full_name"))
+
+
+def person_payload(org, cfg, emp, start, end):
+    """Every entry of one person in the period with what each date counts, a summary per rate, and his payroll line.
+    Money keys (rate, amount, net_amount, loan_deduction) are stripped for staff roles by NoMoneyForStaff."""
+    rates = made_rates(cfg)
+    run = PayRun.objects.filter(organization=org, period_start=start).first()
+    locked = bool(run and run.is_locked)
+    choices = person_choices(org, rates, start, end)
+    out = {"success": True, "period": {"start": start.isoformat(), "end": end.isoformat(), "locked": locked,
+                                       "run": {"id": str(run.id), "name": run.name} if run else None},
+           "people": [{**_emp(e), "position": e.position} for e in choices], "person": None}
+    if emp is None:
+        return out
+    eid = str(emp.pk)
+    entries = list(ProductionEntry.objects.filter(organization=org, employee=emp, code__in=list(rates),
+                                                  date__gte=start, date__lte=end)
+                   .select_related("employee").order_by("date", "created_at"))
+    fixes = {(f.code, f.date): f for f in ProductionDayFix.objects.filter(organization=org, employee=emp,
+                                                                          code__in=list(rates), date__gte=start,
+                                                                          date__lte=end)}
+    paid = paid_quantities(org.id, rates, [emp.pk], start, end)
+    totals_by_day = defaultdict(Decimal)
+    for x in entries:
+        totals_by_day[(x.code, x.date)] += x.quantity
+    days = []
+    for (code, d), total in sorted(totals_by_day.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        r = rates[code]
+        f = fixes.get((code, d))
+        rule = r.per_day.value(total) if r.per_day else total
+        c2 = lambda v: str(Decimal(v).quantize(P.CENT))                                   # "0.50", "1.00", "4.00"
+        days.append({"code": code, "date": d.isoformat(), "recorded": c2(total), "rule": c2(rule),
+                     "value": c2(day_value(r, total, f.value if f else None)), "unit": r.unit,
+                     "can_fix": bool(r.per_day) and not locked,
+                     "fix": {"reason": f.reason, "by": f.set_by_name, "at": f.updated_at.isoformat()} if f else None})
+    summary, total_amount = [], Decimal("0")
+    for code, r in rates.items():
+        p = paid.get((eid, code))
+        if eid not in r.eligible and not p:
+            continue
+        p = p or Paid()
+        rate = r.rate_for(eid)
+        amt = P.amount(p.quantity, rate)
+        total_amount += amt
+        summary.append({"code": code, "label": r.label, "source": r.source, "unit": r.unit,
+                        "entry_unit": r.entry_unit, "rule": _rule_words(r), "ask_tool": r.ask_tool,
+                        "from": [rates[c].label for c in r.from_codes if c in rates],
+                        "recorded": str(p.recorded), "quantity": str(p.quantity), "days": len(p.days),
+                        "rate": str(rate), "own_rate": rate != r.rate, "amount": str(amt)})
+    line = (PayRunLine.objects.filter(run=run, employee=emp).first() if run else None)
+    loan = sum((Decimal(x.get("amount") or 0) for x in ((line.result or {}).get("deductions") or [])
+                if x.get("code") == "loan"), Decimal("0")) if line else None
+    out["person"] = {**_emp(emp), "position": emp.position,
+                     "entries": [_entry(x, not locked) for x in entries], "days": days, "summary": summary,
+                     "total_amount": str(total_amount),
+                     "payroll": ({"line_id": str(line.id), "net_amount": str(line.net), "loan_deduction": str(loan)}
+                                 if line else None)}
+    return out
+
+
+def _period_of(request, cfg):
+    """The period of ?month=YYYY-MM (the one ending in that month), else the one holding today."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})", str(request.query_params.get("month") or ""))
+    if m and 1 <= int(m.group(2)) <= 12:
+        return engine.period_for(int(m.group(1)), int(m.group(2)), cfg.period_start_day)
+    return period_containing(timezone.localdate(), cfg.period_start_day)
 
 
 def _day_message(n, d):
@@ -537,6 +814,47 @@ class HrProductionDayView(NoMoneyForStaff, APIView):
             return Response({"success": False, "message": problem, "errors": errors}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"success": True, "changed": n,
                          "message": _day_message(n, f"{Date.fromisoformat(body['date']):%d-%m-%Y}")})
+
+
+class HrProductionPersonView(NoMoneyForStaff, APIView):
+    """G43-1a: «Per karyawan». Staf HR with Produksi reads it without rupiah (money.py)."""
+    permission_classes = [IsCompanyStaffRead]
+
+    def get(self, request):
+        org = request.hr_org
+        cfg = PayrollSettings.for_org(org)
+        start, end = _period_of(request, cfg)
+        emp_id = str(request.query_params.get("employee") or "").strip().lower()
+        emp = Employee.objects.filter(organization=org, pk=emp_id).first() if P.UUID.fullmatch(emp_id) else None
+        if emp_id and emp is None:
+            return _bad("Karyawan tidak ditemukan.", status.HTTP_404_NOT_FOUND)
+        data = person_payload(org, cfg, emp, start, end)
+        if data["person"] and access.level(request, "produksi") != access.EDIT:
+            for x in data["person"]["entries"]:
+                x["can_delete"] = False
+            for d in data["person"]["days"]:
+                d["can_fix"] = False
+        return Response(data)
+
+
+class HrProductionDayFixView(NoMoneyForStaff, APIView):
+    """G43-1a: HR counts one date by hand (or back to the rule). A staff role with Produksi «Ubah» too, never her own."""
+    permission_classes = [IsCompanyHR]
+
+    def post(self, request):
+        org = request.hr_org
+        body = request.data if isinstance(request.data, dict) else {}
+        rate = production_rates(PayrollSettings.for_org(org)).get(str(body.get("code") or ""))
+        if rate is None:
+            return _bad("Jenis itu tidak dicatat per hari. Atur di Pengaturan payroll.")
+        mine = own_problem(request, body.get("employee"))
+        if mine:
+            return _bad(mine, status.HTTP_403_FORBIDDEN)
+        message, problem = set_day_fix(org=org, user=request.user, by_name=_user_name(request.user), rate=rate,
+                                       body=body)
+        if problem:
+            return _bad(problem)
+        return Response({"success": True, "message": message})
 
 
 class HrProductionDeleteView(NoMoneyForStaff, APIView):

@@ -109,7 +109,8 @@ def columns_of(run, rates=None):
              "recurring": c not in rates and bool(recurring[c]) and all(recurring[c]), "count": len(recurring[c]),
              "unit": rates[c].unit if c in rates else None,                                     # G26-1
              "rate": str(rates[c].rate) if c in rates else None,
-             "source": rates[c].source if c in rates else None}                                 # G26-2
+             "source": rates[c].source if c in rates else None,                                 # G26-2
+             "made": bool(c in rates and rates[c].made)}                                         # G43-1a: read-only
            for c, l, k, std in cols]
     # G26-1b: with a tarif per satuan the rupiah Kubikasi column only shows while this payroll has amounts in it
     if rates and "kubikasi" not in rates:
@@ -121,9 +122,9 @@ def grid(run):
     rates = rates_of(run)
     cols = columns_of(run, rates)
     lines = list(run.lines.select_related("employee").prefetch_related("items").order_by("employee__full_name"))
-    from .production import totals                                                    # G26-2
-    made = {c: r for c, r in rates.items() if r.from_production}
-    sums = totals(run.organization_id, made, None, run.period_start, run.period_end) if made else {}
+    from .production import paid_quantities                                           # G26-2, G43-1a
+    made = {c: r for c, r in rates.items() if r.made}
+    paid = paid_quantities(run.organization_id, made, None, run.period_start, run.period_end) if made else {}
     rows = []
     for line in lines:
         cells, multi, qty, rate_used = {}, [], {}, {}
@@ -143,9 +144,10 @@ def grid(run):
                 d.pop(code, None)
             if code in multi:
                 multi.remove(code)
-            q = sums.get((line.employee_id, code))
-            if q:
-                cells[code], qty[code], rate_used[code] = _money(P.amount(q, r.rate)), str(q), str(r.rate)
+            p = paid.get((str(line.employee_id), code))
+            if p and p.quantity:
+                rate = r.rate_for(line.employee_id)
+                cells[code], qty[code], rate_used[code] = _money(P.amount(p.quantity, rate)), str(p.quantity), str(rate)
         rows.append({"line": str(line.id),
                      "employee": {"id": str(line.employee_id), "employee_no": line.employee.employee_no,
                                   "full_name": line.employee.full_name},
@@ -200,8 +202,9 @@ class ItemGridView(APIView):
                 errors.append("Ada sel yang tidak dikenal (muat ulang halaman).")
                 continue
             who = f"{line.employee.full_name} · {known[code]['label']}"
-            if code in rates and rates[code].from_production:                            # G26-2
-                errors.append(f"{who}: diisi operator lewat Produksi, bukan di sini.")
+            if code in rates and rates[code].made:                                       # G26-2, G43-1a
+                errors.append(f"{who}: " + ("dihitung dari catatan harian (hari kerja), bukan di sini."
+                                            if rates[code].counted else "diisi operator lewat Produksi, bukan di sini."))
                 continue
             quantity = None
             if code in rates:                                                            # G26-1: m3, not rupiah
