@@ -34,7 +34,7 @@ const PAYROLL_SECTIONS: [string, string][] = [
   ["Lembur sampai lewat tengah malam", "Besoknya masuk jam berapa (atau libur), menurut jam pulangnya."],
   ["Batas pengajuan karyawan", "Berapa hari setelah periode selesai lupa finger dan tugas luar masih bisa diajukan dari HP."],
   ["Jam pulang belum ada", "SeeGaji bertanya ke HR bila jam pulang belum ada dan besoknya ada petunjuk. Seberapa awal tap pagi ditanya."],
-  ["Tarif per satuan (kubikasi, trip, jam)", "Tarif per m³ / trip / jam, siapa yang berhak, siapa yang mencatat di HP; «Jadi hari» (mis. 2 trip = 1 hari), tanya alat / kendaraan, tarif sendiri, uang makan per hari kerja, bagi hasil kendaraan (ongkos − solar × %), dan kolom di Daftar gaji."],   // G43-1b, G43-2b
+  ["Tarif per satuan (kubikasi, trip, jam)", "Tarif per m³ / trip / jam, siapa yang berhak, siapa yang mencatat di HP; «Jadi hari» (mis. 2 trip = 1 hari), tanya alat / kendaraan, tarif sendiri, uang makan per hari kerja, bagi hasil kendaraan (ongkos − solar × %), kolom di Daftar gaji, dan tanda tangan di «Cetak rekapan»."],   // G43-1b, G43-2b, G43-3b
   ["Pengajuan kasbon dari HP", "Buka / tutup, siapa yang memutuskan, batas sebulan, batas pengajuan, tanggal potong."],
   ["BPJS Ketenagakerjaan & UMK", "Dasar iuran, JKK, UMK, batas upah JP."],
   ["Hak akhir", "Uang pisah dan usaha mikro / kecil, untuk Hitung hak akhir."],
@@ -103,7 +103,8 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>Item manual</b>: insentif, kubikasi yang dari nota, potongan lain. Kolom baru: <b>+ Kolom</b>.</li>
           <li>Karyawan yang dibayar per trip / jam / hari (mis. supir cadangan, operator): catat setiap hari di{" "}
             <L href="/dashboard/produksi">Produksi</L> → <b>Per karyawan</b>. Payroll menghitung sendiri; <b>Cetak rekapan</b>{" "}
-            dan <b>Unduh Excel</b> untuk arsip. Supir bagi hasil: catat trip per rute dan <b>Isi solar</b> di tempat yang sama.</li>
+            dan <b>Unduh Excel</b> untuk arsip (kotak tanda tangan, mis. «Diperiksa oleh», diatur di Pengaturan payroll →{" "}
+            Tarif per satuan). Supir bagi hasil: catat trip per rute dan <b>Isi solar</b> di tempat yang sama.</li>
           <li>Setelah absensi atau pengaturan diubah: <b>Hitung ulang</b>. Item yang diketik tetap aman.</li>
           <li>Periksa tanda ⚠ (peringatan) dan beberapa slip. Daftar gaji Excel: <L href="/dashboard/laporan">Laporan</L>.</li>
           <li><b>Kunci payroll</b> bila sudah benar: absensi periode itu ikut dikunci dan angkanya tidak berubah lagi.
@@ -310,6 +311,32 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
             langsung ke emailnya (HR tidak melihat PIN-nya), berlaku 72 jam. Tidak dipakai dalam 72 jam? Kirim lagi.</li>
           <li>Keluar: isi <b>Tanggal keluar</b>. Hari-hari sesudahnya dalam periode gaji tidak dibayar.</li>
         </Steps>
+      </>
+    ),
+  },
+  {                                                                                              // G43-3b
+    id: "kontrak", title: "Kontrak dan masa percobaan",
+    lead: "SeeGaji mengingatkan; HR yang memutuskan. Tidak ada yang berubah sendiri.",
+    body: () => (
+      <>
+        <Steps>
+          <li><L href="/dashboard/pengingat-kontrak">Pengaturan → Pengingat kontrak</L> → centang <b>Ingatkan HR</b>, atur berapa hari
+            sebelumnya (bawaan: kontrak 30 hari, masa percobaan 14 hari), email ringkasan (bawaan: Senin 07.00) dan siapa
+            penerimanya → <b>Simpan</b>.</li>
+          <li><L href="/dashboard/karyawan">Karyawan</L>: untuk PKWT isi <b>Kontrak sampai</b>; untuk karyawan baru tetap isi{" "}
+            <b>Masa percobaan sampai</b>. Banyak orang sekaligus: kolom <b>Kontrak Sampai (PKWT)</b> di Import Excel.</li>
+          <li>Ringkasan menampilkan <b>Kontrak &amp; masa percobaan · perlu diputuskan</b>: merah = sudah lewat dan belum
+            diputuskan, kuning = kontrak segera habis, biru = masa percobaan segera selesai.</li>
+          <li><b>Perpanjang</b>: kontrak berikutnya mulai sehari setelah kontrak sekarang habis (pilih 6 bulan, 1 tahun atau
+            2 tahun, atau tanggal sendiri) dan boleh diberi no. surat. <b>Jadikan tetap</b>: PKWTT mulai tanggal yang dipilih.{" "}
+            <b>Tidak diperpanjang</b>: mengisi Tanggal keluar, lalu lanjut ke <b>Hak akhir karyawan</b> (uang kompensasi,
+            alasan «Kontrak (PKWT) berakhir»).</li>
+          <li>Masa percobaan: <b>Lolos</b>, atau <b>Tidak lolos</b> dengan hari terakhir bekerja.</li>
+          <li>Salah pilih? Di data karyawannya, <b>Batalkan</b> langkah terakhir (sampai 30 hari, selama datanya belum diubah lagi).</li>
+        </Steps>
+        <Note>Peringatan aturan di data karyawan (tidak menghalangi simpan): PKWT tidak boleh memakai masa percobaan
+          (UU 13/2003 Pasal 58); masa percobaan paling lama 3 bulan (Pasal 60); total PKWT paling lama 5 tahun
+          (PP 35/2021 Pasal 8). Staf HR melihat daftarnya bila «Detail karyawan» dibuka, tetapi keputusan hanya HR.</Note>
       </>
     ),
   },

@@ -73,6 +73,7 @@ export interface PayrollSettings {
   slip_place:                   string;
   slip_signer:                  string;
   phone_slips?:                 import("@/lib/api/phoneSlips").PhoneSlipRules;   // G42: Slip gaji di HP
+  rekap_signatures?:            import("@/components/payroll/RekapSignatures").SignatureBox[];   // G43-3a: Cetak rekapan
   updated_at:                   string;
 }
 
