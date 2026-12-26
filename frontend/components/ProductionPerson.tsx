@@ -12,6 +12,7 @@
 // (components/ProductionPersonExtras.tsx).
 // =============================================================================
 import ProductionEntryForm from "@/components/ProductionEntryForm";
+import { SignatureRow } from "@/components/payroll/RekapSignatures";                            // G43-3b
 import { FuelPanel, WorkdayPanel } from "@/components/ProductionPersonExtras";            // G43-2b
 import { readErrors } from "@/lib/api/hr";
 import { periodText } from "@/lib/api/leave";
@@ -303,6 +304,7 @@ export default function ProductionPerson({ month, ro, onChanged }: {
                           employee={person.id} period={data.period} canWrite={canWrite}
                           onDone={after} onError={(m) => { setDone(null); setError(m); }} />
           ))}
+          <SignatureRow boxes={data.signatures ?? []} />                                          {/* G43-3b */}
         </>
       )}
     </div>
