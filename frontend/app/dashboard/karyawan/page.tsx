@@ -24,6 +24,8 @@ import { ringkasanHref } from "@/lib/api/ringkasan";                            
 import { useAuth } from "@/context/AuthContext";
 import { isStaff } from "@/lib/staff";                                              // G38-1
 import { ReadOnly, useAreaLevel } from "@/components/StaffReadOnly";                 // G39-2
+import { ContractBox } from "@/components/Contracts";                               // G43-3b
+import { dayText } from "@/lib/api/contracts";
 
 // G38-1: the only fields a Staf HR sends (backend STAFF_FIELDS minus the read-only ones)
 const STAFF_KEYS = ["employee_no", "full_name", "position", "gender", "join_date", "employment_type", "phone",
@@ -31,7 +33,8 @@ const STAFF_KEYS = ["employee_no", "full_name", "position", "gender", "join_date
 /** G38-1: the wage is still empty — HR has to fill it in before payroll. */
 const payMissing = (e: Employee) => e.status === "active" && (e.pay_missing ?? Number(e.base_rate || 0) <= 0);
 
-type Form = Omit<EmployeeInput, "end_date" | "probation_end_date"> & { end_date: string; probation_end_date: string };
+type Form = Omit<EmployeeInput, "end_date" | "probation_end_date" | "contract_end_date">
+  & { end_date: string; probation_end_date: string; contract_end_date: string };                    // G43-3b
 // G17-8.1: someone with a Tanggal keluar in the past has left, even while the status still says Aktif
 const hasLeft = (e: { status: string; end_date: string | null }) => e.status === "resigned" || (!!e.end_date && e.end_date < todayISO());
 
@@ -50,7 +53,7 @@ function npwpText(value: string): string {
 }
 
 const blank = (): Form => ({
-  employee_no: "", full_name: "", position: "", fingerprint_id: "", probation_end_date: "", nik: "", npwp: "", ptkp_status: "TK/0", gender: "", ptkp_checked: false, join_date: todayISO(), end_date: "",
+  employee_no: "", full_name: "", position: "", fingerprint_id: "", probation_end_date: "", contract_end_date: "", nik: "", npwp: "", ptkp_status: "TK/0", gender: "", ptkp_checked: false, join_date: todayISO(), end_date: "",
   employment_type: "pkwtt", pay_type: "monthly", base_rate: "0", fixed_allowance: "0", overtime_eligible: true, overtime_or_incentive: false, bpjs_tk_enrolled: true, meal_rule: "",
   jht_by_company: false, pph21_by_company: false, pph21_gross_up: true, attendance_bonus: "0", bpjs_wage: null, jp_enrolled: false,                       // G13-3
   bank_name: "", bank_account_no: "",
@@ -61,7 +64,7 @@ const blank = (): Form => ({
 
 const fromEmployee = (e: Employee): Form => ({
   employee_no: e.employee_no, full_name: e.full_name, position: e.position, fingerprint_id: e.fingerprint_id,
-  probation_end_date: e.probation_end_date ?? "", nik: e.nik, npwp: e.npwp, ptkp_status: e.ptkp_status, gender: e.gender ?? "", ptkp_checked: !!e.ptkp_checked,
+  probation_end_date: e.probation_end_date ?? "", contract_end_date: e.contract_end_date ?? "", nik: e.nik, npwp: e.npwp, ptkp_status: e.ptkp_status, gender: e.gender ?? "", ptkp_checked: !!e.ptkp_checked,
   join_date: e.join_date, end_date: e.end_date ?? "", employment_type: e.employment_type, pay_type: e.pay_type,
   base_rate: e.base_rate, fixed_allowance: e.fixed_allowance, overtime_eligible: e.overtime_eligible,
   overtime_or_incentive: !!e.overtime_or_incentive,                                                // G25-1
@@ -334,6 +337,7 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
   const save = async () => {
     setSaving(true); setErrors({}); setSummary(null);
     const full: Partial<EmployeeInput> = { ...form, end_date: form.end_date || null, probation_end_date: form.probation_end_date || null, bpjs_wage: form.bpjs_wage || null, base_rate: form.base_rate || "0",
+                                         contract_end_date: form.employment_type === "pkwt" ? (form.contract_end_date || null) : null,   // G43-3b
                                          fixed_allowance: form.fixed_allowance || "0", attendance_bonus: form.attendance_bonus || "0" };
     // G38-1: a Staf HR sends only what they may change (anything else would be refused by the server)
     const body: Partial<EmployeeInput> = staff ? Object.fromEntries(STAFF_KEYS.map((k) => [k, full[k]])) as Partial<EmployeeInput> : full;
@@ -494,10 +498,20 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
         {text("join_date", "Tanggal masuk", { type: "date" })}
         {!staff && text("end_date", "Tanggal keluar", { type: "date" })}
-        {text("probation_end_date", "Lolos magang / probation", { type: "date" })}
         {select("employment_type", "Hubungan kerja", Object.entries(EMPLOYMENT_TYPE_LABEL))}
+        {form.employment_type === "pkwt" && (staff ? (                                /* G43-3b: HR's decision */
+          <div style={{ marginBottom: 12, fontSize: 13 }}>
+            <div className="label">Kontrak sampai</div>
+            {form.contract_end_date ? dayText(form.contract_end_date) : "Belum diisi"} <span style={{ color: "var(--steel)" }}>· diisi HR</span>
+          </div>
+        ) : text("contract_end_date", "Kontrak sampai", { type: "date" }))}
+        {text("probation_end_date", "Masa percobaan sampai", { type: "date" })}
         {!staff && select("pay_type", "Jenis upah", Object.entries(PAY_TYPE_LABEL))}
       </div>
+      {employee && (                                                                 /* G43-3b: riwayat, warnings, keputusan */
+        <ContractBox employee={employee} canDecide={!staff && !readOnly}
+                     onDecided={(emp) => { setForm(fromEmployee(emp)); onSaved(emp); }} />
+      )}
       {staff && (                                                                    /* G38-1 */
         <div style={{ fontSize: 12.5, color: "var(--steel)", margin: "-4px 0 12px" }}>
           Upah, lembur, BPJS, pajak dan rekening diisi oleh HR.{employee && payMissing(employee) ? " Upah orang ini belum diisi." : ""}
