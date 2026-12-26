@@ -82,6 +82,9 @@ export interface Employee {
   phone:             string;
   fingerprint_id:    string;
   probation_end_date: string | null;
+  contract_end_date?: string | null;   // G43-3a: «Kontrak sampai», PKWT only
+  probation_result?: "" | "passed" | "failed";               // G43-3a: decided through /api/hr/contracts/ (read-only)
+  contract?:         import("@/lib/api/contracts").ContractInfo | null;   // G43-3a: riwayat, warnings (read-only)
   sites:             string[];
   default_site:      string | null;
   default_shift:     string | null;
@@ -109,7 +112,8 @@ export const MEAL_RULE_OPTIONS: [string, string][] = [
 
 export type EmployeeInput = Omit<Employee, "id" | "login_phone" | "must_change_pin" | "has_login" | "login_locked"
                                   | "machine_ids" | "attendance_exempt"     // saved through machineApi / exemptionApi
-                                  | "pin_expires_at" | "pay_missing">;       // G31-1: set by the server only
+                                  | "pin_expires_at" | "pay_missing"          // G31-1: set by the server only
+                                  | "probation_result" | "contract">;        // G43-3a: decided / built by the server
 export interface PinEmailResult { email: string; expires_at: string; hours: number; message: string; employee: Employee }  // G31-1
 
 // G25-0 (29 Nov 2026): many people at once (Karyawan → pilih → Atur atasan / Aktifkan HP), and "Absen lewat HP"
