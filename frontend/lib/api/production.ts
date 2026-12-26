@@ -134,6 +134,7 @@ export interface PersonSummary {
 export interface PersonPeriod {
   period: { start: string; end: string; locked: boolean; run: { id: string; name: string } | null };
   people: (ProdPerson & { position: string })[];
+  signatures?: import("@/components/payroll/RekapSignatures").SignatureBox[];   // G43-3a: boxes under Cetak rekapan
   person: (ProdPerson & {
     position: string; entries: ProdEntry[]; days: PersonDay[]; summary: PersonSummary[]; total_amount?: string;
     fuel?: FuelFill[];                                            // G43-2a

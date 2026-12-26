@@ -30,6 +30,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         hint: "Jam masuk dan pulang, toleransi, shift malam." },
     ],
   },
+  {                                                                                            // G43-3b
+    title: "Karyawan",
+    cards: [
+      { href: "/dashboard/pengingat-kontrak", title: "Pengingat kontrak", icon: "calendar",
+        hint: "Ingatkan HR sebelum kontrak (PKWT) habis dan masa percobaan selesai; email mingguan." },
+    ],
+  },
   {
     title: "Aturan gaji",
     cards: [
