@@ -108,6 +108,12 @@ class Employee(TenantScopedModel):
     fingerprint_id     = models.CharField(max_length=30, blank=True, default="", db_index=True,
                                           verbose_name="ID Mesin Fingerprint")
     probation_end_date = models.DateField(null=True, blank=True, verbose_name="Tanggal Lolos Magang / Probation")
+    # G43-3a (26 Des 2026): the end of the current PKWT, and HR's decision about the masa percobaan (contract_rules.py).
+    # Both empty for everyone before; changed by HR on Karyawan or through «perlu diputuskan» (contracts.py).
+    contract_end_date  = models.DateField(null=True, blank=True, verbose_name="Kontrak sampai")
+    probation_result   = models.CharField(max_length=10, blank=True, default="", verbose_name="Hasil masa percobaan",
+                                          choices=[("", "Belum diputuskan"), ("passed", "Lolos"),
+                                                   ("failed", "Tidak lolos")])
 
     sites         = models.ManyToManyField(Site, blank=True, related_name="employees", verbose_name="Lokasi Kerja")
     default_site  = models.ForeignKey(Site, null=True, blank=True, on_delete=models.SET_NULL,
@@ -179,3 +185,71 @@ class EmployeeImportProfile(TenantScopedModel):
 
     def __str__(self):
         return f"Pilihan import {self.organization}"
+
+
+class ContractStep(TenantScopedModel):
+    """G43-3a (26 Des 2026): one decision HR made about a contract or a masa percobaan (contracts.py): extended,
+    made permanent, not extended, passed, not passed. `before` / `after` hold the employee fields the step changed, so
+    the latest step can be undone exactly. «Riwayat kontrak» is built from these (contract_rules.terms)."""
+    class Kind(models.TextChoices):
+        EXTEND           = "extend",           "Kontrak diperpanjang"
+        PERMANENT        = "permanent",        "Dijadikan karyawan tetap"
+        ENDED            = "ended",            "Kontrak tidak diperpanjang"
+        PROBATION_PASSED = "probation_passed", "Lolos masa percobaan"
+        PROBATION_FAILED = "probation_failed", "Tidak lolos masa percobaan"
+
+    id         = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee   = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="contract_steps")
+    kind       = models.CharField(max_length=20, choices=Kind.choices, verbose_name="Langkah")
+    start      = models.DateField(null=True, blank=True, verbose_name="Mulai")
+    end        = models.DateField(null=True, blank=True, verbose_name="Sampai")
+    note       = models.CharField(max_length=200, blank=True, default="", verbose_name="Catatan")
+    before     = models.JSONField(default=dict, blank=True)
+    after      = models.JSONField(default=dict, blank=True)
+    by         = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    by_name    = models.CharField(max_length=120, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Langkah kontrak"
+        ordering = ["created_at"]
+
+    def _resolve_organization(self):
+        return self.employee.organization if self.employee_id else None
+
+    def __str__(self):
+        return f"{self.employee} — {self.get_kind_display()}"
+
+
+class ContractReminderSettings(TenantScopedModel):
+    """G43-3a: the company's «Pengingat kontrak» (contract_rules.Rules as JSON: a new option needs no migration).
+    No row = off."""
+    id         = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    rules      = models.JSONField(default=dict, blank=True, verbose_name="Pengingat kontrak")
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Pengingat kontrak"
+        constraints = [models.UniqueConstraint(fields=["organization"], name="one_contract_reminder_settings_per_org")]
+
+    def __str__(self):
+        return f"Pengingat kontrak {self.organization}"
+
+
+class ReminderEmail(TenantScopedModel):
+    """G43-3a: an e-mail «Pengingat kontrak» that went out, by key (contract_rules.weekly_key / urgent_key), so the
+    scheduled run (manage.py send_reminders, every 15 minutes) never sends the same reminder twice."""
+    id         = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    key        = models.CharField(max_length=120, verbose_name="Kunci")
+    recipients = models.PositiveSmallIntegerField(default=0, verbose_name="Penerima")
+    sent_at    = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Email pengingat"
+        constraints = [models.UniqueConstraint(fields=["organization", "key"], name="one_reminder_email_per_key")]
+
+    def __str__(self):
+        return self.key

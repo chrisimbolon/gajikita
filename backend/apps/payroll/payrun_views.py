@@ -117,6 +117,13 @@ class SettingsSerializer(serializers.ModelSerializer):
         except PhoneSlipError as e:
             raise serializers.ValidationError(str(e))
 
+    def validate_rekap_signatures(self, v):                                            # G43-3a
+        from .rekap_signatures import SignatureError, parse
+        try:
+            return parse(v)
+        except SignatureError as e:
+            raise serializers.ValidationError(str(e))
+
     def validate_kasbon_requests(self, v):                                             # G29-1
         from .kasbon_rules import KasbonRuleError, parse
         try:

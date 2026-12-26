@@ -216,7 +216,9 @@ jobs:
           ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} "
             chmod +x $APP_DIR/deploy/*.sh &&
             install -m 644 $APP_DIR/deploy/seegaji-backup.cron /etc/cron.d/seegaji-backup &&
-            echo '✅ /etc/cron.d/seegaji-backup installed'"
+            echo '✅ /etc/cron.d/seegaji-backup installed' &&
+            install -m 644 $APP_DIR/deploy/seegaji-reminders.cron /etc/cron.d/seegaji-reminders &&
+            echo '✅ /etc/cron.d/seegaji-reminders installed'"
 
       # ── 10. Health check + Caddy reload (always; fails the run on any problem)
       - name: Health check and Caddy reload

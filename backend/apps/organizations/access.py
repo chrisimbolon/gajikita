@@ -90,6 +90,7 @@ URL_AREAS = {
     "hr-employees": {"GET": "karyawan_daftar", "*": "karyawan_detail"},
     "hr-employee": "karyawan_detail", "hr-employee-pin-email": "karyawan_detail",
     "hr-employees-bulk-atasan": "karyawan_detail", "hr-employee-machine-ids": "karyawan_detail",
+    "hr-contracts": {"GET": "karyawan_detail"},   # G43-3a: the list «perlu diputuskan»: reading only; deciding is HR
     # Produksi (rupiah stripped for every staff role)
     "hr-production": "produksi", "hr-production-day": "produksi", "hr-production-entry": "produksi",
     "hr-production-person": "produksi", "hr-production-day-fix": "produksi",                           # G43-1a

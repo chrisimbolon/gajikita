@@ -138,6 +138,19 @@ def workbook(payload, money=True):
             ws.append(["Gaji bersih di payroll (semua baris slip)", "", "", Decimal(pay["net_amount"])])
             ws.cell(ws.max_row, 1).font = ws.cell(ws.max_row, 4).font = Font(bold=True)
             ws.cell(ws.max_row, 4).number_format = "#,##0"
+    boxes = payload.get("signatures") or []                                               # G43-3a
+    if boxes:
+        ws.append([])
+        ws.append([])
+        cols = [1, 3, 4, 7][:len(boxes)] if len(boxes) > 2 else [1, 4][:len(boxes)]
+        for line in ("title", None, None, "name", "role"):
+            row = [""] * 8
+            for c, b in zip(cols, boxes):
+                row[c - 1] = (b[line] or ("(......................)" if line == "name" else "")) if line else ""
+            ws.append(row)
+            if line == "name":
+                for c in cols:
+                    ws.cell(ws.max_row, c).font = Font(bold=True)
     for col, w in zip("ABCDEFGH", (13, 20, 40, 20, 12, 12, 34, 22)):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A5"

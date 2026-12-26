@@ -147,6 +147,8 @@ class PayrollSettings(TenantScopedModel):
     slip_signer       = models.CharField(max_length=60, blank=True, default="HRD", verbose_name="Penanda tangan slip")
     # G42 (24 Des 2026): the slip on the worker's phone (phone_slip.py): on/off, when it shows, from which month
     phone_slips       = models.JSONField(default=dict, blank=True, verbose_name="Slip gaji di HP")
+    # G43-3a (26 Des 2026): the signature boxes under «Cetak rekapan» (rekap_signatures.py); empty = none, as before
+    rekap_signatures  = models.JSONField(default=list, blank=True, verbose_name="Tanda tangan rekapan")
     updated_at        = models.DateTimeField(auto_now=True)
 
     class Meta:

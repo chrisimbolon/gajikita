@@ -92,7 +92,13 @@ def soon(org, today):
     last = today + timedelta(days=SOON_DAYS)
     people = Employee.objects.filter(organization=org, status=Employee.Status.ACTIVE)
     rows = [{"kind": "probation", "name": e.full_name, "date": e.probation_end_date.isoformat()}
-            for e in people.filter(probation_end_date__gte=today, probation_end_date__lte=last)]
+            for e in people.filter(probation_end_date__gte=today, probation_end_date__lte=last,
+                                   probation_result="")]                      # G43-3a: not once decided
+    from apps.employees.contracts import rules_of                            # G43-3a: kontrak habis, when switched on
+    if rules_of(org).enabled:
+        rows += [{"kind": "contract", "name": e.full_name, "date": e.contract_end_date.isoformat()}
+                 for e in people.filter(employment_type=Employee.EmploymentType.PKWT, end_date__isnull=True,
+                                        contract_end_date__gte=today, contract_end_date__lte=last)]
     rows += [{"kind": "leaving", "name": e.full_name, "date": e.end_date.isoformat()}
              for e in people.filter(end_date__gte=today, end_date__lte=last)]
     return sorted(rows, key=lambda r: (r["date"], r["name"]))

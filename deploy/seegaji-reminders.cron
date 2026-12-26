@@ -1,0 +1,6 @@
+# SeeGaji «Pengingat kontrak» e-mails (G43-3a) — installed by .github/workflows/deploy.yml, do not edit on the server.
+# Every 15 minutes; the command sends each reminder once (it is safe to run again), only for companies that switched
+# it on in Pengaturan → Pengingat kontrak, and only from the hour they chose (Asia/Jakarta, inside the container).
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/15 * * * * root docker exec seegaji_backend python manage.py send_reminders >> /var/log/seegaji-reminders.log 2>&1

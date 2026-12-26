@@ -823,6 +823,12 @@ def person_choices(org, rates, start, end):
     return list(Employee.objects.filter(organization=org, pk__in=list(ids)).order_by("full_name"))
 
 
+def signatures_of(cfg):
+    """G43-3a: the boxes under «Cetak rekapan» and its Excel (rekap_signatures.py); [] = none."""
+    from .rekap_signatures import safe
+    return safe(getattr(cfg, "rekap_signatures", None))
+
+
 def person_payload(org, cfg, emp, start, end):
     """Every entry of one person in the period with what each date counts, a summary per rate, and his payroll line.
     Money keys (rate, amount, net_amount, loan_deduction) are stripped for staff roles by NoMoneyForStaff."""
@@ -832,7 +838,8 @@ def person_payload(org, cfg, emp, start, end):
     choices = person_choices(org, rates, start, end)
     out = {"success": True, "period": {"start": start.isoformat(), "end": end.isoformat(), "locked": locked,
                                        "run": {"id": str(run.id), "name": run.name} if run else None},
-           "people": [{**_emp(e), "position": e.position} for e in choices], "person": None}
+           "people": [{**_emp(e), "position": e.position} for e in choices], "person": None,
+           "signatures": signatures_of(cfg)}                                             # G43-3a
     if emp is None:
         return out
     eid = str(emp.pk)

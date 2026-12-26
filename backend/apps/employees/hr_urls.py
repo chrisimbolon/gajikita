@@ -35,6 +35,7 @@ from apps.leave.half_day import HalfDayCancelView, HalfDayView                  
 from apps.leave.waiting import HrLeaveWaitingView                                          # G34-2
 
 from .hr_views import EmployeeDetailView, EmployeeListView, EmployeeLoginView, EmployeePinEmailView   # G31-1
+from .contract_views import ContractDecideView, ContractsDueView, ContractSettingsView            # G43-3a
 from .bulk_views import BulkAtasanView, BulkPhoneLoginView                                  # G25-0
 from apps.attendance.settings_views import AttendanceSettingsView                          # G25-0
 from .import_views import EmployeeImportView, EmployeeTemplateView
@@ -69,6 +70,9 @@ urlpatterns = [
     path("production/day-fix/",       HrProductionDayFixView.as_view(), name="hr-production-day-fix"),   # G43-1a
     path("production/fuel/",          HrFuelView.as_view(),             name="hr-production-fuel"),      # G43-2a
     path("production/fuel/<uuid:pk>/", HrFuelDeleteView.as_view(),      name="hr-production-fuel-entry"),
+    path("contracts/",                ContractsDueView.as_view(),       name="hr-contracts"),            # G43-3a
+    path("contracts/settings/",       ContractSettingsView.as_view(),   name="hr-contract-settings"),
+    path("contracts/<uuid:pk>/",      ContractDecideView.as_view(),     name="hr-contract-decide"),
     path("production/<uuid:pk>/",     HrProductionDeleteView.as_view(), name="hr-production-entry"),
     path("employees/<uuid:pk>/",      EmployeeDetailView.as_view(), name="hr-employee"),
     path("employees/<uuid:pk>/login/", EmployeeLoginView.as_view(), name="hr-employee-login"),

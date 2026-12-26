@@ -29,7 +29,7 @@ class TemplateRoundTripTests(SimpleTestCase):
         ])
         header, rows, first = read_table("karyawan.xlsx", data)
         items, columns = parse_rows(header, rows, first + 1)
-        self.assertEqual(len(columns), 26)                                  # G12d: + Uang Makan
+        self.assertEqual(len(columns), 27)                                  # G12d: + Uang Makan; G43-3a: + Kontrak Sampai
         self.assertEqual(items[-1]["values"]["meal_rule"], "late_out")
         hint, ex1, ex2, real = items
         self.assertEqual((hint["skip"], ex1["skip"], ex2["skip"]),

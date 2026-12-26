@@ -52,6 +52,8 @@ TEMPLATE_COLUMNS = [
     ("site", "Lokasi Utama", False, "Nama lokasi persis seperti di GajiKita"),
     ("mandor", "No. Karyawan Atasan / Mandor", False, "Untuk persetujuan cuti"),
     ("meal_rule", "Uang Makan", False, "Kosong = ikut pengaturan perusahaan"),                 # G12d
+    # G43-3a: LAST, so every older column keeps its place (files are read by title, but people copy by position)
+    ("contract_end_date", "Kontrak Sampai (PKWT)", False, "Tanggal habis kontrak; kosong untuk karyawan tetap"),
 ]
 LABELS = {f: title for f, title, _, _ in TEMPLATE_COLUMNS}
 REQUIRED_NEW = [f for f, _, req, _ in TEMPLATE_COLUMNS if req]
@@ -68,6 +70,8 @@ ALIASES = {
     "join_date": ["tanggalmasuk", "tglmasuk", "joindate", "mulaikerja", "tanggalbergabung"],
     "probation_end_date": ["tanggallolosmagangprobation", "tgllolosmagang", "lolosmagang", "akhirprobation", "tanggallolosmagang"],
     "end_date": ["tanggalkeluar", "tglkeluar", "enddate", "tanggalresign"],
+    "contract_end_date": ["kontraksampaipkwt", "kontraksampai", "akhirkontrak", "tanggalakhirkontrak", "tglakhirkontrak",
+                          "habiskontrak", "tanggalhabiskontrak", "kontrakberakhir", "masaberlakukontrak", "endofcontract"],
     "employment_type": ["jenishubungankerja", "hubungankerja", "statushubungankerja", "statuskaryawan", "statuskerja",
                         "jeniskaryawan", "statuspegawai"],
     "pay_type": ["jenisupah", "sistemupah"],
@@ -276,6 +280,7 @@ CLEANERS = {
     "nik": to_digits, "bank_account_no": to_digits, "bpjs_tk_no": to_digits, "bpjs_kesehatan_no": to_digits,
     "npwp": lambda v: re.sub(r"[^\d]", "", to_text(v)),
     "phone": to_phone, "join_date": to_date, "probation_end_date": to_date, "end_date": to_date,
+    "contract_end_date": to_date,                                                                    # G43-3a
     "base_rate": to_money, "fixed_allowance": to_money, "overtime_eligible": to_bool, "bpjs_tk_enrolled": to_bool,
     "ptkp_status": to_ptkp, "employment_type": to_choice(EMPLOYMENT, "Jenis hubungan kerja"),
     "pay_type": to_choice(PAY, "Jenis upah"),
@@ -307,6 +312,12 @@ def parse_row(cells, columns):
         warnings.append(f"NIK {len(values['nik'])} digit (biasanya 16)")
     if values.get("end_date") and values.get("join_date") and values["end_date"] < values["join_date"]:
         errors.append("Tanggal keluar sebelum tanggal masuk")
+    if values.get("contract_end_date"):                                                          # G43-3a
+        if values.get("join_date") and values["contract_end_date"] < values["join_date"]:
+            errors.append("Kontrak sampai sebelum tanggal masuk")
+        elif values.get("employment_type") and values["employment_type"] != "pkwt":
+            values.pop("contract_end_date")
+            warnings.append("Kontrak sampai hanya untuk PKWT (kontrak); tanggalnya tidak disimpan")
     return values, errors, warnings
 
 

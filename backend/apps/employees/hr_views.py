@@ -45,6 +45,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
     login_locked = serializers.SerializerMethodField()
     machine_ids = serializers.SerializerMethodField()          # G12f.1a: IDs on the other fingerprint machines
     attendance_exempt = serializers.SerializerMethodField()    # G12i: the "tidak wajib absen" period covering today
+    contract = serializers.SerializerMethodField()             # G43-3a: «Riwayat kontrak», law warnings, undo
 
     class Meta:
         model = Employee
@@ -56,8 +57,10 @@ class EmployeeSerializer(serializers.ModelSerializer):
             "status", "login_phone", "must_change_pin", "has_login", "login_locked", "machine_ids", "created_at",
             "attendance_exempt",
             "email", "pin_expires_at",                                                                  # G31-1
+            "contract_end_date", "probation_result", "contract",                                         # G43-3a
         ]
-        read_only_fields = ["id", "login_phone", "must_change_pin", "created_at", "pin_expires_at"]
+        read_only_fields = ["id", "login_phone", "must_change_pin", "created_at", "pin_expires_at",
+                            "probation_result"]                       # G43-3a: decided through /contracts/
 
     def validate_email(self, value):                                                               # G31-1
         value = (value or "").strip().lower()
@@ -82,6 +85,10 @@ class EmployeeSerializer(serializers.ModelSerializer):
     def get_machine_ids(self, obj):
         return [{"machine": str(r.machine_id), "machine_name": r.machine.name, "fingerprint_id": r.fingerprint_id}
                 for r in obj.machine_ids.all()]
+
+    def get_contract(self, obj):                                                     # G43-3a
+        from .contracts import info
+        return info(obj) if obj.pk else None
 
     def get_attendance_exempt(self, obj):
         from apps.attendance.exemption_views import current_exemption
@@ -131,7 +138,20 @@ class EmployeeSerializer(serializers.ModelSerializer):
         end, start = attrs.get("end_date"), attrs.get("join_date", getattr(self.instance, "join_date", None))
         if end and start and end < start:
             raise serializers.ValidationError({"end_date": "Tanggal keluar tidak boleh sebelum tanggal masuk."})
+        # G43-3a: «Kontrak sampai» belongs to a PKWT only; switching to another type empties it (the history stays)
+        kind = attrs.get("employment_type", getattr(self.instance, "employment_type", Employee.EmploymentType.PKWTT))
+        if kind != Employee.EmploymentType.PKWT:
+            if "contract_end_date" in attrs or getattr(self.instance, "contract_end_date", None):
+                attrs["contract_end_date"] = None
+        elif attrs.get("contract_end_date") and start and attrs["contract_end_date"] < start:
+            raise serializers.ValidationError({"contract_end_date": "Kontrak sampai tidak boleh sebelum tanggal masuk."})
         return attrs
+
+    def update(self, instance, validated_data):
+        # G43-3a: a new «Masa percobaan sampai» is a new masa percobaan: the old decision no longer applies
+        if "probation_end_date" in validated_data and validated_data["probation_end_date"] != instance.probation_end_date:
+            instance.probation_result = ""
+        return super().update(instance, validated_data)
 
 
 # ── G38-1: what Staf HR sees and may change ──
@@ -140,8 +160,10 @@ STAFF_FIELDS = [
     "phone", "fingerprint_id", "probation_end_date", "sites", "default_site", "default_shift", "mandor",
     "status", "login_phone", "must_change_pin", "has_login", "login_locked", "machine_ids", "created_at",
     "attendance_exempt", "email", "pin_expires_at", "pay_missing",
+    "contract_end_date", "probation_result", "contract",                                         # G43-3a
 ]
-STAFF_READ_ONLY = ["end_date", "status", "email"]          # leaving and the PIN e-mail are HR's
+STAFF_READ_ONLY = ["end_date", "status", "email",          # leaving and the PIN e-mail are HR's
+                   "contract_end_date", "probation_result", "contract"]   # G43-3a: contracts are decided by HR
 
 
 class StaffEmployeeSerializer(EmployeeSerializer):
@@ -155,6 +177,15 @@ class StaffEmployeeSerializer(EmployeeSerializer):
     def get_pay_missing(self, obj):
         return not obj.base_rate
 
+    def validate(self, attrs):
+        # G43-3a: making a contract worker permanent (which empties «Kontrak sampai») is HR's decision
+        kind = attrs.get("employment_type")
+        if (self.instance is not None and kind and kind != self.instance.employment_type
+                and self.instance.employment_type == Employee.EmploymentType.PKWT):
+            raise serializers.ValidationError({"employment_type": "Status karyawan kontrak diubah oleh HR "
+                                                                  "(Ringkasan → kontrak: Jadikan tetap)."})
+        return super().validate(attrs)
+
     def get_email(self, obj):
         from .pin_email import mask_email
         return mask_email(obj.email) if obj.email else ""
@@ -163,7 +194,8 @@ class StaffEmployeeSerializer(EmployeeSerializer):
 # G39-0: with «Detail karyawan: Tidak» the list keeps what other pages need (name, No., site, shift, login state) and
 # empties the personal fields; empty, not missing, so every page that reads them keeps working.
 PERSONAL = ("phone", "email", "gender", "position", "fingerprint_id", "machine_ids", "login_phone",
-            "probation_end_date", "pin_expires_at")
+            "probation_end_date", "pin_expires_at",
+            "contract_end_date", "probation_result", "contract")                                  # G43-3a
 
 
 def _list_only(row):
@@ -190,8 +222,8 @@ def _staff_writes(request):
         return Response({"success": False, "message": "Staf HR tidak bisa menjadikan dirinya atasan orang lain. Minta HR."},
                         status=status.HTTP_403_FORBIDDEN)
     if extra:
-        return Response({"success": False, "message": "Staf HR tidak bisa mengubah upah, bank, BPJS, pajak, email "
-                                                      "atau status keluar. Minta HR.", "fields": extra},
+        return Response({"success": False, "message": "Staf HR tidak bisa mengubah upah, bank, BPJS, pajak, email, "
+                                                      "kontrak atau status keluar. Minta HR.", "fields": extra},
                         status=status.HTTP_403_FORBIDDEN)
     return None
 
@@ -199,7 +231,8 @@ def _staff_writes(request):
 def _employees(org):
     return (Employee.objects.filter(organization=org)
             .select_related("default_site", "default_shift")
-            .prefetch_related("sites", "machine_ids__machine", "attendance_exemptions"))           # G12i
+            .prefetch_related("sites", "machine_ids__machine", "attendance_exemptions",           # G12i
+                              "contract_steps"))                                                  # G43-3a
 
 
 class EmployeeListView(APIView):
