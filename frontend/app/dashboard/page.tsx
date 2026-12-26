@@ -9,6 +9,7 @@
 import { StatusPill } from "@/components/DayPanel";
 import PhoneHome from "@/components/PhoneHome";
 import SetupCard from "@/components/SetupCard";
+import { ContractsCard } from "@/components/Contracts";                             // G43-3b
 import { minutesText } from "@/lib/api/attendance";
 import { Summary, dashboardApi } from "@/lib/api/dashboard";
 import { readErrors } from "@/lib/api/hr";
@@ -123,6 +124,8 @@ function RingkasanLaptop({ staff }: { staff: boolean }) {
               <ChevronRight size={18} style={{ color: "var(--steel)" }} />
             </Link>
           )}
+
+          <ContractsCard />                                                {/* G43-3b: only when switched on */}
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 12 }}>
             {stats.map((s) => (
