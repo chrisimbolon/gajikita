@@ -148,7 +148,7 @@ export default function PhoneHome() {
             <div key={`${s.kind}-${s.name}-${s.date}`} style={{ ...line, minHeight: 42 }}>
               <span style={{ flexGrow: 1 }}>
                 <b style={{ display: "block", fontWeight: 600 }}>{s.name}</b>
-                <span style={quiet}>{s.kind === "probation" ? "masa magang selesai" : "hari terakhir bekerja"}</span>
+                <span style={quiet}>{s.kind === "probation" ? "masa percobaan selesai" : s.kind === "contract" ? "kontrak habis" : "hari terakhir bekerja"}</span>
               </span>
               <b>{shortDate(s.date)}</b>
             </div>

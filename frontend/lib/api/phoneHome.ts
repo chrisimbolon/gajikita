@@ -21,7 +21,7 @@ export interface PhoneHomeData {
     earlier_draft: string | null;                                     // "Payroll November 2026", not locked yet
   };
   off_today: { total: number; rows: { name: string; label: string }[] };
-  soon: { kind: "probation" | "leaving"; name: string; date: string }[];
+  soon: { kind: "probation" | "leaving" | "contract"; name: string; date: string }[];   // G43-3a: contract
 }
 
 export const phoneHomeApi = {
