@@ -13,6 +13,7 @@ import { todayISO } from "@/lib/format";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import KasbonSettings from "@/components/KasbonSettings";                                    // G29-3
 import { AskTool, BagiHasilOptions, DaftarColumn, OwnRates, PerDayOptions, WorkdaySources } from "@/components/payroll/DailyRateOptions";   // G43-1b, G43-2b
+import RekapSignatures from "@/components/payroll/RekapSignatures";                                                   // G43-3b
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -513,7 +514,7 @@ export default function PayrollSettingsPage() {
               <select className="input" value={r.source ?? "manual"} style={{ width: 235 }} aria-label="Diisi lewat"
                       onChange={(e) => setSource(i, e.target.value as NonNullable<PieceRateRow["source"]>)}>
                 <option value="manual">Diisi HR di Item manual</option>
-                <option value="produksi">Dicatat per hari (HR / operator)</option>
+                <option value="produksi">Dicatat per hari</option>
                 <option value="hari_kerja">Hari kerja dari catatan harian</option>
                 <option value="bagi_hasil">Bagi hasil kendaraan (ongkos − solar)</option>
               </select>
@@ -567,6 +568,12 @@ export default function PayrollSettingsPage() {
             dihitung sendiri dari tanggal yang punya catatan (mis. uang makan per hari kerja).
           </div>
           {err("piece_rates")}
+          {pieceRates.some((r) => r.source === "produksi" || r.source === "bagi_hasil" || r.source === "hari_kerja") && (
+            <>
+              <RekapSignatures value={form.rekap_signatures} onChange={(v) => set("rekap_signatures", v)} />   {/* G43-3b */}
+              {err("rekap_signatures")}
+            </>
+          )}
         </div>
       </Section>
 
