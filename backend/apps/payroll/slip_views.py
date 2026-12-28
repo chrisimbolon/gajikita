@@ -18,7 +18,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.leave.services import annual_balance
+from apps.leave.services import slip_left                                              # G45-1
 from apps.organizations.logo import data_url
 from apps.organizations.permissions import IsCompanyHR
 
@@ -43,7 +43,6 @@ def _run(request, pk):
 def slip_line(run, line):
     """One printed slip (G42: the phone shows exactly the same)."""
     emp = line.employee
-    leave = annual_balance(emp, run.period_end)
     result = line.result or {}
     return {
         "line_id": str(line.id),
@@ -52,7 +51,7 @@ def slip_line(run, line):
         "deductions": result.get("deductions", []),
         "gross": _money(line.gross), "deductions_total": _money(line.deductions), "net": _money(line.net),
         "loan_balance": _money(line.loan_balance) if line.loan_balance is not None else None,
-        "leave_left": leave["left"] if leave["entitled"] else None,
+        "leave_left": slip_left(emp, run.period_end, run.pay_date),                          # G45-1
         "company_tax": _money(sum((Decimal(str(x.get("amount") or 0)) for x in result.get("employer", [])
                                   if x.get("code") == "pph21_company"), Decimal("0"))),          # G23-2
     }

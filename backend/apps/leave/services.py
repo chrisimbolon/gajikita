@@ -241,6 +241,35 @@ def annual_balance(employee, on_date, end=None):
     }
 
 
+def slip_left(employee, period_end, pay_date=None):
+    """
+    G45-1 (28 Des 2026): "SISA CUTI" on a slip: the days left on the last day of the period, or None ("-") for someone
+    who has no cuti tahunan yet (under 12 months, or a year with istirahat panjang).
+    «Mulai dari 0»: when the company's first rule has started by the day the slip is PAID, the days from before the rule
+    no longer exist, so the slip says 0, whenever HR saved the rule (DKCB: period until 25 Des, rule from 26 Des, paid
+    5 Jan = 0). Slips paid before the rule keep the balance they had. Someone who left before the rule started keeps his
+    days: they did not lapse, they belong to his hak akhir. Reading only: no balance changes here.
+    """
+    b = annual_balance(employee, period_end)
+    if b["mode"] == "jar":                                                  # the rule itself already counts
+        return b["left"] if b["entitled"] else None
+    if b["long_rest_year"] or not b["earned"]:
+        return None
+    return 0 if _lapsed_by(employee, period_end, pay_date) else b["left"]
+
+
+def _lapsed_by(employee, period_end, pay_date):
+    r = AnnualLeaveRule.objects.filter(organization_id=employee.organization_id).order_by("start").first()
+    if r is None or r.opening != AnnualLeaveRule.Opening.ZERO:
+        return False
+    from .annual import begin
+    from .annual_book import to_rule
+    first = begin(to_rule(r))
+    if employee.end_date and employee.end_date < first:
+        return False
+    return first <= max(pay_date or period_end, period_end)
+
+
 def _from_date(employee, on_date):
     """G41b: 12 months after he joined; when the company's coming rule gives a new worker 1 day a month after that,
     the first such day (26 Sep 2027 for 3 Sep 2026, not 3 Sep 2027), so the phone says the same before and after

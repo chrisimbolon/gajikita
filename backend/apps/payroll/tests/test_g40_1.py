@@ -31,8 +31,14 @@ HEAD = ["No", "Nama", "Posisi", "Join Date", "Basic Salary", "Sisa Pinjaman Lama
 SALARY = 7654321                                    # in the book and in another sheet: must never come back
 
 
+_BOOKS = {}
+
+
 def xlsx(sheets):
-    """sheets: [(title, rows)] -> .xlsx bytes"""
+    """sheets: [(title, rows)] -> .xlsx bytes. G45-1a: the same sheets always give the same bytes (Excel stamps the
+    time inside a file, so building one twice around a new second gave another checksum: "File ini berbeda")."""
+    if repr(sheets) in _BOOKS:
+        return _BOOKS[repr(sheets)]
     wb = Workbook()
     wb.remove(wb.active)
     for title, rows in sheets:
@@ -41,7 +47,8 @@ def xlsx(sheets):
             ws.append(r)
     buf = io.BytesIO()
     wb.save(buf)
-    return buf.getvalue()
+    _BOOKS[repr(sheets)] = buf.getvalue()
+    return _BOOKS[repr(sheets)]
 
 
 def dkcb(month_title, people):
