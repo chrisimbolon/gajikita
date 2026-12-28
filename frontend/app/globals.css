@@ -441,6 +441,45 @@ a.side-link:hover { background: rgba(255, 255, 255, 0.07); }
   box-shadow: inset 0 1px 0 #E6EDF2;
 }
 
+/* G45-2b: a page with a wide table may use the whole window (the dashboard's <main> is 1100px otherwise). */
+main:has(> * .page-wide), main:has(> .page-wide) { max-width: 1760px !important; }
+
+/* G45-2b: «Isi sekaligus → Isi di tabel» (components/production/BulkTable.tsx): cells you type in, like a spreadsheet. */
+.bulk { border: 1px solid #D5E0E8; border-radius: 10px; max-height: 62vh; }
+.bulk table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.bulk th { text-align: left; font-size: 12px; font-weight: 700; color: var(--steel); padding: 8px 9px; white-space: nowrap; }
+.bulk td { border-right: 1px solid #E6EDF2; border-bottom: 1px solid #E6EDF2; padding: 0; font-size: 13.5px; vertical-align: middle; }
+.bulk td.off { background: #F1F5F8; }
+.bulk td.no { text-align: center; color: var(--steel); font-size: 12px; }
+.bulk td.no button { background: none; border: none; color: var(--steel); padding: 7px; line-height: 0; }
+.bulk td.no button:hover { color: var(--danger); }
+.bulk td input, .bulk td select {
+  width: 100%; height: 36px; border: none; background: transparent; padding: 0 8px; font-size: 13.5px; color: var(--ink); outline: none;
+}
+.bulk td input:focus, .bulk td select:focus { box-shadow: inset 0 0 0 2px var(--action); border-radius: 3px; background: #FFFFFF; }
+.bulk td.bad { background: var(--danger-light); }
+.bulk .hint { padding: 0 8px 5px; font-size: 12px; color: var(--danger); }
+.bulk .qty { display: flex; align-items: center; }
+.bulk .qty input { text-align: right; min-width: 0; }
+.bulk .qty i { font-style: normal; font-size: 12px; color: var(--steel); padding-right: 8px; white-space: nowrap; }
+.bulk td.got { padding: 0 9px; white-space: nowrap; }
+/* what a row gives stays in sight when the table is wider than the window */
+.bulk th.stay, .bulk td.stay { position: sticky; right: 0; z-index: 1; }
+.bulk th.stay.sum, .bulk td.stay.sum { right: 34px; box-shadow: -1px 0 0 #D5E0E8; }
+.bulk td.stay { background: #FAFCFD; }
+.bulk thead th.stay { z-index: 3; background: #FFFFFF; }
+@media (max-width: 760px) { .bulk th.stay, .bulk td.stay, .bulk th.stay.sum, .bulk td.stay.sum { right: auto; box-shadow: none; } }
+.bulk td.got b { display: block; font-size: 13px; color: var(--workshop); }
+.bulk td.got b.half { color: var(--hazard-dark); }
+.bulk td.got span { font-size: 12px; color: var(--steel); }
+.bulk tr.under td { background: #FFFDF6; padding: 6px 9px; font-size: 13px; }
+.bulk tr.under input.reason { width: 380px; border: 1px solid #D5E0E8; border-radius: 6px; background: #FFFFFF; }
+.bulk .err { color: var(--danger); font-weight: 600; }
+.btn-ghost.tiny { padding: 4px 11px; font-size: 12.5px; margin-left: 4px; }
+.btn-ghost.tiny[aria-pressed="true"] { background: var(--midnight); color: #FFFFFF; border-color: var(--midnight); }
+.data-table.slim th { padding: 8px 10px; }
+.data-table.slim td { padding: 8px 10px; font-size: 13.5px; }
+
 /* Icons sit in the text line. Tailwind's base styles make every svg a block,
    which pushed icons onto their own line (e.g. the pin on the Absen page). */
 svg.lucide {

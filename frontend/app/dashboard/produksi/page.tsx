@@ -7,10 +7,13 @@
 // G43-1b (24 Des 2026): two views. «Per jenis» (this page as before; a «Jadi hari» rate shows what was entered and
 // what is paid: 21 trip -> 7,5 hari; a rate that asks the vehicle / machine is entered one by one) and «Per
 // karyawan» (components/ProductionPerson.tsx: one person's rekapan, HR's count per date, print and Excel).
+// G45-2b (28 Des 2026): a third view, «Isi sekaligus» (components/production/BulkFill.tsx): the whole period from a
+// table or an Excel; only for who may change Produksi, on the full width of the page.
 // =============================================================================
 import ProductionDayGrid from "@/components/ProductionDayGrid";                            // G26-3
 import ProductionEntryForm from "@/components/ProductionEntryForm";
 import ProductionPerson from "@/components/ProductionPerson";                              // G43-1b
+import BulkFill from "@/components/production/BulkFill";                                   // G45-2b
 import { readErrors } from "@/lib/api/hr";
 import { periodText } from "@/lib/api/leave";
 import { DayBody, EntryBody, HrJenis, HrProduction, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
@@ -30,7 +33,7 @@ export default function ProduksiHrPage() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);         // "<code>|day" or "<code>|one": the form open
-  const [view, setView] = useState<"jenis" | "person">("jenis");     // G43-1b
+  const [view, setView] = useState<"jenis" | "person" | "bulk">("jenis");     // G43-1b, G45-2b
 
   const load = useCallback(async (m: string) => {
     try {
@@ -153,7 +156,7 @@ export default function ProduksiHrPage() {
   };
 
   return (
-    <div style={{ maxWidth: 980 }}>
+    <div className={view === "bulk" ? "page-wide" : undefined} style={{ maxWidth: view === "bulk" ? undefined : 980 }}>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div>
           <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Produksi</h1>
@@ -184,9 +187,12 @@ export default function ProduksiHrPage() {
       <div className="no-print" style={{ display: "flex", gap: 6, marginBottom: 12 }}>                {/* G43-1b */}
         <button className={view === "jenis" ? "btn-rust" : "btn-ghost"} onClick={() => setView("jenis")}>Per jenis</button>
         <button className={view === "person" ? "btn-rust" : "btn-ghost"} onClick={() => setView("person")}>Per karyawan</button>
+        {!ro && <button className={view === "bulk" ? "btn-rust" : "btn-ghost"} onClick={() => setView("bulk")}>Isi sekaligus</button>}   {/* G45-2b */}
       </div>
 
-      {view === "person" ? (
+      {view === "bulk" && !ro ? (
+        <BulkFill key={month} month={month} staff={staff} onChanged={() => load(month)} onMonth={setMonth} />
+      ) : view === "person" ? (
         <ProductionPerson key={month} month={month} ro={ro} onChanged={() => load(month)} />
       ) : data.jenis.length === 0 ? (
         <div className="card">
