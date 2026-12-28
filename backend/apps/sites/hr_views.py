@@ -15,15 +15,51 @@ Everything is filtered by request.hr_org (see apps/organizations/permissions.py)
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.audit import record_audit                                                  # G45-3a
+from apps.core.changes import differences, labels_text, snapshot
 from apps.organizations.permissions import IsCompanyHR, IsCompanyStaffRead   # G38-1
 
 from .models import Shift, Site, SiteLocation
+
+
+# G45-3a: what the change log says about a location and a shift (a moved pin or another start time moves the absensi)
+SITE_LOGGED = {"name": "Nama", "kind": "Jenis", "project_code": "Kode proyek", "is_active": "Aktif"}
+SHIFT_LOGGED = {"name": "Nama", "start_time": "Jam mulai", "end_time": "Jam selesai", "saturday_end_time": "Sabtu selesai jam",
+                "grace_minutes": "Toleransi terlambat (menit)", "working_days": "Hari kerja", "is_active": "Aktif"}
+
+
+def _log(request, what, action, target, **more):
+    record_audit(organization=request.hr_org, actor=request.user, action=action, target=target, summary=what, **more)
+
+
+def _save_logged(request, ser, fields, word, action):
+    """Save an edit and write what changed, together."""
+    with transaction.atomic():
+        was = snapshot(ser.instance, fields)
+        obj = ser.save()
+        changes = differences(was, snapshot(obj, fields), fields)
+        if changes:
+            _log(request, f"{word} {obj.name}: {labels_text(changes)}", action, obj, changes=changes)
+    return obj
+
+
+def _pin_text(loc):
+    return "(belum ada)" if loc is None else f"{loc.latitude:.6f}, {loc.longitude:.6f} · radius {loc.radius_m} m"
+
+
+def _move_pin(request, site, d):
+    with transaction.atomic():
+        was = _pin_text(site.location_at())
+        site.move_pin(_six(d["latitude"]), _six(d["longitude"]), radius_m=d.get("radius_m"))
+        _log(request, f"Lokasi {site.name}: titik absen {'dipasang' if was.startswith('(') else 'dipindah'}", "site.pin", site,
+             changes=[{"key": "pin", "label": "Titik & radius", "before": was, "after": _pin_text(site.location_at())}])
 
 
 def _loc(loc):
@@ -84,10 +120,11 @@ class SiteListView(APIView):
         if request.data.get("latitude") not in (None, "") and request.data.get("longitude") not in (None, ""):
             pin = PinSerializer(data=request.data)
             pin.is_valid(raise_exception=True)
-        site = ser.save(organization=request.hr_org)
-        if pin is not None:
-            d = pin.validated_data
-            site.move_pin(_six(d["latitude"]), _six(d["longitude"]), radius_m=d.get("radius_m"))
+        with transaction.atomic():                                                          # G45-3a
+            site = ser.save(organization=request.hr_org)
+            _log(request, f"Lokasi {site.name} ditambah", "site.add", site)
+            if pin is not None:
+                _move_pin(request, site, pin.validated_data)
         return Response({"success": True, "site": SiteSerializer(site, context={"org": request.hr_org}).data},
                         status=status.HTTP_201_CREATED)
 
@@ -110,7 +147,7 @@ class SiteDetailView(APIView):
         site = self._site(request, pk)
         ser = SiteSerializer(site, data=request.data, partial=True, context={"org": request.hr_org})
         ser.is_valid(raise_exception=True)
-        ser.save()
+        _save_logged(request, ser, SITE_LOGGED, "Lokasi", "site.edit")
         return Response({"success": True, "site": self._payload(request, site)})
 
 
@@ -123,7 +160,7 @@ class SitePinView(APIView):
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
         try:
-            site.move_pin(_six(d["latitude"]), _six(d["longitude"]), radius_m=d.get("radius_m"))
+            _move_pin(request, site, d)
         except DjangoValidationError as err:
             return Response({"success": False, "errors": err.message_dict}, status=status.HTTP_400_BAD_REQUEST)
         data = SiteSerializer(site, context={"org": request.hr_org}).data
@@ -173,7 +210,9 @@ class ShiftListView(APIView):
     def post(self, request):
         ser = ShiftSerializer(data=request.data, context={"org": request.hr_org})
         ser.is_valid(raise_exception=True)
-        shift = ser.save(organization=request.hr_org)
+        with transaction.atomic():                                                          # G45-3a
+            shift = ser.save(organization=request.hr_org)
+            _log(request, f"Shift {shift.name} ditambah ({shift.start_time:%H:%M}-{shift.end_time:%H:%M})", "shift.add", shift)
         return Response({"success": True, "shift": ShiftSerializer(shift, context={"org": request.hr_org}).data},
                         status=status.HTTP_201_CREATED)
 
@@ -185,5 +224,5 @@ class ShiftDetailView(APIView):
         shift = get_object_or_404(Shift, pk=pk, organization=request.hr_org)
         ser = ShiftSerializer(shift, data=request.data, partial=True, context={"org": request.hr_org})
         ser.is_valid(raise_exception=True)
-        ser.save()
+        _save_logged(request, ser, SHIFT_LOGGED, "Shift", "shift.edit")
         return Response({"success": True, "shift": ShiftSerializer(shift, context={"org": request.hr_org}).data})
