@@ -511,6 +511,30 @@ class FuelFill(TenantScopedModel):
         return self.liters * self.price
 
 
+class ProductionUpload(TenantScopedModel):
+    """G45-2a (28 Des 2026): one «Isi sekaligus» that was saved (the table or an Excel file): what it did, so it can
+    be shown and undone. `changes` (production_bulk.py): [{"t": "add" | "change", "m": "entry" | "fuel" | "item", "id",
+    "date", "before", "after"}, {"t": "day", "employee", "code", "date", "before", "after"}]."""
+    id               = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    source           = models.CharField(max_length=10)                       # "table" | "excel"
+    file_name        = models.CharField(max_length=200, blank=True, default="")
+    period_start     = models.DateField()
+    period_end       = models.DateField()
+    summary          = models.JSONField(default=dict, blank=True)
+    changes          = models.JSONField(default=list, blank=True)
+    uploaded_by      = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                         related_name="+")
+    uploaded_by_name = models.CharField(max_length=120, blank=True, default="")
+    uploaded_at      = models.DateTimeField(auto_now_add=True)
+    undone_by        = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                         related_name="+")
+    undone_at        = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Isi sekaligus"
+        ordering = ["-uploaded_at"]
+
+
 class FinalPay(TenantScopedModel):
     """G16-4 (23 Nov 2026): a hak akhir statement (final_pay.py). Inputs are kept; `result` is the calculation as
     saved; `run` is the payroll it was put on (Masukkan ke slip)."""
