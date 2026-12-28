@@ -4,6 +4,7 @@ from django.urls import path
 from apps.sites.hr_views import ShiftDetailView, ShiftListView, SiteDetailView, SiteListView, SitePinView
 
 from apps.attendance.hr_views import DailyView, DayDetailView, DecideView, FixTimesView, ReviewQueueView, SelfieView
+from apps.core.history_views import HistoryView                                           # G45-3a
 from apps.payroll.views import OvertimeMonthView
 from apps.attendance.dashboard import SummaryView
 from apps.attendance.phone_home import PhoneHomeView                                      # G34-1
@@ -145,6 +146,8 @@ urlpatterns = [
     path("attendance/events/<uuid:pk>/selfie/", SelfieView.as_view(),     name="hr-att-selfie"),
     # overtime in rupiah, PP 35/2021 (G4a)
     path("overtime/",                          OvertimeMonthView.as_view(), name="hr-overtime"),
+    # Riwayat perubahan (G45-3a): the change log, for HR only
+    path("history/",                           HistoryView.as_view(),     name="hr-history"),
     # the Ringkasan dashboard in one call (G6)
     path("summary/",                           SummaryView.as_view(),     name="hr-summary"),
     # cuti & izin (G7)

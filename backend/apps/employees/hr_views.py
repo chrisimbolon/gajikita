@@ -20,6 +20,7 @@ wage, allowance, BPJS, PPh, bank, NIK, NPWP or PTKP; the e-mail only masked (it 
 sending money fields is refused, not ignored. Staf HR cannot change their own record or send their own PIN.
 The PIN screen (login/) stays HR-only: a PIN shown on screen is a PIN somebody else has seen.
 """
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -27,6 +28,8 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.audit import record_audit                                                  # G45-3a
+from apps.core.changes import differences, labels_text, snapshot
 from apps.organizations import access                                                      # G39-0
 from apps.organizations.permissions import IsCompanyHR, IsCompanyStaff, is_staff, own_problem   # G38-1
 from apps.sites.models import Shift, Site
@@ -235,6 +238,24 @@ def _employees(org):
                               "contract_steps"))                                                  # G43-3a
 
 
+# G45-3a: what the change log says about an edited employee (NIK, NPWP, bank and BPJS numbers: last 4 digits only)
+LOGGED = {
+    "employee_no": "No. Karyawan", "full_name": "Nama", "position": "Jabatan", "nik": "NIK", "npwp": "NPWP",
+    "ptkp_status": "Status PTKP", "ptkp_checked": "PTKP sudah dicek", "gender": "Jenis kelamin", "phone": "No. HP",
+    "email": "Email", "fingerprint_id": "ID mesin fingerprint", "join_date": "Tanggal masuk", "end_date": "Tanggal keluar",
+    "status": "Status", "employment_type": "Hubungan kerja", "contract_end_date": "Kontrak sampai",
+    "probation_end_date": "Masa percobaan sampai", "probation_result": "Hasil masa percobaan", "sites": "Lokasi kerja",
+    "default_site": "Lokasi utama", "default_shift": "Shift", "mandor": "Atasan (SPV)", "pay_type": "Jenis upah",
+    "base_rate": "Upah / gaji pokok", "fixed_allowance": "Tunjangan tetap", "attendance_bonus": "Tunjangan kehadiran",
+    "meal_rule": "Uang makan", "overtime_eligible": "Berhak upah lembur",
+    "overtime_or_incentive": "Lembur bisa diganti insentif", "bpjs_tk_enrolled": "Terdaftar BPJS Ketenagakerjaan",
+    "jht_by_company": "JHT ditanggung perusahaan", "bpjs_wage": "Upah dilaporkan ke BPJS", "jp_enrolled": "Ikut Jaminan Pensiun",
+    "pph21_by_company": "PPh 21 ditanggung perusahaan", "pph21_gross_up": "PPh 21 gross-up", "bank_name": "Bank",
+    "bank_account_no": "No. rekening", "bank_account_name": "Nama pemilik rekening",
+    "bpjs_kesehatan_no": "No. BPJS Kesehatan", "bpjs_tk_no": "No. BPJS Ketenagakerjaan",
+}
+
+
 class EmployeeListView(APIView):
     permission_classes = [IsCompanyStaff]                                                  # G38-1
 
@@ -256,9 +277,12 @@ class EmployeeListView(APIView):
             return refused
         ser = _serializer(request)(data=request.data, context={"org": request.hr_org})
         ser.is_valid(raise_exception=True)
-        emp = ser.save(organization=request.hr_org)
+        with transaction.atomic():                                                          # G45-3a: saved and logged
+            emp = ser.save(organization=request.hr_org)
+            if not is_staff(request):
+                record_audit(organization=request.hr_org, actor=request.user, action="employee.add", target=emp,
+                             summary=f"{emp.full_name} ({emp.employee_no}) ditambah")
         if is_staff(request):                                                               # G38-1: HR fills the wage
-            from apps.core.audit import record_audit
             record_audit(organization=request.hr_org, actor=request.user, action="employee.add_by_staff", target=emp,
                          summary=f"{emp.full_name} ({emp.employee_no}) ditambah Staf HR; upah belum diisi")
         return Response({"success": True, "employee": _serializer(request)(emp, context={"org": request.hr_org}).data},
@@ -271,7 +295,6 @@ def _days_follow_shift(emp, actor):
     LOCKED payroll follow it; locked days never change. Without this the old shift kept judging October, and
     5 Saturdays x 5 hours still showed as leaving early. -> how many days moved."""
     from apps.attendance.models import AttendanceDay
-    from apps.core.audit import record_audit
     if emp.default_shift_id is None:
         return 0
     days = AttendanceDay.objects.filter(employee=emp, is_locked=False).exclude(shift_id=emp.default_shift_id)
@@ -300,7 +323,13 @@ class EmployeeDetailView(APIView):
             return refused
         ser = _serializer(request)(emp, data=request.data, partial=True, context={"org": request.hr_org})
         ser.is_valid(raise_exception=True)
-        ser.save()
+        with transaction.atomic():                                                          # G45-3a: saved and logged
+            was = snapshot(Employee.objects.get(pk=emp.pk), LOGGED)
+            ser.save()
+            changes = differences(was, snapshot(Employee.objects.get(pk=emp.pk), LOGGED), LOGGED)
+            if changes:
+                record_audit(organization=request.hr_org, actor=request.user, action="employee.edit", target=emp,
+                             summary=f"{emp.full_name} ({emp.employee_no}): {labels_text(changes)}", changes=changes)
         emp.refresh_from_db()
         moved = _days_follow_shift(emp, request.user) if "default_shift" in ser.validated_data else 0
         data = _serializer(request)(emp, context={"org": request.hr_org}).data
@@ -340,7 +369,7 @@ class EmployeeLoginView(APIView):
         try:
             pin = enable_login(emp, request.data.get("phone") or emp.login_phone or emp.phone,
                                request.data.get("pin") or None)
-            from apps.core.audit import record_audit                                     # G25-0: never the PIN
+            # G25-0: never the PIN
             record_audit(organization=request.hr_org, actor=request.user, action="employee.phone_login", target=emp,
                          summary=f"{emp.full_name}: login HP diaktifkan / PIN baru ({emp.login_phone})",
                          after={"login_phone": emp.login_phone})
