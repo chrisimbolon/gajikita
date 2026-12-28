@@ -128,7 +128,9 @@ function put(o: BulkOptions, r: Draft, f: Field, text: string): Draft {
     return done(list.find((x) => norm(x.name) === k)?.code);
   }
   if (f === "tool") return done(o.tools.find((x) => norm(x) === k) ?? text);
-  return done(text === "-" ? "" : text);
+  // G45-2b-1: Excel copies what it shows: "8 Jam", "2 Trip", "Rp 18.500"
+  const plain = f === "quantity" || f === "price" ? text.replace(/^Rp\.?\s*/i, "").replace(/^([\d.,]+)\s*[a-z][a-z0-9]*$/i, "$1") : text;
+  return done(plain === "-" ? "" : plain);
 }
 
 const TITLES: Record<string, Field | "skip"> = {
@@ -162,6 +164,7 @@ export function paste(o: BulkOptions, rows: Draft[], at: number, field: Field, t
     const y = at + i;
     while (out.length <= y) out.push(nextRow(out[out.length - 1]));
     let r = out[y];
+    if (y > 0 && isEmpty(r) && !r.date && !r.employee && !r.jenis) r = { ...nextRow(out[y - 1]), key: r.key };   // G45-2b-1: a blank row copies too
     // jenis before route: the route list depends on it
     const order = line.map((v, x) => ({ v, f: heads ? heads[x] : FIELDS[start + x] }))
       .filter((c): c is { v: string; f: Field } => !!c.f);
