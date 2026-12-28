@@ -95,6 +95,8 @@ URL_AREAS = {
     "hr-production": "produksi", "hr-production-day": "produksi", "hr-production-entry": "produksi",
     "hr-production-person": "produksi", "hr-production-day-fix": "produksi",                           # G43-1a
     "hr-production-fuel": "produksi", "hr-production-fuel-entry": "produksi",                          # G43-2a
+    "hr-production-bulk": "produksi", "hr-production-bulk-template": "produksi",                       # G45-2a
+    "hr-production-bulk-uploads": "produksi", "hr-production-bulk-undo": "produksi",
     # Lokasi & mesin finger
     "hr-sites": "lokasi", "hr-site": "lokasi", "hr-site-pin": "lokasi", "hr-fp-machines": "lokasi",
     "hr-fp-machine-main": "lokasi", "hr-fp-machine-fill-site": "lokasi", "hr-fp-machine": "lokasi",

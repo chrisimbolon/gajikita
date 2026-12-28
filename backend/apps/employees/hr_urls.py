@@ -18,6 +18,8 @@ from apps.payroll.item_grid import ItemGridView                                 
 from apps.payroll.production import HrProductionDayView, HrProductionDeleteView, HrProductionView   # G26-2, G26-3
 from apps.payroll.production import HrProductionDayFixView, HrProductionPersonView                      # G43-1a
 from apps.payroll.production import HrFuelDeleteView, HrFuelView                                          # G43-2a
+from apps.payroll.production_bulk import (ProductionBulkTemplateView, ProductionBulkView,                   # G45-2a
+                                          ProductionUploadsView, ProductionUploadUndoView)
 from apps.payroll.loan_views import LoanDetailView, LoanListView                            # G13 part 2
 from apps.payroll.kasbon import HrKasbonDecideView, HrKasbonListView, HrKasbonPayView        # G29-1
 from apps.payroll.kasbon_export import KasbonExportPeriodsView, KasbonExportView                 # G37-K
@@ -68,6 +70,10 @@ urlpatterns = [
     path("production/day/",           HrProductionDayView.as_view(),    name="hr-production-day"),       # G26-3
     path("production/person/",        HrProductionPersonView.as_view(), name="hr-production-person"),    # G43-1a
     path("production/day-fix/",       HrProductionDayFixView.as_view(), name="hr-production-day-fix"),   # G43-1a
+    path("production/bulk/",          ProductionBulkView.as_view(),     name="hr-production-bulk"),      # G45-2a
+    path("production/bulk/template/", ProductionBulkTemplateView.as_view(), name="hr-production-bulk-template"),
+    path("production/bulk/uploads/",  ProductionUploadsView.as_view(),  name="hr-production-bulk-uploads"),
+    path("production/bulk/uploads/<uuid:pk>/undo/", ProductionUploadUndoView.as_view(), name="hr-production-bulk-undo"),
     path("production/fuel/",          HrFuelView.as_view(),             name="hr-production-fuel"),      # G43-2a
     path("production/fuel/<uuid:pk>/", HrFuelDeleteView.as_view(),      name="hr-production-fuel-entry"),
     path("contracts/",                ContractsDueView.as_view(),       name="hr-contracts"),            # G43-3a
