@@ -499,7 +499,18 @@ export default function PayrollSettingsPage() {
             <div style={{ fontSize: 13.5, color: "var(--steel)", marginBottom: 8 }}>Belum ada tarif: kubikasi diisi dalam rupiah.</div>
           )}
           {pieceRates.map((r, i) => (
-            <div key={r.code || `new-${i}`} style={{ borderBottom: "1px solid var(--line)", padding: "4px 0 10px", marginBottom: 8 }}>
+            /* G45-2b-2: every tarif is a box of its own, with its name on top and room before the next one */
+            <div key={r.code || `new-${i}`} role="group" aria-label={`Tarif ${i + 1}: ${r.label || "baru"}`}
+                 style={{ border: "1.5px solid #BFD0DC", borderRadius: 12, marginBottom: 28, overflow: "hidden", background: "#FFFFFF" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "9px 16px",
+                          background: "var(--paper-2)", borderBottom: "1.5px solid #BFD0DC" }}>
+              <span style={{ fontSize: 15, fontWeight: 800, color: "var(--midnight)", overflowWrap: "anywhere" }}>
+                <span style={{ fontWeight: 600, color: "var(--steel)" }}>Tarif {i + 1}</span> · {r.label.trim() || "(baru, belum diberi nama)"}</span>
+              <button type="button" className="btn-ghost" style={{ padding: "4px 12px", fontSize: 13, flexShrink: 0 }}
+                      aria-label={`Hapus tarif ${r.label || i + 1}`}
+                      onClick={() => setPieceRates(pieceRates.filter((_, j) => j !== i))}>Hapus</button>
+            </div>
+            <div style={{ padding: "14px 16px 16px" }}>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 4, fontSize: 14 }}>
               <input className="input" placeholder="Nama di slip, mis. Kubikasi TM" value={r.label} maxLength={80} style={{ width: 210 }}
                      aria-label="Nama di slip" onChange={(e) => setPiece(i, { label: e.target.value })} />
@@ -511,14 +522,13 @@ export default function PayrollSettingsPage() {
               <input className="input" inputMode="numeric" placeholder="6.000" value={moneyText(r.rate)} style={{ width: 110 }}
                      aria-label="Tarif" onChange={(e) => setPiece(i, { rate: e.target.value.replace(/\D/g, "").slice(0, 8) })} />
               </>}
-              <select className="input" value={r.source ?? "manual"} style={{ width: 235 }} aria-label="Diisi lewat"
+              <select className="input" value={r.source ?? "manual"} style={{ width: 320, maxWidth: "100%" }} aria-label="Diisi lewat"
                       onChange={(e) => setSource(i, e.target.value as NonNullable<PieceRateRow["source"]>)}>
                 <option value="manual">Diisi HR di Item manual</option>
                 <option value="produksi">Dicatat per hari</option>
                 <option value="hari_kerja">Hari kerja dari catatan harian</option>
                 <option value="bagi_hasil">Bagi hasil kendaraan (ongkos − solar)</option>
               </select>
-              <button type="button" className="btn-ghost" onClick={() => setPieceRates(pieceRates.filter((_, j) => j !== i))}>Hapus</button>
             </div>
             {r.source === "produksi" && (                                                   /* G26-2, G43-1b */
               <>
@@ -537,7 +547,7 @@ export default function PayrollSettingsPage() {
             {r.source === "bagi_hasil" && (                                                 /* G43-2b */
               <>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
-                  <PeoplePicker title="Supir (yang menerima)" hint="Mis. Ismet Awong. Trip dan isi solar dicatat per orang."
+                  <PeoplePicker title="Supir (yang menerima)" hint="Supir yang membawa kendaraannya. Trip dan isi solar dicatat per orang."
                                 ids={r.eligible ?? []} people={people} onChange={(ids) => setPiece(i, { eligible: ids })} />
                   <PeoplePicker title="Dicatat juga oleh operator di HP (boleh kosong)"
                                 hint="HR selalu bisa mencatat trip dan isi solar."
@@ -556,6 +566,7 @@ export default function PayrollSettingsPage() {
               </>
             )}
             <DaftarColumn row={r} onChange={(patch) => setPiece(i, patch)} />                {/* G43-2b */}
+            </div>
             </div>
           ))}
           <button type="button" className="btn-ghost" onClick={() => setPieceRates([...pieceRates, { code: "", label: "", unit: "m3", rate: "" }])}>
