@@ -456,8 +456,8 @@ def _qty_words(q, unit):
     return f"{P.quantity_text(q)} {unit}"
 
 
-def add_entry(*, org, user, by_name, source, rate, body, today, by_operator):
-    """-> (entry, None) or (None, message)."""
+def add_entry(*, org, user, by_name, source, rate, body, today, by_operator, recalc=True):
+    """-> (entry, None) or (None, message). G45-2a: recalc=False = the caller recalculates once for many rows."""
     try:
         d = Date.fromisoformat(str(body.get("date") or ""))
     except ValueError:
@@ -513,7 +513,8 @@ def add_entry(*, org, user, by_name, source, rate, body, today, by_operator):
                              f"{f' (No. {ref})' if ref else ''}{f', {tool}' if tool else ''}, dicatat {by_name}",
                      after={"code": rate.code, "date": d.isoformat(), "employee": str(emp.pk), "quantity": str(q),
                             "unit": unit, "ref": ref, "note": note, "tool": tool, "route": route, "source": source})
-        recalc_lines(org, emp.pk, [d])
+        if recalc:
+            recalc_lines(org, emp.pk, [d])
     return x, None
 
 
@@ -668,7 +669,7 @@ def save_day(*, org, user, by_name, source, rate, body, today, by_operator):
 MAX_FUEL_LITERS = Decimal("2000")
 
 
-def add_fill(*, org, user, by_name, rate, body, today):
+def add_fill(*, org, user, by_name, rate, body, today, recalc=True):                    # G45-2a: recalc
     """-> (FuelFill, None) or (None, message)."""
     if not rate.shared:
         return None, f"{rate.label} bukan bagi hasil kendaraan: tidak ada isi solar."
@@ -710,7 +711,8 @@ def add_fill(*, org, user, by_name, rate, body, today):
                              f"{rp(price)} = {rp(f.cost)}{f', {tool}' if tool else ''}, dicatat {by_name}",
                      after={"code": rate.code, "date": d.isoformat(), "employee": str(emp.pk), "liters": str(liters),
                             "price": str(price), "tool": tool, "note": note})
-        recalc_lines(org, emp.pk, [d])
+        if recalc:
+            recalc_lines(org, emp.pk, [d])
     return f, None
 
 
@@ -742,7 +744,7 @@ def parse_day_value(raw):
     return q.normalize() if q is not None and q in P.DAY_VALUES else False
 
 
-def set_day_fix(*, org, user, by_name, rate, body):
+def set_day_fix(*, org, user, by_name, rate, body, recalc=True):                         # G45-2a: recalc
     """-> (message, None) or (None, the problem). HR's own count for one person, one date, one «Jadi hari» rate.
     The same value as the rule removes HR's count (the date simply follows the rule again).
     G43-2a: also a «Hari kerja» rate: 1 adds a date (uang makan on a day without a trip, «klaim uang makan»), 0 takes
@@ -810,7 +812,8 @@ def set_day_fix(*, org, user, by_name, rate, body):
                          before={"value": str(old) if old is not None else None},
                          after={"value": str(value), "reason": reason, "rule": str(rule)})
             message = f"{emp.full_name} {day}: dihitung {P.quantity_text(value)} {rate.unit}."
-        recalc_lines(org, emp.pk, [d])
+        if recalc:
+            recalc_lines(org, emp.pk, [d])
     return message, None
 
 
