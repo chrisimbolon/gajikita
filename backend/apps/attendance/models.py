@@ -45,6 +45,7 @@ class AttendanceDay(TenantScopedModel):
     decided_by    = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                       related_name="+")
     decided_at    = models.DateTimeField(null=True, blank=True)
+    decided_role  = models.CharField(max_length=10, blank=True, default="", verbose_name="Peran yang memutuskan")   # G45-3a
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -59,6 +60,27 @@ class AttendanceDay(TenantScopedModel):
 
     def _resolve_organization(self):
         return self.employee.organization if self.employee_id else None
+
+    # G45-3a: decided_role goes with decided_by / decided_at, whoever sets them. A day saved for another reason keeps
+    # the role of the moment it was decided.
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        day = super().from_db(db, field_names, values)
+        day._decided = (day.__dict__.get("decided_by_id"), day.__dict__.get("decided_at"))
+        return day
+
+    def save(self, *args, **kwargs):
+        only = kwargs.get("update_fields")
+        if only is None or "decided_by" in only:
+            now = (self.decided_by_id, self.decided_at)
+            if now != getattr(self, "_decided", (None, None)):
+                from apps.core.acting import acting_role
+                org = self.organization_id or self.employee.organization_id
+                self.decided_role = acting_role(self.decided_by, org)[0] if self.decided_by_id else ""
+                self._decided = now
+            if only is not None:
+                kwargs["update_fields"] = {*only, "decided_role"}
+        super().save(*args, **kwargs)
 
 
 def selfie_path(instance, filename):
