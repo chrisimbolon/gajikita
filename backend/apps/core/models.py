@@ -118,14 +118,28 @@ class Outbox(TenantScopedModel):
         self.save(update_fields=["status", "attempts", "last_error"])
 
 
+class AuditQuerySet(models.QuerySet):
+    def bulk_create(self, objs, *args, **kwargs):                       # G45-3a: a bulk decision is stamped too
+        objs = list(objs)
+        for entry in objs:
+            entry.stamp_actor()
+        return super().bulk_create(objs, *args, **kwargs)
+
+
 class AuditEntry(TenantScopedModel):
     """
     One line in the audit log (G3, 28 Oct 2026): who changed what, when, and the
     values before and after. Written by apps/core/audit.py record_audit().
+
+    G45-3a (28 Des 2026): the actor's name and role are stored with the entry when it is written (core/acting.py), in
+    one place for every way of writing one: a later change of role, name or login doesn't change the log.
     """
     id          = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     actor       = models.ForeignKey("authentication.CustomUser", null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="+")
+    actor_name  = models.CharField(max_length=200, blank=True, default="")                       # G45-3a
+    actor_role  = models.CharField(max_length=10, blank=True, default="")
+    actor_role_name = models.CharField(max_length=60, blank=True, default="")
     action      = models.CharField(max_length=50, db_index=True)
     target_type = models.CharField(max_length=60)
     target_id   = models.CharField(max_length=64)
@@ -133,11 +147,25 @@ class AuditEntry(TenantScopedModel):
     data        = models.JSONField(encoder=DjangoJSONEncoder, default=dict, blank=True)
     created_at  = models.DateTimeField(auto_now_add=True)
 
+    objects = AuditQuerySet.as_manager()
+
     class Meta:
         verbose_name        = "Audit Log"
         verbose_name_plural = "Audit Log"
         ordering            = ["-created_at"]
         indexes             = [models.Index(fields=["target_type", "target_id"])]
+
+    def stamp_actor(self):
+        if not self.actor_role:
+            from .acting import acting_role
+            self.actor_role, self.actor_role_name = acting_role(self.actor, self.organization_id)
+        if not self.actor_name and self.actor is not None:
+            self.actor_name = (self.actor.full_name or self.actor.email or "")[:200]
+
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            self.stamp_actor()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.created_at:%Y-%m-%d %H:%M} {self.summary}"
