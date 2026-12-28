@@ -104,13 +104,31 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li>Karyawan yang dibayar per trip / jam / hari (mis. supir cadangan, operator): catat setiap hari di{" "}
             <L href="/dashboard/produksi">Produksi</L> → <b>Per karyawan</b>. Payroll menghitung sendiri; <b>Cetak rekapan</b>{" "}
             dan <b>Unduh Excel</b> untuk arsip (kotak tanda tangan, mis. «Diperiksa oleh», diatur di Pengaturan payroll →{" "}
-            Tarif per satuan). Supir bagi hasil: catat trip per rute dan <b>Isi solar</b> di tempat yang sama.</li>
+            Tarif per satuan). Supir bagi hasil: catat trip per rute dan <b>Isi solar</b> di tempat yang sama.
+            Banyak catatan sekaligus? Lihat <a href="#isi-sekaligus">Isi sekaligus</a> di bawah.</li>
           <li>Setelah absensi atau pengaturan diubah: <b>Hitung ulang</b>. Item yang diketik tetap aman.</li>
           <li>Periksa tanda ⚠ (peringatan) dan beberapa slip. Daftar gaji Excel: <L href="/dashboard/laporan">Laporan</L>.</li>
           <li><b>Kunci payroll</b> bila sudah benar: absensi periode itu ikut dikunci dan angkanya tidak berubah lagi.
             Lanjutannya (transfer, slip, laporan) di bab <a href="#finance">Untuk finance</a>.</li>
         </Steps>
         <Picture of="Payroll: daftar slip dan tombol Hitung ulang" />
+        {/* G45-2b */}
+        <Sub id="isi-sekaligus">Isi sekaligus: trip, jam, solar dan komponen gaji satu periode</Sub>
+        <p>Buka <L href="/dashboard/produksi">Produksi</L> → <b>Isi sekaligus</b>, pilih bulannya, lalu salah satu:</p>
+        <Steps>
+          <li><b>Isi di tabel</b>: satu baris per pekerjaan per tanggal, bisa untuk beberapa orang. Bisa ditempel dari Excel.</li>
+          <li><b>Upload Excel</b>: unduh templatenya, isi, unggah. Nama, jenis, rute dan kendaraan dipilih dari daftar.</li>
+          <li>Periksa <b>Pratinjau</b>: hitungan setiap orang sebelum dan sesudah. Lalu <b>Simpan</b>.</li>
+        </Steps>
+        <ul style={{ paddingLeft: 20, lineHeight: 1.65 }}>
+          <li>Baris yang sama tidak dicatat dua kali, jadi file yang sama aman diunggah lagi.</li>
+          <li><b>Berubah</b> = SeeGaji sudah punya catatan lain di hari itu. Pilih <b>Ganti</b> (membetulkan) atau <b>Tambah</b>{" "}
+            (pekerjaan kedua). Tanpa pilihan, baris itu dilewati.</li>
+          <li>Baris yang salah dilewati dan bisa diunduh untuk diperbaiki; baris lain tetap tersimpan.</li>
+          <li><b>Komponen gaji</b> = tambahan atau potongan sebulan dalam rupiah; payroll bulan itu harus sudah dibuat. Kasbon tetap
+            di <L href="/dashboard/payroll/pinjaman">Pinjaman &amp; kasbon</L>.</li>
+          <li>Salah simpan? <b>Urungkan</b> di Riwayat, selama payroll belum dikunci dan catatannya belum diubah lagi.</li>
+        </ul>
       </>
     ),
   },
