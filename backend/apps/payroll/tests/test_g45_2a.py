@@ -277,6 +277,15 @@ class BulkTests(base.ItemGridTests):
         self.assertIn("belum lewat", later["message"])
 
     # ── the Excel ──
+    def test_more_hours_than_a_day_has_is_asked_about(self):                                    # G45-2b
+        """Asked, not refused: HR may write several days on one date."""
+        hours = lambda *q: [self.e(self.cadangan, "jam_alat_berat", D(2026, 10, 10), n, PC) for n in q]
+        for rows, said in ((hours("30.5"), "30,5 jam dalam satu hari"), (hours("20", "4.5"), "24,5 jam dalam satu hari"),
+                           (hours("20", "4"), None)):
+            for r in self.post(rows)["rows"]:
+                self.assertEqual([w.split(". ")[0] for w in r["warnings"]], [said] if said else [])
+        self.assertEqual(self.post(hours("30.5"))["counts"]["will_save"], 1)
+
     def test_the_template_filled_in_gives_the_same_month(self):
         def fill(wb, cols):
             ws, c = wb["Catatan harian"], cols["Catatan harian"]

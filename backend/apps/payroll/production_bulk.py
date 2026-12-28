@@ -574,8 +574,17 @@ def effect(book, rows):
 
 
 def hints(book, rows):
-    """Soft remarks: an unknown vehicle that looks like a known one, fuel for another vehicle than the trips."""
+    """Soft remarks: an unknown vehicle that looks like a known one, fuel for another vehicle than the trips, more hours
+    than a day has (G45-2b: 30 typed for 3,0)."""
     known = book.tools()
+    hours = defaultdict(Decimal)
+    timed = [x for x in rows if x["kind"] == ENTRY and not x["error"] and x.get("q") and key(x["rate"].entry_unit) == "jam"]
+    for x in timed:
+        hours[(x["emp"].pk, x["date"])] += x["q"]
+    for x in timed:
+        total = hours[(x["emp"].pk, x["date"])]
+        if total > 24:
+            x["warnings"].append(f"{P.quantity_text(total)} jam dalam satu hari. Salah ketik?")
     trips = defaultdict(set)
     for x in rows:
         if x["kind"] == ENTRY and not x["error"] and x["rate"].shared and x["tool"]:
