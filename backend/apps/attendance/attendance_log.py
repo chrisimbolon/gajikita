@@ -30,6 +30,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.acting import decider                                                       # G45-3a
 from apps.organizations.permissions import IsCompanyStaff
 from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
@@ -113,7 +114,7 @@ def late_days(trace, rates):
                 elif charged == 0:
                     basis, label = "tolerance", f"Dalam toleransi denda ({rates.tolerance} menit)"
                 elif t["hr_fixed"]:
-                    basis, label = "hr_time", "Jam dikoreksi HR"
+                    basis, label = "hr_time", f"Jam dikoreksi {decider(t.get('decided_role'))}"
                 else:
                     basis, label = "taps", "Dari tap"
                 if t.get("night_excused") and t.get("night_note"):             # G20-2.1: late from the night start
@@ -123,7 +124,7 @@ def late_days(trace, rates):
                               if t.get("late_permit_ok") else
                               f" · izin terlambat s/d {t['late_permit']}, tapi datang lebih siang: aturan biasa")
             elif t["forgiven"]:
-                basis, label = "forgiven", "Dimaafkan HR"
+                basis, label = "forgiven", f"Dimaafkan {decider(t.get('decided_role'))}"
             elif t["leave_label"]:
                 basis, label = "leave", f"Cuti ({t['leave_label']})"
             elif t["half_leave"]:
@@ -155,11 +156,11 @@ def early_days(trace, rates):
                 basis, label = "rule_half", (f"Aturan: {t['early_rule']}" if t.get("early_rule")
                                              else _half_text(rates.long_limit))
             elif t["hr_fixed"]:
-                basis, label = "hr_time", "Jam dikoreksi HR"
+                basis, label = "hr_time", f"Jam dikoreksi {decider(t.get('decided_role'))}"
             else:
                 basis, label = "taps", "Dari tap"
         elif t["forgiven"]:
-            basis, label = "forgiven", "Dimaafkan HR"
+            basis, label = "forgiven", f"Dimaafkan {decider(t.get('decided_role'))}"
         elif t["leave_label"]:
             basis, label = "leave", f"Cuti ({t['leave_label']})"
         elif t["half_leave"]:
@@ -180,7 +181,7 @@ def absent_days(trace, rates):
         if t["unpaid_leave"]:
             basis, label, warn = "unpaid_leave", t["leave_label"] or "Izin tanpa upah", False
         elif t["absent"] and t["rejected"]:
-            basis, label, warn = "hr_rejected", "Ditolak HR", False
+            basis, label, warn = "hr_rejected", f"Ditolak {decider(t.get('decided_role'))}", False
         elif t["absent"]:
             basis, label, warn = "none", "Tanpa keterangan", True
         else:
@@ -232,7 +233,7 @@ def meal_days(trace, rates, late_after=None, breakfast_before=None):
             if t["exempt"]:
                 why = f"{t.get('exempt_label') or 'Tidak wajib absen'} (tap tidak dihitung)"      # G25-4
             elif t["rejected"]:
-                why = "Ditolak HR"
+                why = f"Ditolak {decider(t.get('decided_role'))}"
             elif t["first_in"] is None:
                 why = "Tidak ada tap masuk"
             else:

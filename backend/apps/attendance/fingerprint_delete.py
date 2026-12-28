@@ -23,6 +23,7 @@ from collections import defaultdict
 from django.db import transaction
 from django.db.models import Q
 
+from apps.core.acting import decider                                                       # G45-3a
 from apps.core.audit import record_audit
 from apps.leave.half_request import approved_kind
 
@@ -34,13 +35,13 @@ MAX_LISTED = 50
 
 def hr_touched(day):
     """What HR did on this day, in plain words ([] = nothing)."""
-    out = []
+    out, by = [], decider(day.decided_role)                                         # G45-3a
     if day.decision == "approved":
-        out.append("Disetujui HR")
+        out.append(f"Disetujui {by}")
     elif day.decision == "rejected":
-        out.append("Ditolak HR")
+        out.append(f"Ditolak {by}")
     if day.hr_in or day.hr_out:
-        out.append("Jam dikoreksi HR")
+        out.append(f"Jam dikoreksi {by}")
     if day.overtime_approved_minutes:
         out.append(f"Lembur disetujui {day.overtime_approved_minutes} menit")
     return out

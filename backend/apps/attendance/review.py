@@ -11,7 +11,9 @@ from django.db.models import Max, Q
 from django.utils import timezone
 
 from . import night_rules
-from .day_status import OVERTIME_MIN_MINUTES, STATUS_LABELS, ShiftInfo, Tap, evaluate_day
+from apps.core.acting import decider                                                       # G45-3a
+
+from .day_status import OVERTIME_MIN_MINUTES, STATUS_LABELS, ShiftInfo, Status, Tap, evaluate_day
 from .company_events import event_for
 from .exemptions import covering
 
@@ -162,13 +164,15 @@ def _t(dt):
 
 
 def row(employee, date, day, result):
+    by = decider(day.decided_role if day else "")
     return {
         "employee": {"id": str(employee.id), "employee_no": employee.employee_no, "full_name": employee.full_name,
                      "overtime_eligible": employee.overtime_eligible},                                   # G12h
         "date": date.isoformat(),
         "day_id": str(day.id) if day else None,
         "status": result.status,
-        "status_label": result.label,          # "Sakit", "Cuti tahunan"... for approved leave (G7)
+        "status_label": (f"Ditolak {by}" if day is not None and result.status == Status.REJECTED
+                         else result.label),    # "Sakit", "Cuti tahunan"... for approved leave (G7)
         "leave": result.leave,
         "tags": result.tags,
         "first_in": _t(result.first_in),
@@ -183,6 +187,7 @@ def row(employee, date, day, result):
         "note": result.note,                    # G12e
         "needs_review": result.needs_review,
         "decision": day.decision if day else "",
+        "decided_by_label": by,                 # G45-3a: "HR", "Staf HR" or "atasan"
         "is_locked": day.is_locked if day else False,
         "hr_fixed": bool(day and (day.hr_in or day.hr_out)),
     }

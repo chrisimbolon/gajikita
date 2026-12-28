@@ -33,6 +33,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.acting import decider                                                       # G45-3a
 from apps.organizations.permissions import IsCompanyHR
 
 from . import attendance_log as log
@@ -192,6 +193,7 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
                                                           else "tidak masuk, tidak dipotong."))
 
     # the day itself
+    by = decider(t.get("decided_role"))                                              # G45-3a: HR / Staf HR / atasan
     if t["status"] == "not_yet":
         why.append("Belum terjadi.")
     elif t["status"] == "leave":
@@ -206,10 +208,10 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
             if daily:
                 add("Upah harian (cuti dibayar)", rates.per_day, "wage")
     elif t["rejected"] and t["working"]:
-        chip("rejected", "Ditolak HR", "red")
-        why.append("Ditolak HR: hari ini tidak dihitung masuk" + ("." if daily else ", potong 1 hari."))
+        chip("rejected", f"Ditolak {by}", "red")
+        why.append(f"Ditolak {by}: hari ini tidak dihitung masuk" + ("." if daily else ", potong 1 hari."))
         if not daily:
-            add("Ditolak HR", -rates.per_day, "cut")
+            add(f"Ditolak {by}", -rates.per_day, "cut")
     elif t["absent"]:
         chip("absent", "Tanpa keterangan", "red")
         why.append("Hari kerja tanpa tap, cuti atau izin: dihitung tidak hadir"
@@ -242,12 +244,12 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
         why.append("Libur.")
 
     if t["hr_fixed"]:
-        chip("hr_time", "Jam dikoreksi HR", "amber")
-        why.append("Jam masuk / pulang dikoreksi HR (Ubah jam): jam HR yang dipakai, bukan tap mesin.")
+        chip("hr_time", f"Jam dikoreksi {by}", "amber")
+        why.append(f"Jam masuk / pulang dikoreksi {by} (Ubah jam): jam itu yang dipakai, bukan tap mesin.")
     if t["decision"] == "approved" and not t["hr_fixed"]:
-        why.append("Disetujui HR.")
+        why.append(f"Disetujui {by}.")
     if t["forgiven"]:
-        chip("forgiven", "Dimaafkan HR", "green")
+        chip("forgiven", f"Dimaafkan {by}", "green")
 
     # the G12e night rule: allowed to start later after a long night
     night = t.get("night_rule") or t["night_note"]
@@ -308,7 +310,7 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
     if t["overtime"]:
         ot = counted(t["overtime"], cfg)
         chip("overtime", f"Lembur {_hm(ot)}", "blue", strong=_hm(ot))
-        source = "disetujui HR" if t["decision"] == "approved" else (f"dari SPL ({t['spl']})" if t["spl"] else "dari SPL")
+        source = f"disetujui {by}" if t["decision"] == "approved" else (f"dari SPL ({t['spl']})" if t["spl"] else "dari SPL")
         how = overtime_text(price)
         amount = Decimal(price["amount"]) if price and price.get("amount") else ZERO
         why.append(f"Lembur {_ot(t['overtime'], ot)} {source}"
