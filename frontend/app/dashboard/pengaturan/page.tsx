@@ -7,7 +7,7 @@
 import { useAuth } from "@/context/AuthContext";
 import { SETTINGS_GROUPS, SettingsCard } from "@/lib/settingsNav";
 import { isStaff, staffMayOpen } from "@/lib/staff";                                          // G38-3
-import { BookOpen, Building2, CalendarOff, ChevronRight, Clock, History, Landmark, MapPin, ShieldCheck, UserCog, Wallet } from "lucide-react";
+import { BookOpen, Building2, CalendarOff, ChevronRight, Clock, History, Landmark, MapPin, PartyPopper, ShieldCheck, UserCog, Wallet } from "lucide-react";
 import Link from "next/link";
 
 const ICONS: Record<SettingsCard["icon"], typeof Wallet> = {
@@ -15,6 +15,7 @@ const ICONS: Record<SettingsCard["icon"], typeof Wallet> = {
   book: BookOpen,                                                                               // G30-2
   building: Building2,                                                                          // G33-1
   history: History,                                                                             // G45-3b
+  holiday: PartyPopper,                                                                         // G45-5b
 };
 
 export default function PengaturanPage() {
@@ -25,7 +26,7 @@ export default function PengaturanPage() {
     <div style={{ maxWidth: 960 }}>
       <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Pengaturan</h1>
       <p style={{ color: "var(--steel)", margin: "0 0 18px", fontSize: 14, maxWidth: 680 }}>
-        Yang diatur sekali untuk perusahaan: akses, lokasi dan jam kerja, aturan gaji, dan cuti.
+        Yang diatur sekali untuk perusahaan: akses, lokasi dan jam kerja, aturan gaji, cuti, dan hari libur.
         Perubahan berlaku untuk payroll yang masih draft; payroll yang sudah dikunci tidak berubah.
         {staff && " Staf HR hanya melihat; yang mengubah HR."}
       </p>

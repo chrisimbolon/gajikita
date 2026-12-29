@@ -25,6 +25,7 @@ import { rupiah } from "@/lib/format";
 import { hoursText, paidMinutes, parseHours, roundingText } from "@/lib/overtimeInput";
 import { AlertTriangle, ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
          ClipboardList, Loader2, Undo2, Wallet, X } from "lucide-react";
+import HolidayReminder from "@/components/HolidayReminder";                              // G45-5b
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import PhoneRequestsCard from "@/components/PhoneRequestsCard";                          // G36-8
 import Link from "next/link";
@@ -438,6 +439,7 @@ export default function SiapGajianPage() {
         </div>
       )}
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
+      <HolidayReminder month={data.month} onChanged={load} />
       {(data.leave_open?.count ?? 0) > 0 && (                                                          /* G25-5b-1 */
         <div className="card" style={{ padding: "10px 14px", marginBottom: 12, borderColor: "var(--hazard-dark)", fontSize: 14,
                                        display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>

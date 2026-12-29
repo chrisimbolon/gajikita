@@ -173,6 +173,8 @@ export default function RekapPage() {
     { label: "Perlu tinjau", value: (r) => r.summary.review || "-", warn: (r) => r.summary.review > 0 },
   ];
 
+  const holidays = new Set((data?.days ?? []).filter((d) => d.holiday).map((d) => d.d));      // G45-5b
+
   return (
     <div>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 6, gap: 12, flexWrap: "wrap" }}>
@@ -251,7 +253,8 @@ export default function RekapPage() {
                   <tr>
                     <th style={{ ...th, left: 0, zIndex: 3, minWidth: NAME_W, textAlign: "left", paddingLeft: 10 }}>Karyawan</th>
                     {data.days.map((d) => (
-                      <th key={d.d} style={{ ...th, minWidth: view === "jam" ? 46 : 30, background: d.sunday ? "#0B5574" : "var(--midnight)" }}>
+                      <th key={d.d} title={d.holiday ? `Libur: ${d.holiday}` : undefined}                              // G45-5b
+                          style={{ ...th, minWidth: view === "jam" ? 46 : 30, background: d.holiday ? "#1F78A8" : d.sunday ? "#0B5574" : "var(--midnight)" }}>
                         {d.day}<div style={{ fontWeight: 500, opacity: 0.75, fontSize: 10.5 }}>{d.dow}</div>
                       </th>
                     ))}
@@ -277,7 +280,8 @@ export default function RekapPage() {
                         </div>
                       </td>
                       {r.cells.map((c) => {
-                        const st = CODE_STYLE[c.c] ?? { bg: "transparent", fg: "var(--steel)" };
+                        const st = c.c === "L" && holidays.has(c.d) ? { bg: "#D9E8F5", fg: "#1F78A8" }              // G45-5b
+                          : CODE_STYLE[c.c] ?? { bg: "transparent", fg: "var(--steel)" };
                         const key = `${r.employee.id}-${c.d}`;
                         const clickable = c.c !== "-";
                         return (
@@ -335,6 +339,11 @@ export default function RekapPage() {
               </span>
             );
           })}
+          {data.days.filter((d) => d.holiday).map((d) => (                                          // G45-5b
+            <span key={d.d} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <span style={{ background: "#1F78A8", color: "#fff", fontWeight: 800, borderRadius: 4, padding: "1px 6px" }}>{d.day}</span>{d.holiday}
+            </span>
+          ))}
           <span><span style={{ color: "var(--hazard-dark)" }}>●</span> perlu ditinjau</span>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
             <span style={{ position: "relative", display: "inline-block", width: 14, height: 14, border: "1px solid var(--line)" }}>

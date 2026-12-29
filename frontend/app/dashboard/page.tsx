@@ -7,6 +7,7 @@
 // done, then one folded line. It lives here only, never in the sidebar.
 // =============================================================================
 import { StatusPill } from "@/components/DayPanel";
+import HolidayReminder from "@/components/HolidayReminder";                              // G45-5b
 import PhoneHome from "@/components/PhoneHome";
 import SetupCard from "@/components/SetupCard";
 import { ContractsCard } from "@/components/Contracts";                             // G43-3b
@@ -86,6 +87,7 @@ function RingkasanLaptop({ staff }: { staff: boolean }) {
 
       {data.employees_active === 0 ? null : (
         <>
+          <HolidayReminder onChanged={load} />
           {/* the one thing that needs attention: the Marigold tile */}
           <div style={{ ...card, display: "flex", alignItems: "center", gap: 18, padding: "16px 18px" }}>
             {data.review.count > 0 ? (

@@ -7,8 +7,10 @@
 //   correct them), extra items (per-m3 pay, incentives, kasbon, PPh 21...), the
 //   slip preview. Then "Kunci": the run and its attendance days are locked.
 // =============================================================================
+import HolidayReminder from "@/components/HolidayReminder";                              // G45-5b
 import PhoneSlipCard from "@/components/payroll/PhoneSlipCard";                        // G42
 import { readErrors } from "@/lib/api/hr";
+import { MissingHoliday, holidayDate } from "@/lib/api/holidays";
 import { LineDetail, RunDetail, dayLabel, payrollApi, periodLabel } from "@/lib/api/payroll";
 import { ringkasanHref } from "@/lib/api/ringkasan";                              // G21-1
 import { rupiah } from "@/lib/format";
@@ -252,6 +254,7 @@ function LinePanel({ runId, lineId, locked, month, onClose, onChanged }: {
 export default function PayRunPage() {
   const [id, setId] = useState<string | null>(null);
   const [data, setData] = useState<RunDetail | null>(null);
+  const [holidays, setHolidays] = useState<MissingHoliday[]>([]);                      // G45-5b: not decided yet
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sheetBusy, setSheetBusy] = useState(false);                                           // G24-1
@@ -288,6 +291,7 @@ export default function PayRunPage() {
       note = window.prompt("Alasan membuka kunci payroll ini:") ?? "";
       if (!note.trim()) return;
     } else if (!window.confirm(`Kunci ${run.name}? Absensi ${periodLabel(run.period_start, run.period_end)} ikut dikunci dan tidak bisa diubah.`
+      + holidays.map((h) => `\n\n${h.name} (${holidayDate(h.date)}) belum dipilih libur atau masuk${h.absent ? `: ${h.absent} karyawan tercatat tidak hadir` : ""}.`).join("")   // G45-5b
       + (run.waiting_requests?.total ? `\n\nMasih menunggu atasan: ${run.waiting_requests.text}. Setelah dikunci tidak bisa disetujui lagi.` : "")
       + (run.machine_gap ? `\n\nData mesin finger baru sampai ${run.machine_gap.until_text}: ${run.machine_gap.days_text} (${run.machine_gap.people} karyawan) terpotong sebagai tidak hadir atau ½ hari.` : ""))) {   // G36-3
       return;
@@ -408,6 +412,7 @@ export default function PayRunPage() {
       </div>
 
       {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
+      {!locked && <HolidayReminder month={run.period_end.slice(0, 7)} onFound={setHolidays} onChanged={() => load(id)} />}
       <PhoneSlipCard runId={id!} locked={locked} />{/* G42 */}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginBottom: 14 }}>

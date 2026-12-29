@@ -4,11 +4,12 @@
 // A power cut or a holiday, entered ONCE for a date range and a group of people, instead of deciding
 // every person's day in Perlu Tinjau (DKCB, 12-14 Okt 2026: "Mati lampu").
 // =============================================================================
+import WhoPicker from "@/components/WhoPicker";
 import { CompanyEvent, EventInput, EventKind, eventApi } from "@/lib/api/events";
 import { Employee, Site, hrApi, readErrors } from "@/lib/api/hr";
 import { todayISO } from "@/lib/format";
 import { CalendarX2, Loader2, Plus, Save, Trash2, Zap } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const day = (iso: string) => {
@@ -35,7 +36,6 @@ export default function KejadianPage() {
   const [pageError, setPageError] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<EventInput>(blank);
-  const [search, setSearch] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -50,24 +50,16 @@ export default function KejadianPage() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {                                                                        // G45-5b: from Pengaturan → Hari libur
+    if (new URLSearchParams(window.location.search).get("baru") === "libur") setForm({ ...blank(), kind: "libur" });
+  }, []);
 
   const edit = (e: CompanyEvent | null) => {
     setEditId(e?.id ?? null);
     setForm(e ? { start: e.start, end: e.end, kind: e.kind, reason: e.reason, everyone: e.everyone, collective_leave: !!e.collective_leave,
                   site_ids: e.sites.map((s) => s.id), employee_ids: e.employees.map((p) => p.id) } : blank());
-    setMsg(null); setSearch("");
+    setMsg(null);
   };
-
-  const toggle = (key: "site_ids" | "employee_ids", id: string) => {
-    const list = form[key];
-    setForm({ ...form, [key]: list.includes(id) ? list.filter((x) => x !== id) : [...list, id] });
-  };
-
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = q ? people.filter((p) => `${p.full_name} ${p.employee_no}`.toLowerCase().includes(q)) : people;
-    return list.slice(0, 60);
-  }, [people, search]);
 
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -219,40 +211,8 @@ export default function KejadianPage() {
             </label>
           </div>
 
-          {!form.everyone && (
-            <div style={{ marginTop: 10, padding: 12, border: "1px solid var(--line)", borderRadius: 10 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>Lokasi (lokasi utama karyawan)</div>
-              {sites.length === 0 ? (
-                <div style={{ fontSize: 12.5, color: "var(--steel)" }}>Belum ada lokasi.</div>
-              ) : (
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {sites.map((s) => {
-                    const on = form.site_ids.includes(s.id);
-                    return (
-                      <button type="button" key={s.id} onClick={() => toggle("site_ids", s.id)} className="pill"
-                              style={{ border: "1px solid var(--line)", cursor: "pointer",
-                                       background: on ? "var(--workshop)" : "var(--paper-3)", color: on ? "#fff" : "var(--ink)" }}>
-                        {s.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div style={{ fontSize: 12.5, fontWeight: 700, margin: "12px 0 6px" }}>
-                Karyawan {form.employee_ids.length > 0 && <span style={{ color: "var(--steel)" }}>({form.employee_ids.length} dipilih)</span>}
-              </div>
-              <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama atau no. karyawan" />
-              <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6 }}>
-                {shown.map((p) => (
-                  <label key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, padding: "4px 2px" }}>
-                    <input type="checkbox" checked={form.employee_ids.includes(p.id)} onChange={() => toggle("employee_ids", p.id)} />
-                    <span>{p.full_name} <span style={{ color: "var(--steel)", fontSize: 12 }}>{p.employee_no}</span></span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
+          {!form.everyone && <WhoPicker key={editId ?? "baru"} value={form} sites={sites} people={people}     /* G45-5b: shared */
+                                        onChange={(v) => setForm({ ...form, ...v })} />}
 
           {msg && <div style={{ marginTop: 10, fontSize: 13.5, fontWeight: 600, color: msg.ok ? "var(--workshop)" : "var(--danger)" }}>{msg.text}</div>}
           <button className="btn-rust" disabled={busy} style={{ width: "100%", justifyContent: "center", marginTop: 14 }}>
