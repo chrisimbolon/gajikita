@@ -7,13 +7,14 @@
 import { useAuth } from "@/context/AuthContext";
 import { SETTINGS_GROUPS, SettingsCard } from "@/lib/settingsNav";
 import { isStaff, staffMayOpen } from "@/lib/staff";                                          // G38-3
-import { BookOpen, Building2, CalendarOff, ChevronRight, Clock, Landmark, MapPin, ShieldCheck, UserCog, Wallet } from "lucide-react";
+import { BookOpen, Building2, CalendarOff, ChevronRight, Clock, History, Landmark, MapPin, ShieldCheck, UserCog, Wallet } from "lucide-react";
 import Link from "next/link";
 
 const ICONS: Record<SettingsCard["icon"], typeof Wallet> = {
   users: UserCog, map: MapPin, clock: Clock, wallet: Wallet, shield: ShieldCheck, landmark: Landmark, calendar: CalendarOff,
   book: BookOpen,                                                                               // G30-2
   building: Building2,                                                                          // G33-1
+  history: History,                                                                             // G45-3b
 };
 
 export default function PengaturanPage() {

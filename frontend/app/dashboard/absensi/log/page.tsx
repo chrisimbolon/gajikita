@@ -277,7 +277,7 @@ export default function LogKehadiranPage() {
               <td style={{ fontSize: 13 }}>
                 {p.no_basis_days > 0 && <div style={{ color: WARN }}><AlertTriangle size={12} style={{ verticalAlign: "-1px" }} /> {p.no_basis_days} tanpa keterangan</div>}
                 {p.unpaid_leave_days > 0 && <div>{p.unpaid_leave_days} izin tanpa upah</div>}
-                {p.rejected_days > 0 && <div>{p.rejected_days} ditolak HR</div>}
+                {p.rejected_days > 0 && <div>{p.rejected_days} ditolak</div>}
               </td>
               {staff ? null : <><td style={nowrap}>{Number(p.rupiah) ? rupiah(p.rupiah) : "-"}
                 {p.daily_worker && <div style={{ fontSize: 12, color: "var(--steel)" }}>pekerja harian: tidak dibayar</div>}
