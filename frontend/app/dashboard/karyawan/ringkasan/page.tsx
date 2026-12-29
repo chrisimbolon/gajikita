@@ -13,6 +13,7 @@
 // audited) and the page says what happened to the net; "Hitung ulang slip ini" does the same for changes made
 // elsewhere. A locked payroll is never touched.
 // =============================================================================
+import MealBox from "@/components/MealBox";                                            // G46b
 import DayPanel from "@/components/DayPanel";
 import type { DayRow } from "@/lib/api/attendance";
 import { readErrors } from "@/lib/api/hr";
@@ -454,10 +455,12 @@ function Detail({ data, d, onEdit, onDone }: { data: Ringkasan; d: RkDay; onEdit
     ["Jam kerja", d.worked_minutes ? hoursText(d.worked_minutes) : "–"],
     ["Lembur", d.overtime_minutes ? otText(d.overtime_minutes, d.overtime_counted_minutes ?? d.overtime_minutes) : "–",
      d.overtime_minutes ? "#123E78" : undefined],
-    ["Makan", d.meals ? `${d.meals}×` : "–", d.meals ? "#6A4400" : undefined],
+    ["Makan", d.meals || d.meal_hr ? `${d.meals}×${d.meal_hr ? " (HR)" : ""}` : "–", d.meals ? "#6A4400" : d.meal_hr ? "#8A1A11" : undefined],
     ["Telat", d.late_minutes ? `${d.late_minutes} mnt` : "–", d.late_minutes ? "#8A1A11" : undefined],
   ];
   const total = Number(d.rupiah);
+  // G46b: on days somebody came, or when HR already answered
+  const meal = !!d.meal_hr || d.meals > 0 || ((!!d.in || !!d.out || d.kind === "exempt") && d.kind !== "nodata" && d.kind !== "outside");
   const canEdit = d.kind !== "outside" && d.kind !== "pending";
   return (
     <div style={{ ...card, display: "flex", flexDirection: "column", gap: 14, position: "sticky", top: 16 }}>
@@ -477,6 +480,15 @@ function Detail({ data, d, onEdit, onDone }: { data: Ringkasan; d: RkDay; onEdit
           </div>
         ))}
       </div>
+      {meal && (
+        <MealBox key={`${data.employee.id}-${d.date}`} employeeId={data.employee.id} date={d.date}
+                 summary={{ ruled: d.meal_ruled, count: d.meals, out: d.out, waiting: d.chips.some((c) => c.key === "meal_wait"), choice: d.meal_hr,
+                            locked: d.locked || !!data.run?.locked }}
+                 onSaved={(done) => {
+                   const slip = done.people.find((p) => p.employee === data.employee.id)?.slip;
+                   onDone({ message: done.message, payroll: slip ? { run: slip.run, locked: false, net_before: slip.net_before, net_after: slip.net_after } : null });
+                 }} />
+      )}
       {data.suggestions.filter((sg) => sg.date === d.date || sg.to_date === d.date).map((sg) => (
         <SaranCard key={sg.id} s={sg} employee={data.employee.id} month={data.month} onDone={onDone} compact />
       ))}

@@ -86,7 +86,7 @@ function Days({ items, kind, staff }: { items: LogDay[]; kind: Tab; staff: boole
           {kind === "late" || kind === "early" ? (
             <><td>{d.minutes}</td><td style={nowrap}>{d.half ? (d.halves === 2 ? "1 hari" : "½ hari") : d.charged ? `${d.charged} menit` : "-"}</td></>
           ) : null}
-          {kind === "meal" ? <td style={nowrap}>{d.missed ? "-" : `${d.meals || 0}${d.breakfast ? " + sarapan" : ""}`}</td> : null}
+          {kind === "meal" ? <td style={nowrap}>{d.missed ? (d.hr ? "0 (HR)" : "-") : `${d.meals || 0}${d.breakfast ? " + sarapan" : ""}`}</td> : null}
           {staff ? null : <td style={nowrap}>{Number(d.amount) ? rupiah(d.amount) : "-"}</td>}
           <td style={{ color: d.warn ? WARN : BASIS_COLOR[d.basis] ?? "var(--steel)" }}>
             {d.warn && <AlertTriangle size={12} style={{ verticalAlign: "-1px", marginRight: 3 }} />}{d.label}
@@ -296,7 +296,7 @@ export default function LogKehadiranPage() {
           <Card title="Orang dapat uang makan" value={s.people} sub={`${s.meals} kali makan · ${s.breakfasts} sarapan`} />
           <Card title="Dibayar" value={rupiah(s.rupiah)}
                 sub={`${rupiah(data.rules.meal_allowance)} per makan${Number(data.rules.breakfast_allowance) ? ` · sarapan ${rupiah(data.rules.breakfast_allowance)}` : ""}`} />
-          <Card title="Hadir tanpa uang makan" value={`${s.missed_days} hari`} sub="aturan per hari hadir" />
+          <Card title="Hadir tanpa uang makan" value={`${s.missed_days} hari`} sub="menurut aturan atau keputusan HR" />
           <Card title="Uang makan di hari cuti" value={`${s.warn_days} hari`} warn={s.warn_days > 0} />
         </div>
         {slipLine(s)}
