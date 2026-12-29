@@ -199,6 +199,22 @@ def seegaji_amounts(result, net=None, columns=None):
     return amounts
 
 
+def item_amounts(result, columns=None):
+    """G45-4a: every slip line that isn't one of the fixed columns by itself, as {"a:<code>" | "d:<code>": (the column it
+    counts in, amount, label)}. The same choice of column as seegaji_amounts, so taking one out leaves the rest right."""
+    out = {}
+    for kind, known, mark in (("earnings", EARN_CODES, "a:"), ("deductions", DEDUCT_CODES, "d:")):
+        for line in (result or {}).get(kind, []):
+            code = str(line.get("code") or "")
+            if not code or (code in known and code not in ("fixed_allowance", "breakfast", "attendance_bonus")):
+                continue
+            parent = ((columns or {}).get(code) if kind == "earnings" else None) or known.get(code) \
+                or item_component(code, line.get("label", ""), kind == "earnings")
+            before = out.get(mark + code, (parent, ZERO, ""))[1]
+            out[mark + code] = (parent, before + to_dec(line.get("amount")), line.get("label") or code)
+    return out
+
+
 # ── names ─────────────────────────────────────────────────────────────────────
 
 def name_words(name):

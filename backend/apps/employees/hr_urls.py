@@ -15,6 +15,7 @@ from apps.payroll.payrun_views import LineRecalculateView                       
 from apps.payroll.slip_views import SlipsView, TransfersView
 from apps.payroll.phone_slip_views import HrPhoneSlipsView                                       # G42
 from apps.payroll.daftar_gaji import DaftarGajiDataView, DaftarGajiView                        # G24-1, G27-1
+from apps.payroll.report_views import ReportViewDetailView, ReportViewsView                   # G45-4a
 from apps.payroll.bpjs_pph21 import BpjsPph21DataView, BpjsPph21View                          # G27-2
 from apps.payroll.item_grid import ItemGridView                                            # G13
 from apps.payroll.production import HrProductionDayView, HrProductionDeleteView, HrProductionView   # G26-2, G26-3
@@ -207,4 +208,6 @@ urlpatterns = [
     path("payroll/runs/<uuid:pk>/phone-slips/",                  HrPhoneSlipsView.as_view(),   name="hr-payroll-phone-slips"),  # G42
     path("payroll/runs/<uuid:pk>/transfers/",                    TransfersView.as_view(),      name="hr-payroll-transfers"),
     path("payroll/runs/<uuid:pk>/daftar-gaji/",                  DaftarGajiView.as_view(),     name="hr-payroll-daftar-gaji"),  # G24-1
+    path("payroll/report-views/",                                ReportViewsView.as_view(),    name="hr-payroll-report-views"),  # G45-4a
+    path("payroll/report-views/<str:key>/",                      ReportViewDetailView.as_view(), name="hr-payroll-report-view"),
 ]

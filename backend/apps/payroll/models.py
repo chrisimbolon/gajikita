@@ -149,6 +149,8 @@ class PayrollSettings(TenantScopedModel):
     phone_slips       = models.JSONField(default=dict, blank=True, verbose_name="Slip gaji di HP")
     # G43-3a (26 Des 2026): the signature boxes under «Cetak rekapan» (rekap_signatures.py); empty = none, as before
     rekap_signatures  = models.JSONField(default=list, blank=True, verbose_name="Tanda tangan rekapan")
+    # G45-4a (29 Des 2026): the saved column views of Laporan -> Daftar gaji (report_columns.py); empty = the standard one
+    report_views      = models.JSONField(default=list, blank=True, verbose_name="Tampilan laporan daftar gaji")
     updated_at        = models.DateTimeField(auto_now=True)
 
     class Meta:
