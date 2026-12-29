@@ -101,10 +101,19 @@ def build(org, start, end, params):
     return rows
 
 
-def _days_header(start, end):
+def _days_header(start, end, org=None):
+    """holiday (G45-5a): the name of the Libur that covers everybody that day, for the column's color and hint."""
+    names = {}
+    if org is not None:
+        from .models import CompanyEvent
+        for x in CompanyEvent.objects.filter(organization=org, kind=CompanyEvent.Kind.HOLIDAY, everyone=True,
+                                             start__lte=end, end__gte=start):
+            for n in range((x.end - x.start).days + 1):
+                names.setdefault(x.start + timedelta(days=n), x.reason)
     out, d = [], start
     while d <= end:
-        out.append({"d": d.isoformat(), "day": d.day, "dow": DOW[d.weekday()], "sunday": d.weekday() == 6})
+        out.append({"d": d.isoformat(), "day": d.day, "dow": DOW[d.weekday()], "sunday": d.weekday() == 6,
+                    "holiday": names.get(d, "")})
         d += timedelta(days=1)
     return out
 
@@ -127,7 +136,7 @@ class RekapView(APIView):
             "success": True, "month": f"{y}-{m:02d}", "label": f"{MONTHS[m - 1]} {y}",
             "start": start.isoformat(), "end": end.isoformat(),
             "prev": f"{py}-{pm:02d}", "next": f"{ny}-{nm:02d}",
-            "days": _days_header(start, end), "legend": [{"code": c, "label": l} for c, l in LEGEND],
+            "days": _days_header(start, end, request.hr_org), "legend": [{"code": c, "label": l} for c, l in LEGEND],
             "total": len(rows), "page": page, "pages": pages,
             "rows": rows[(page - 1) * PAGE_SIZE: page * PAGE_SIZE],
         })
