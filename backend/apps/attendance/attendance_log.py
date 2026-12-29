@@ -195,7 +195,7 @@ def meal_days(trace, rates, late_after=None, breakfast_before=None):
     """
     Days that earned uang makan / sarapan, with the rule that paid them. For the per-present-day rule, also the
     present days WITHOUT uang makan and why ("missed"), the question HR asks most ("which day, and why?").
-    A meal on a leave day is flagged (warn).
+    A meal on a leave day is flagged (warn). G46a: a day HR decided says so ("hr"), with what the rule would give.
     """
     out = []
     after = late_after.strftime("%H:%M") if late_after else ""
@@ -204,9 +204,13 @@ def meal_days(trace, rates, late_after=None, breakfast_before=None):
         rule = t["meal_rule"]
         base = {"date": t["date"].isoformat(), "day_id": t["day_id"], "in": hhmm(t["first_in"]),
                 "out": hhmm(t["last_out"])}
+        hr = t.get("meal_hr")                                                                    # G46a
+        base["hr"] = hr is not None
         if t["meal"] or t["breakfast"]:
             parts = []
-            if t["meal"]:                                    # G12h.2: one plain reason, the count is its own column
+            if hr is not None:
+                parts.append(hr.text(t["meal_ruled"]))
+            elif t["meal"]:                                    # G12h.2: one plain reason, the count is its own column
                 out_at = hhmm(t["last_out"])
                 if t["meal"] > 1:
                     reason = f"pulang {out_at} (00:00 atau lebih)"
@@ -225,9 +229,15 @@ def meal_days(trace, rates, late_after=None, breakfast_before=None):
             warn = bool(t["leave_label"]) and t["working"]                     # G20-2: a leave day with taps
             if warn:
                 parts.append("di hari cuti")
+            elif hr is not None and t["meal"] and not t["present"]:                              # G46a: never silent
+                warn = True
+                parts.append("di hari yang tidak masuk")
             amount = t["meal"] * rates.meal + (rates.breakfast if t["breakfast"] else ZERO)
             out.append({**base, "meals": t["meal"], "breakfast": bool(t["breakfast"]), "amount": amount,
                         "label": " · ".join(parts), "missed": False, "warn": warn})
+        elif hr is not None:
+            out.append({**base, "meals": 0, "breakfast": False, "amount": ZERO, "label": hr.text(t["meal_ruled"]),
+                        "missed": True, "warn": False})
         elif rule == "present_day" and t["working"] and not t["unpaid_leave"] and t["status"] != "leave" \
                 and (t["first_in"] or t["last_out"] or t["exempt"]):
             if t["exempt"]:
