@@ -51,11 +51,16 @@ class NightContext:
     the night-overtime rows, the overtime minimum, and every previous day's last clock-out.
     """
     def __init__(self, rules=(), overtime_min=OVERTIME_MIN_MINUTES, prev=None, exempt=None, events=(),
-                 spl=None, spl_mode=False):
+                 spl=None, spl_mode=False, meals=None):
         self.rules, self.overtime_min, self._prev = rules, overtime_min, prev or {}
         self._exempt = exempt or {}                         # G12i: {employee_id: [(start, end, reason)]}
         self._events = events                               # G17-2: [company_events.Event]
         self._spl, self.spl_mode = spl or {}, spl_mode      # G17-E1: {(employee_id, date): SplRef}, setting
+        self._meals = meals or {}                           # G46a: {(employee_id, date): meal_choice.Choice}
+
+    def meal_for(self, employee_id, date):
+        """G46a: HR's own answer for this person's uang makan that day, or None (= the company rule)."""
+        return self._meals.get((employee_id, date))
 
     def spl_for(self, employee_id, date):
         """G17-E1: the SPL covering this person that day, or None."""
@@ -78,7 +83,7 @@ class NightContext:
 
 
 def night_context(organization_id, employee_ids, start, end):
-    """For the days start..end. employee_ids=None = everyone in the company. At most two queries."""
+    """For the days start..end. employee_ids=None = everyone in the company. One query per subject, whatever the size."""
     from apps.payroll.models import PayrollSettings
     from .models import AttendanceDay, AttendanceExemption
     exempt = {}                                                  # G12i: one query, whatever the settings
@@ -95,8 +100,10 @@ def night_context(organization_id, employee_ids, start, end):
     from .spl import SPL, spl_index                              # G17-E1: one query
     spl = spl_index(organization_id, employee_ids, start, end)
     spl_mode = cfg is not None and cfg.overtime_source == SPL
+    from .meal_choice import choices_between                     # G46a: one query
+    meals = choices_between(organization_id, employee_ids, start, end)
     if cfg is None:
-        return NightContext(exempt=exempt, events=events, spl=spl)
+        return NightContext(exempt=exempt, events=events, spl=spl, meals=meals)
     try:
         rules = night_rules.parse_rules(cfg.night_ot_rules)
     except night_rules.RuleError:
@@ -122,7 +129,8 @@ def night_context(organization_id, employee_ids, start, end):
                 st, et = v["employee__default_shift__start_time"], v["employee__default_shift__end_time"]
             crosses = st is not None and et is not None and et <= st
             prev[(v["employee_id"], v["date"])] = (last_out, crosses)
-    return NightContext(rules, cfg.overtime_min_minutes, prev, exempt=exempt, events=events, spl=spl, spl_mode=spl_mode)
+    return NightContext(rules, cfg.overtime_min_minutes, prev, exempt=exempt, events=events, spl=spl, spl_mode=spl_mode,
+                        meals=meals)
 
 
 def per_job(employee, result):
