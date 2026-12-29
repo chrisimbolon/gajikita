@@ -271,6 +271,14 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><L href="/dashboard/laporan">Laporan</L> → <b>BPJS &amp; PPh 21</b>: iuran BPJS Ketenagakerjaan dan PPh 21 per karyawan
             yang disetor untuk payroll itu (bisa diunduh Excel).</li>
         </Steps>
+        <Sub id="kolom-laporan">Laporan: susun kolom daftar gaji sendiri</Sub>
+        <Steps>
+          <li><L href="/dashboard/laporan">Laporan</L> → <b>Daftar gaji</b> → <b>Atur kolom</b>. Mulai dari <b>Buku gaji lengkap</b> atau <b>Standar SeeGaji</b>.</li>
+          <li>Centang kolomnya, geser urutannya, dan ganti namanya bila perlu (mis. &ldquo;Lembur 12.5k/jam&rdquo;).</li>
+          <li>Beri nama, mis. <b>Buku gaji HR</b>, lalu <b>Simpan tampilan</b>. Bulan depan tinggal dipilih. Excel mengikuti tampilan yang sama.</li>
+        </Steps>
+        <p>Item yang dicatat terpisah (mis. Kubikasi TM, Kubikasi CP, Bongkar Semen) bisa punya kolom sendiri. Hitungan payroll dan slip tidak berubah.</p>
+        <Note>NIK, NPWP dan rekening disamarkan di layar, tetapi tertulis lengkap di Excel. Unduhannya tercatat di Riwayat perubahan.</Note>
         <Note>File transfer berisi nomor rekening: simpan di komputer kantor, jangan dikirim lewat WhatsApp.</Note>
         <Sub id="buka-kunci">Ternyata ada yang salah setelah dikunci?</Sub>
         <Steps>

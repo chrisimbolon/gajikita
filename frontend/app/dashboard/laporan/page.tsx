@@ -3,13 +3,16 @@
 // Laporan (G27-1, 5 Des 2026). Reports of one payroll on the screen, each with the same rows as its Excel:
 //   Daftar gaji    (G27-1)  backend daftar_gaji.report()
 //   BPJS & PPh 21  (G27-2)  backend bpjs_pph21.report(): what goes to BPJS Ketenagakerjaan and the tax office
-// ?run=<id> picks the payroll, ?report=bpjs-pph21 the report. A new report = one entry in REPORTS + its table.
+// G45-4b: Daftar gaji in a view («tampilan») HR made with «Atur kolom» (components/laporan/ColumnEditor.tsx).
+// ?run=<id> picks the payroll, ?report=bpjs-pph21 the report, ?view=<id> the view (else the last one in this browser). A new report = one entry in REPORTS + its table.
 // =============================================================================
+import ColumnEditor from "@/components/laporan/ColumnEditor";                          // G45-4b
+import HelpLink from "@/components/guide/HelpLink";
 import { readErrors } from "@/lib/api/hr";
-import { BpColumn, BpGroup, BpjsPph21, DaftarGaji, DgColumn, laporanApi } from "@/lib/api/laporan";
+import { BpColumn, BpGroup, BpjsPph21, DaftarGaji, DgColumn, ReportCatalog, STANDARD_VIEW, laporanApi } from "@/lib/api/laporan";
 import { RunSummary, payrollApi, periodLabel } from "@/lib/api/payroll";
 import { dmy } from "@/lib/format";
-import { AlertTriangle, Download, FileSpreadsheet, Info, Landmark, Loader2, ShieldCheck, Wallet } from "lucide-react";
+import { AlertTriangle, Download, FileSpreadsheet, Info, Landmark, Loader2, Settings2, ShieldCheck, Wallet } from "lucide-react";
 import Link from "next/link";
 import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useState } from "react";
 
@@ -19,8 +22,11 @@ const REPORTS: { key: ReportKey; label: string; hint: string }[] = [
   { key: "bpjs-pph21", label: "BPJS & PPh 21", hint: "Iuran BPJS Ketenagakerjaan dan PPh 21 per karyawan: yang disetor untuk payroll ini." },
 ];
 const isReport = (v: string | null): v is ReportKey => REPORTS.some((r) => r.key === v);
-const pageUrl = (run: string, report: ReportKey) =>
-  `/dashboard/laporan?run=${run}${report === "daftar-gaji" ? "" : `&report=${report}`}`;
+const pageUrl = (run: string, report: ReportKey, view: string | null) =>
+  `/dashboard/laporan?run=${run}${report === "daftar-gaji" ? "" : `&report=${report}`}${view && view !== STANDARD_VIEW ? `&view=${view}` : ""}`;
+const VIEW_KEY = "seegaji.laporan.view";                                  // the last view, kept per browser
+const lastView = () => { try { return localStorage.getItem(VIEW_KEY); } catch { return null; } };
+const keepView = (id: string) => { try { localStorage.setItem(VIEW_KEY, id); } catch { /* only not remembered */ } };
 const rp = (v: string | null | undefined) =>
   `Rp ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(v ?? 0) || 0)}`;
 
@@ -41,10 +47,13 @@ const pinNo: CSSProperties = { position: "sticky", left: 0, zIndex: 1, minWidth:
 const sticky: CSSProperties = { position: "sticky", left: NO_W, zIndex: 1, textAlign: "left", minWidth: 220, whiteSpace: "normal" };
 
 function SheetTable({ dg }: { dg: DaftarGaji }) {
-  const a = dg.columns.filter((c) => c.group === "A").length + 1;          // + Total (A)
-  const b = dg.columns.filter((c) => c.group === "B").length + 1;          // + Total (B)
-  const inner = dg.columns.filter((c) => c.group !== "total" || c.key === "A" || c.key === "B");
-  const outer = dg.columns.filter((c) => c.group === "total" && c.key !== "A" && c.key !== "B");
+  const a = dg.columns.filter((c) => c.band === "A").length;               // Total (A) and (B) included, when shown
+  const b = dg.columns.filter((c) => c.band === "B").length;
+  const inner = dg.columns.filter((c) => c.band !== "closing");
+  const outer = dg.columns.filter((c) => c.band === "closing");
+  const own = new Set(dg.identity.map((c) => c.key));                      // has a column of its own: not under the name too
+  const wide = dg.identity.length + dg.columns.length;                     // G45-4b
+  const gap = (bg: string) => (dg.identity.length > 0 ? <td colSpan={dg.identity.length} style={{ ...td, background: bg }} /> : null);
   const cell = (c: DgColumn, v: string | null | undefined, bg: string, bold = false) => (
     <td key={c.key} style={{ ...td, background: bg, fontWeight: bold || c.key === "net" || c.key === "A" || c.key === "B" ? 700 : 400 }}>{num(v)}</td>
   );
@@ -55,8 +64,9 @@ function SheetTable({ dg }: { dg: DaftarGaji }) {
           <tr>
             <th rowSpan={2} style={{ ...th, ...pinNo, zIndex: 2 }}>No.</th>
             <th rowSpan={2} style={{ ...th, ...sticky, background: "#DCE6F1", zIndex: 2 }}>Karyawan</th>
-            <th colSpan={a} style={th}>PENGHASILAN (A)</th>
-            <th colSpan={b} style={th}>PENGURANGAN (B)</th>
+            {dg.identity.map((c) => <th key={c.key} rowSpan={2} style={th}>{c.title}</th>)}
+            {a > 0 && <th colSpan={a} style={th}>PENGHASILAN (A)</th>}
+            {b > 0 && <th colSpan={b} style={th}>PENGURANGAN (B)</th>}
             {outer.map((c) => <th key={c.key} rowSpan={2} style={{ ...th, background: c.key === "net" ? "#F8CBAD" : "#DCE6F1" }}>{c.title}</th>)}
           </tr>
           <tr>{inner.map((c) => <th key={c.key} style={th}>{c.title}</th>)}</tr>
@@ -67,13 +77,13 @@ function SheetTable({ dg }: { dg: DaftarGaji }) {
               <tr>
                 <td style={{ ...td, ...pinNo, background: "#F4F6F8" }} />
                 <td style={{ ...td, ...sticky, fontWeight: 800, color: "var(--midnight)", background: "#F4F6F8", fontSize: 14 }}>{s.title}</td>
-                <td colSpan={dg.columns.length} style={{ ...td, background: "#F4F6F8" }} />
+                <td colSpan={wide} style={{ ...td, background: "#F4F6F8" }} />
               </tr>
               {s.rows.length === 0 && (
                 <tr>
                   <td style={{ ...td, ...pinNo, background: "#FFFFFF" }} />
                   <td style={{ ...td, ...sticky, background: "#FFFFFF", fontStyle: "italic", color: "var(--steel)" }}>Tidak ada karyawan di bagian ini.</td>
-                  <td colSpan={dg.columns.length} style={{ ...td, background: "#FFFFFF" }} />
+                  <td colSpan={wide} style={{ ...td, background: "#FFFFFF" }} />
                 </tr>
               )}
               {s.rows.map((r) => (
@@ -81,15 +91,18 @@ function SheetTable({ dg }: { dg: DaftarGaji }) {
                   <td style={{ ...td, ...pinNo, background: "#FFFFFF" }}>{r.no}</td>
                   <td style={{ ...td, ...sticky, background: "#FFFFFF" }}>
                     <div style={{ fontWeight: 600 }}>{r.employee.full_name}{r.left ? <span style={{ color: "var(--steel)", fontWeight: 400 }}> ({r.left})</span> : null}</div>
-                    <div style={{ fontSize: 11.5, color: "var(--steel)" }}>{r.employee.employee_no}{r.employee.position ? ` · ${r.employee.position}` : ""}</div>
+                    <div style={{ fontSize: 11.5, color: "var(--steel)" }}>
+                      {[!own.has("employee_no") && r.employee.employee_no, !own.has("position") && r.employee.position].filter(Boolean).join(" · ")}</div>
                     {r.check && <div style={{ fontSize: 11.5, color: "var(--danger)" }}>Cek: A-B+C beda {num(r.check)} dari Penerimaan</div>}
                   </td>
+                  {dg.identity.map((c) => <td key={c.key} style={{ ...td, background: "#F7FAFC", textAlign: "left" }}>{r.identity[c.key] || "-"}</td>)}
                   {dg.columns.map((c) => cell(c, r.values[c.key], c.key === "net" ? "#FFF6F0" : "#FFFFFF"))}
                 </tr>
               ))}
               <tr>
                 <td style={{ ...td, ...pinNo, background: "#D9D9D9" }} />
                 <td style={{ ...td, ...sticky, background: "#D9D9D9", fontWeight: 700 }}>Jumlah {s.short}</td>
+                {gap("#D9D9D9")}
                 {dg.columns.map((c) => cell(c, s.subtotal[c.key], "#D9D9D9", true))}
               </tr>
             </Fragment>
@@ -97,6 +110,7 @@ function SheetTable({ dg }: { dg: DaftarGaji }) {
           <tr>
             <td style={{ ...td, ...pinNo, background: "#F8CBAD" }} />
             <td style={{ ...td, ...sticky, background: "#F8CBAD", fontWeight: 800, color: "var(--midnight)" }}>TOTAL Tetap + Tidak Tetap</td>
+            {gap("#F8CBAD")}
             {dg.columns.map((c) => cell(c, dg.total[c.key], "#F8CBAD", true))}
           </tr>
         </tbody>
@@ -233,6 +247,12 @@ export default function LaporanPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sheetBusy, setSheetBusy] = useState(false);
+  // G45-4b
+  const [catalog, setCatalog] = useState<ReportCatalog | null>(null);
+  const [view, setView] = useState<string | null>(null);                   // null = not known yet
+  const [editing, setEditing] = useState<"no" | "this" | "new">("no");
+  const [said, setSaid] = useState<string | null>(null);
+  const [fine, setFine] = useState<string>("");                            // «Biarkan»: this view, this payroll
 
   useEffect(() => {
     payrollApi.runs().then((list) => {
@@ -245,25 +265,53 @@ export default function LaporanPage() {
     }).catch((err) => setError(readErrors(err).summary));
   }, []);
 
-  const load = useCallback(async (id: string, rep: ReportKey) => {
-    if (!id) return;
+  useEffect(() => {                                                          // the views, and the items of this payroll
+    if (!runId || report !== "daftar-gaji") return;
+    let live = true;
+    laporanApi.views(runId).then((c) => {
+      if (!live) return;
+      setCatalog(c);
+      setView((now) => {
+        const asked = now ?? new URLSearchParams(window.location.search).get("view") ?? lastView();
+        return c.views.some((v) => v.id === asked) ? asked : STANDARD_VIEW;
+      });
+    }).catch(() => { if (live) setView(STANDARD_VIEW); });                   // the standard sheet always works
+    return () => { live = false; };
+  }, [runId, report]);
+
+  const load = useCallback(async (id: string, rep: ReportKey, look: string | null) => {
+    if (!id || (rep === "daftar-gaji" && look === null)) return;
     setLoading(true); setError(null);
     try {
       if (rep === "bpjs-pph21") setBp(await laporanApi.bpjsPph21(id));
-      else setDg(await laporanApi.daftarGaji(id));
+      else setDg(await laporanApi.daftarGaji(id, look ?? STANDARD_VIEW));
     }
     catch (err) { setError(readErrors(err).summary); }
     finally { setLoading(false); }
   }, []);
-  useEffect(() => { load(runId, report); }, [runId, report, load]);
+  useEffect(() => { load(runId, report, view); }, [runId, report, view, load]);
 
   const go = (id: string, rep: ReportKey) => {
-    setRunId(id); setReport(rep);
-    window.history.replaceState(null, "", pageUrl(id, rep));
+    if (editing !== "no" && !window.confirm("Atur kolom masih terbuka. Tutup tanpa menyimpan?")) return;
+    setRunId(id); setReport(rep); setEditing("no"); setSaid(null);
+    window.history.replaceState(null, "", pageUrl(id, rep, view));
+  };
+  const look = (id: string) => {                                            // G45-4b
+    setView(id); keepView(id); setEditing("no"); setSaid(null);
+    window.history.replaceState(null, "", pageUrl(runId, report, id));
+  };
+  const current = catalog?.views.find((v) => v.id === view) ?? null;
+  const showHidden = async () => {                                          // «Tampilkan kolomnya»: into the saved view, before the totals
+    if (!current || !dg) return;
+    const total = (k: string) => k === "A" || k === "B";
+    const columns = [...current.columns.filter((c) => !total(c.key)), ...dg.hidden.map((h) => ({ key: h.key })), ...current.columns.filter((c) => total(c.key))];
+    setLoading(true);
+    try { const c = await laporanApi.saveView({ id: current.id, name: current.name, columns }, runId); setCatalog(c); await load(runId, report, view); }
+    catch (err) { setError(readErrors(err).summary); setLoading(false); }
   };
 
   // only what belongs to the chosen payroll is shown (never last payroll's numbers under this payroll's name)
-  const dgShown = report === "daftar-gaji" && dg && dg.run.id === runId ? dg : null;
+  const dgShown = report === "daftar-gaji" && dg && dg.run.id === runId && dg.view.id === view ? dg : null;
   const bpShown = report === "bpjs-pph21" && bp && bp.run.id === runId ? bp : null;
   const shownRun = dgShown?.run ?? bpShown?.run ?? null;
 
@@ -273,7 +321,8 @@ export default function LaporanPage() {
     setSheetBusy(true);
     try {
       if (report === "bpjs-pph21") await laporanApi.bpjsPph21Excel(shownRun.id, `bpjs-pph21-${slug}.xlsx`);
-      else await payrollApi.daftarGaji(shownRun.id, `daftar-gaji-${slug}.xlsx`);
+      else await laporanApi.daftarGajiExcel(shownRun.id, view ?? STANDARD_VIEW,
+        `daftar-gaji-${slug}${current ? `-${current.name.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase()}` : ""}.xlsx`);
     }
     catch { setError("File Excel gagal dibuat. Coba lagi."); }
     finally { setSheetBusy(false); }
@@ -317,15 +366,52 @@ export default function LaporanPage() {
             )}
           </div>
 
+          {report === "daftar-gaji" && catalog && (                                                    /* G45-4b */
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600 }}>Tampilan</span>
+              {[{ id: STANDARD_VIEW, name: "Standar SeeGaji" }, ...catalog.views].map((v) => (
+                <button key={v.id} type="button" className={v.id === view ? "btn-rust" : "btn-ghost"} aria-pressed={v.id === view} disabled={editing !== "no"}
+                        onClick={() => look(v.id)} style={{ padding: "6px 14px", borderRadius: 999, fontSize: 13.5 }}>{v.name}</button>
+              ))}
+              {editing === "no" && (
+                <>
+                  <button type="button" className="btn-ghost" onClick={() => { setEditing(current ? "this" : "new"); setSaid(null); }}
+                          style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 14px", fontSize: 13.5 }}><Settings2 size={14} /> Atur kolom</button>
+                  {current && <button type="button" className="btn-ghost" onClick={() => { setEditing("new"); setSaid(null); }}
+                                      style={{ padding: "6px 14px", fontSize: 13.5 }}>+ Tampilan baru</button>}
+                </>
+              )}
+              <HelpLink to="kolom-laporan" />
+            </div>
+          )}
+          {said && <div role="status" style={{ background: "var(--workshop-lt)", color: "var(--workshop)", borderRadius: 10, padding: "9px 14px", fontWeight: 700,
+                                               fontSize: 13.5, marginBottom: 12 }}>{said}</div>}
           {error && <div className="card" style={{ color: "var(--danger)", marginBottom: 12 }}>{error}</div>}
+          {report === "daftar-gaji" && catalog && editing !== "no" && (
+            <ColumnEditor key={`${editing}-${view}`} catalog={catalog} view={editing === "this" ? current : null} onClose={() => setEditing("no")}
+                          onDeleted={(c) => { setCatalog(c); look(STANDARD_VIEW); setSaid("Tampilan dihapus."); }}
+                          onSaved={(c) => { const same = c.saved === view; setCatalog(c); look(c.saved); setSaid(c.message); if (same) load(runId, report, c.saved); }} />
+          )}
           {loading && !shownRun && <div style={{ color: "var(--steel)", padding: 20 }}><Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /></div>}
 
-          {dgShown && (
+          {dgShown && editing === "no" && (
             <>
               <RunHead run={dgShown.run} title="Rekapan Gaji Karyawan" />
               {dgShown.sections.some((s) => s.rows.some((r) => r.check)) && (
                 <div className="card" style={{ padding: "10px 14px", marginBottom: 10, color: "var(--danger)", display: "flex", gap: 8, fontSize: 14 }}>
                   <AlertTriangle size={16} /> Ada baris yang A - B + C tidak sama dengan Penerimaan. Lihat tanda &quot;Cek&quot; di bawah nama.
+                </div>
+              )}
+              {dgShown.hidden.length > 0 && fine !== `${runId}-${view}` && (                             /* G45-4b */
+                <div style={{ background: "var(--hazard-light)", border: "1px solid #E9A83A", borderRadius: 12, padding: "12px 16px", marginBottom: 10, fontSize: 14,
+                              display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+                  <div style={{ flex: "1 1 340px" }}>
+                    <b><AlertTriangle size={15} style={{ verticalAlign: "-2px", color: "var(--hazard-dark)" }} /> Kolom yang tidak ditampilkan, tetapi ada isinya:{" "}
+                      {dgShown.hidden.map((h) => `${h.title} ${rp(h.amount)} (${h.people} karyawan)`).join(", ")}.</b>
+                    <div style={{ marginTop: 2 }}>Penerimaan tetap benar, tetapi kolom yang terlihat tidak pas dijumlah.</div>
+                  </div>
+                  <button type="button" className="btn-rust" disabled={loading} onClick={showHidden} style={{ padding: "7px 14px", fontSize: 13.5 }}>Tampilkan kolomnya</button>
+                  <button type="button" className="btn-ghost" onClick={() => setFine(`${runId}-${view}`)} style={{ padding: "7px 14px", fontSize: 13.5 }}>Biarkan</button>
                 </div>
               )}
               <div style={{ opacity: loading ? 0.5 : 1 }}><SheetTable dg={dgShown} /></div>
