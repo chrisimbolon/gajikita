@@ -9,6 +9,7 @@
 // hari ini?" (DayResolveBox), with the rupiah shown before saving. The old
 // buttons stay under "Lanjutan" for one release.
 // =============================================================================
+import RoleBadge from "@/components/RoleBadge";                                            // G45-3b
 import { DayDetail, DayRow, STATUS_STYLE, attendanceApi, minutesText } from "@/lib/api/attendance";
 import { readErrors } from "@/lib/api/hr";
 import { dateTimeWIB, dmy, rupiah } from "@/lib/format";
@@ -128,8 +129,8 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
         <StatusPill status={view.status} label={view.status_label} />
-        {view.decision === "approved" && <span className="pill ok"><span className="dot" />Disetujui HR</span>}
-        {view.hr_fixed && <span className="pill soon">Jam dikoreksi HR</span>}
+        {view.decision === "approved" && <span className="pill ok"><span className="dot" />Disetujui {view.decided_by_label ?? "HR"}</span>}
+        {view.hr_fixed && <span className="pill soon">Jam dikoreksi {view.decided_by_label ?? "HR"}</span>}
         {locked && <span className="pill" style={{ background: "var(--paper-2)" }}>Terkunci</span>}
       </div>
       {view.note && (
@@ -350,7 +351,7 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
               <div className="label" style={{ marginBottom: 6 }}>Riwayat perubahan</div>
               {detail.audit.map((a) => (
                 <div key={a.id} style={{ fontSize: 13, padding: "6px 0" }}>
-                  <div><b>{a.actor}</b> · <span style={{ color: "var(--steel)" }}>{dateTimeWIB(a.at)}</span></div>
+                  <div><b>{a.actor}</b> <RoleBadge role={a.role} label={a.role_label} name={a.role_name} /> · <span style={{ color: "var(--steel)" }}>{dateTimeWIB(a.at)}</span></div>
                   <div>{a.summary}</div>
                   {a.note && <div style={{ color: "var(--steel)" }}>&ldquo;{a.note}&rdquo;</div>}
                 </div>

@@ -214,7 +214,7 @@ export default function ProductionPerson({ month, ro, onChanged }: {
                               <div style={{ ...small, fontSize: 11.5 }}>dari {qtyText(d.recorded)} {x.unit} hari itu</div>
                             )}
                             {d?.fix && <div style={{ ...small, fontSize: 11.5, whiteSpace: "normal", maxWidth: 200, marginLeft: "auto" }}>
-                              diubah HR (aturan {dayText(d.rule)}): {d.fix.reason}</div>}
+                              diubah {d.fix.by || "HR"} (aturan {dayText(d.rule)}): {d.fix.reason}</div>}
                           </td>
                           <td style={small}>{x.entered_by}{x.source === "hr" ? " (HR)" : " (HP)"}</td>
                           <td className="no-print">{x.can_delete && canWrite &&
@@ -291,7 +291,7 @@ export default function ProductionPerson({ month, ro, onChanged }: {
           </div>
           <div style={{ ...small, marginTop: 10 }}>
             Angka di sini sama dengan payroll dan slip. <span style={{ color: "var(--hazard-dark)", fontWeight: 700 }}>Oranye</span> = kurang dari
-            hitungan penuh menurut aturan; <span style={{ color: "var(--action)", fontWeight: 700 }}>biru</span> = diubah HR.
+            hitungan penuh menurut aturan; <span style={{ color: "var(--action)", fontWeight: 700 }}>biru</span> = diubah dengan alasan.
             {canWrite && " Klik angka «Dihitung» untuk mengubah satu tanggal (alasan wajib)."}
           </div>
           {person.summary.filter((s) => s.source === "bagi_hasil").map((s) => (                   /* G43-2b */
