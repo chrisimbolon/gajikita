@@ -212,6 +212,8 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
         why.append(f"Ditolak {by}: hari ini tidak dihitung masuk" + ("." if daily else ", potong 1 hari."))
         if not daily:
             add(f"Ditolak {by}", -rates.per_day, "cut")
+    elif t["status"] == "free":                                                      # G45-5c
+        why.append("Dibayar per pekerjaan dan tanpa shift: hari tanpa tap bukan tidak hadir. Upahnya dari catatan Produksi.")
     elif t["absent"]:
         chip("absent", "Tanpa keterangan", "red")
         why.append("Hari kerja tanpa tap, cuti atau izin: dihitung tidak hadir"

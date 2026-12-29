@@ -15,6 +15,7 @@ CODES = {
     Status.NO_CLOCK_OUT: "TP", Status.ABSENT: "A", Status.NOT_YET: "", Status.DAY_OFF: "L",
     Status.DAY_OFF_WORK: "LK", Status.REJECTED: "X", Status.EXEMPT: "DL",           # G12i: dinas luar
     Status.NO_CLOCK_IN: "TM",                                                         # G17-1
+    Status.FREE: "PK",                                                                # G45-5c: per pekerjaan
 }
 LEAVE_CODES = {"annual": "C", "sick": "S", "special": "CK", "unpaid": "I",
                "maternity": "CM", "miscarry": "IK", "long_rest": "IP",                     # G14-2
@@ -27,6 +28,7 @@ LEGEND = [
     ("STS", "Sakit tanpa surat dokter (tidak dibayar)"),                                           # G25-5b-1
     ("CM", "Cuti melahirkan"), ("IK", "Istirahat keguguran"), ("IP", "Istirahat panjang"),           # G14-2
     ("L", "Libur"), ("LK", "Masuk di hari libur"), ("X", "Ditolak HR"), ("DL", "Tidak wajib absen (dihitung hadir)"),
+    ("PK", "Dibayar per pekerjaan, tidak ada tap (bukan tidak hadir)"),                              # G45-5c
     ("-", "Belum / sudah tidak bekerja"),
 ]
 # what counts as "bermasalah" for the "hanya yang bermasalah" filter

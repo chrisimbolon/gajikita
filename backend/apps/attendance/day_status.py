@@ -42,6 +42,7 @@ class Status:
     PRESENT      = "present"        # came in, no shift to measure against
     LEAVE        = "leave"          # approved cuti / sakit / izin (G7)
     EXEMPT       = "exempt"         # G12i: tidak wajib absen (off-site, no machine): counts as worked
+    FREE         = "free"           # G45-5c: paid per job, no shift, no tap: nobody expected them (review.per_job)
 
 
 STATUS_LABELS = {
@@ -50,6 +51,7 @@ STATUS_LABELS = {
     Status.ABSENT: "Tidak hadir", Status.DAY_OFF: "Libur", Status.DAY_OFF_WORK: "Masuk di hari libur",
     Status.REJECTED: "Ditolak HR", Status.PRESENT: "Hadir", Status.LEAVE: "Cuti / izin",
     Status.EXEMPT: "Tidak wajib absen", Status.NO_CLOCK_IN: "Tidak absen masuk",          # G17-1
+    Status.FREE: "Per pekerjaan",                                                              # G45-5c
 }
 
 # G25-4: a "tidak wajib absen" day whose reason starts with these words is tugas luar (DL): HR's "Tandai tugas

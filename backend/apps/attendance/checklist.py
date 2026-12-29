@@ -181,7 +181,7 @@ def build(org, month=None, now=None):
                 tapped_days += 1
                 tapped_people.add(emp.id)
             # expected to tap that day (for the power-cut pattern)
-            expected = r.status not in (Status.DAY_OFF, Status.LEAVE, Status.EXEMPT, Status.NOT_YET) \
+            expected = r.status not in (Status.DAY_OFF, Status.LEAVE, Status.EXEMPT, Status.NOT_YET, Status.FREE) \
                 and not r.disrupted and not r.holiday
             if expected and d > until:                     # G17-7.2: not imported yet != absent
                 not_imported.add(d)                        # (G17-7.2.1: only working days count, not a last Sunday)

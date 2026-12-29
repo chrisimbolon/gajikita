@@ -46,7 +46,7 @@ from apps.leave.services import approved_leave_on
 
 # The counters across the top of the daily page, in order (Talenta-style).
 COUNTERS = ["on_time", "late", "early_out", "no_clock_out", "working", "absent", "leave", "not_yet", "day_off",
-            "day_off_work", "rejected"]
+            "day_off_work", "rejected", "free"]                                          # free: G45-5c
 LOCKED = "Hari ini sudah dikunci karena sudah masuk pay run."
 
 

@@ -12,7 +12,8 @@ POST /api/hr/holidays/                 {"year": 2027, "answers": {"2027-01-01": 
                                        -> the year again + message; 400 with "problems" and nothing saved
 GET  /api/hr/holidays/missing/?month=YYYY-MM   national holidays of that pay period nobody decided about
                                        {month, start, end, missing: [{key, date, day, name, absent, worked}]}
-     without month: every period still open (draft payrolls, the current one and the next 14 days)
+     without month: every period still open (draft payrolls, the last period even before its payroll is made, the
+     current one and the next 14 days)
 """
 from datetime import timedelta
 
@@ -91,6 +92,9 @@ class HolidaysMissingView(APIView):
             return Response({"success": True, "month": f"{y}-{m:02d}", "start": start.isoformat(), "end": end.isoformat(),
                              "missing": H.missing_payload(org, start, end)})
         ranges = [(start, max(end, timezone.localdate() + timedelta(days=AHEAD)))]
+        last = start - timedelta(days=1)                                           # G45-5c: ended, payroll not made yet
+        if timezone.localdate(org.created_at) <= last:                             # (not from before they used SeeGaji)
+            ranges.append(period_of(org, f"{last:%Y-%m}")[2:])
         ranges += list(PayRun.objects.filter(organization=org).exclude(status=PayRun.Status.LOCKED)
                        .order_by("-period_start").values_list("period_start", "period_end")[:3])
         found = {x["key"]: x for s, e in ranges for x in H.missing_payload(org, s, e)}

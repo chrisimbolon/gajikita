@@ -11,9 +11,10 @@ from django.db.models import Max, Q
 from django.utils import timezone
 
 from . import night_rules
+from apps.employees.models import Employee                                                       # G45-5c
 from apps.core.acting import decider                                                       # G45-3a
 
-from .day_status import OVERTIME_MIN_MINUTES, STATUS_LABELS, ShiftInfo, Status, Tap, evaluate_day
+from .day_status import DayResult, OVERTIME_MIN_MINUTES, STATUS_LABELS, ShiftInfo, Status, Tap, evaluate_day
 from .company_events import event_for
 from .exemptions import covering
 
@@ -124,6 +125,15 @@ def night_context(organization_id, employee_ids, start, end):
     return NightContext(rules, cfg.overtime_min_minutes, prev, exempt=exempt, events=events, spl=spl, spl_mode=spl_mode)
 
 
+def per_job(employee, result):
+    """G45-5c: somebody paid per job without a shift (supir cadangan) has no days he must come. No tap = not «Tidak
+    hadir», just no attendance; his pay comes from Produksi. A tap, cuti, Libur or «tidak wajib absen» stays what it is,
+    and so does everybody with a shift: a shift says the company does expect him."""
+    if result.status == Status.ABSENT and employee.pay_type == Employee.PayType.PIECE and employee.default_shift_id is None:
+        return DayResult(status=Status.FREE, tags=[Status.FREE])
+    return result
+
+
 def evaluate(day, now=None, shift=None, leave=None, ctx=None):
     """
     leave: the approved leave that day ("" = none). None = look it up, so no screen forgets it (G9b).
@@ -134,7 +144,7 @@ def evaluate(day, now=None, shift=None, leave=None, ctx=None):
     if ctx is None:
         ctx = night_context(day.organization_id, [day.employee_id], day.date, day.date)
     shift = shift or day.shift or day.employee.default_shift
-    return evaluate_day(
+    return per_job(day.employee, evaluate_day(
         day.date, shift_info(shift), taps_of(day), now or timezone.now(), timezone.get_current_timezone(),
         hr_in=day.hr_in, hr_out=day.hr_out, decision=day.decision, waive_late=day.waive_late,
         overtime_approved=day.overtime_approved_minutes, leave=leave,
@@ -146,17 +156,17 @@ def evaluate(day, now=None, shift=None, leave=None, ctx=None):
         half_unchecked=bool(day.half_day_leave) and not day.decision,                       # G33-3
         spl=getattr(ctx, "spl_for", lambda *a: None)(day.employee_id, day.date),           # G17-E1
         spl_mode=getattr(ctx, "spl_mode", False),
-    )
+    ))
 
 
 def evaluate_missing(employee, date, now=None, leave="", ctx=None):
     """A day with no taps at all (absent, not yet, a day off, or a day off after a late night)."""
     if ctx is None:
         ctx = night_context(employee.organization_id, [employee.id], date, date)
-    return evaluate_day(date, shift_info(employee.default_shift), [], now or timezone.now(),
+    return per_job(employee, evaluate_day(date, shift_info(employee.default_shift), [], now or timezone.now(),
                         timezone.get_current_timezone(), leave=leave,
                         night=ctx.night_for(employee.id, date), exempt=ctx.exempt_for(employee.id, date),   # G12i
-                        event=ctx.event_for(employee.id, employee.default_site_id, date))                 # G17-2
+                        event=ctx.event_for(employee.id, employee.default_site_id, date)))                # G17-2
 
 
 def _t(dt):
