@@ -15,6 +15,7 @@ import { readErrors } from "@/lib/api/hr";
 import { dateTimeWIB, dmy, rupiah } from "@/lib/format";
 import { Check, ChevronDown, ChevronRight, Clock, ExternalLink, Fingerprint, Loader2, RotateCcw, X } from "lucide-react";
 import { HrNoteBox } from "@/components/HrNote";
+import MealBox from "@/components/MealBox";                                                   // G46b
 import DayResolveBox from "@/components/DayResolveBox";
 import { useAuth } from "@/context/AuthContext";
 import { isStaff } from "@/lib/staff";                                                        // G38-1
@@ -237,6 +238,13 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
               </div>
             ))
           )}
+
+          {/* G46b: uang makan; read again when the taps or the decision changed */}
+          <div style={{ marginTop: 14 }}>
+            <MealBox key={`${view.employee.id}-${view.date}`} employeeId={view.employee.id} date={view.date}
+                     stamp={[view.first_in, view.last_out, view.decision, view.overtime_approved_minutes, view.status].join("|")}
+                     onSaved={() => onChanged(view)} />
+          </div>
 
           {/* actions */}
           {readOnly && !locked && (                                                    /* G38-1 */
