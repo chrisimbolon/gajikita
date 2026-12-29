@@ -325,6 +325,10 @@ def explain_day(t, cell, rows, rates, cfg, emp, price, note):
 
     # meals
     for r in rows.get("meal", []):
+        if r["missed"] and r.get("hr"):                                             # G46a: HR said no
+            chip("meal_hr", "Makan 0× (HR)", "slate")
+            why.append(f"Uang makan 0×: {r['label'][0].lower() + r['label'][1:]}.")
+            continue
         if r["missed"]:
             why.append(f"Tidak dapat uang makan: {r['label']}.")
             continue
@@ -412,6 +416,8 @@ def build_days(emp, trace, cells, rates, cfg, notes, price_for, dismissed=frozen
             "overtime_counted_minutes": counted(t["overtime"], cfg) if t else 0,                  # G27-3
             "overtime_open_counted_minutes": counted(cell.get("otp", 0), cfg),                     # G27-3
             "late_minutes": t["late_raw"] if t and t["late_tag"] else 0,
+            "meal_ruled": t.get("meal_ruled", t["meal"]) if t else 0,                                             # G46a
+            "meal_hr": t["meal_hr"].payload() if t and t.get("meal_hr") else None,
             "meals": t["meal"] if t else 0, "breakfast": bool(t and t["breakfast"]),
             "review": bool(cell.get("rv")), "hr_fixed": bool(t and t["hr_fixed"]),
             "decision": t["decision"] if t else "", "locked": bool(t and t.get("locked")),
