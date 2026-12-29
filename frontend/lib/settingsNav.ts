@@ -10,7 +10,8 @@ export interface SettingsCard {
   hint: string;
   icon: "users" | "map" | "clock" | "wallet" | "shield" | "landmark" | "calendar" | "book"   // G30-2: book
       | "building"                 // G33-1
-      | "history";                 // G45-3b
+      | "history"                  // G45-3b
+      | "holiday";                 // G45-5b
   managersOnly?: boolean;          // owner / admin only (as the page itself checks)
 }
 export interface SettingsGroup { title: string; cards: SettingsCard[] }
@@ -52,8 +53,10 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   {
-    title: "Cuti",
+    title: "Cuti & hari libur",
     cards: [
+      { href: "/dashboard/hari-libur", title: "Hari libur", icon: "holiday",                    // G45-5b
+        hint: "Libur nasional dan cuti bersama: pilih Libur atau Masuk, sekali setahun." },
       { href: "/dashboard/cuti/pengaturan", title: "Pengaturan cuti", icon: "calendar",
         hint: "Jatah cuti, cuti bersama, aturan sakit dan izin." },
     ],

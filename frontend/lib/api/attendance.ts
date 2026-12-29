@@ -120,7 +120,7 @@ export interface RekapRow {
 }
 export interface RekapData {
   month: string; label: string; start: string; end: string; prev: string; next: string;
-  days: { d: string; day: number; dow: string; sunday: boolean }[]; legend: { code: string; label: string }[];
+  days: { d: string; day: number; dow: string; sunday: boolean; holiday?: string }[]; legend: { code: string; label: string }[];
   total: number; page: number; pages: number; rows: RekapRow[];
 }
 // Tinjau massal per periode (G11). Mirrors backend/apps/attendance/review_bulk.py.

@@ -85,6 +85,18 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li>Unggah → periksa <b>Pratinjau</b> (rupiah sebelum dan sesudah per orang) → <b>Simpan</b>.</li>
         </Steps>
         <Picture of="Catatan HR: pratinjau sebelum disimpan" />
+        <Sub id="hari-libur">Hari libur: pilih sekali setahun</Sub>
+        <p>Libur nasional dan cuti bersama dari pemerintah sudah ada di <L href="/dashboard/hari-libur">Pengaturan → Hari libur</L>.
+          SeeGaji tidak menebak; HR yang memilih:</p>
+        <Steps>
+          <li>Pilih tahunnya, lalu <b>Libur</b> atau <b>Masuk</b> per hari. Untuk sebagian lokasi atau karyawan, buka <b>Berlaku untuk</b>.</li>
+          <li><b>Simpan</b>. Payroll yang masih draft langsung dihitung ulang; yang sudah dikunci tidak berubah.</li>
+          <li>Libur yang bukan dari pemerintah (mis. HUT perusahaan): <b>Libur perusahaan sendiri</b>.</li>
+        </Steps>
+        <p>Di hari libur tidak ada yang tercatat tidak hadir dan cuti tidak berkurang. Yang tetap masuk dihitung lembur hari libur, sesuai
+          aturan lembur orangnya. Di Rekap periode, kolom tanggalnya biru.</p>
+        <Note>Ada libur nasional yang terlewat? SeeGaji mengingatkan di Ringkasan, Perlu Tinjau, dan di payroll sebelum dikunci.
+          Pilih <b>Jadikan libur</b> atau <b>Memang masuk kerja</b>.</Note>
         <Sub id="siap-gajian">3. Siap gajian? (Perlu Tinjau)</Sub>
         <p>Halaman ini menuntun langkah demi langkah dengan bilah kemajuan &ldquo;x dari y langkah beres&rdquo;:</p>
         <Steps>
