@@ -336,6 +336,23 @@ class CompanyEvent(TenantScopedModel):
                      frozenset(s.pk for s in self.sites.all()), frozenset(e.pk for e in self.employees.all()))
 
 
+class HolidayDecision(TenantScopedModel):
+    """
+    G45-5a (29 Des 2026): what the company chose for one official holiday (public_holidays.py): Libur = its Kejadian,
+    Masuk = works. Deleting the Kejadian deletes the answer, so SeeGaji asks again. Rules in holidays.py.
+    """
+    id         = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    key        = models.CharField(max_length=10, verbose_name="Tanggal resmi")                     # "2026-12-25"
+    works      = models.BooleanField(default=False, verbose_name="Masuk kerja")
+    event      = models.ForeignKey(CompanyEvent, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Pilihan hari libur"
+        constraints  = [models.UniqueConstraint(fields=["organization", "key"], name="attendance_holiday_one_answer")]
+
+
 def spl_path(instance, filename):
     ext = os.path.splitext(filename)[1].lower()[:6] or ".jpg"
     return f"spl/{instance.organization_id}/{instance.start_date:%Y/%m}/{uuid.uuid4().hex}{ext}"
