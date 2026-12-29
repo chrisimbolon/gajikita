@@ -30,7 +30,7 @@ OPEN = {"hr-employees", "hr-employee", "hr-employee-pin-email", "hr-employees-bu
         "hr-leave-balance", "hr-leave-preview", "hr-leave-half-day", "hr-leave-half-day-cancel",
         # G38-2: Perlu Tinjau, Catatan HR, Kejadian, Lembur, Log (answers without money: organizations/money.py)
         "hr-att-checklist", "hr-att-checklist-dismiss", "hr-att-review", "hr-att-review-period", "hr-att-review-bulk",
-        "hr-att-review-undo", "hr-att-decide", "hr-att-fix", "hr-att-day-resolve", "hr-note-decisions",
+        "hr-att-review-undo", "hr-att-decide", "hr-att-fix", "hr-att-day-resolve", "hr-att-meals", "hr-note-decisions",
         "hr-note-decisions-apply", "hr-note-decisions-undo", "hr-att-overtime-import", "hr-day-notes-import",
         "hr-day-notes-delete", "hr-att-hr-notes-template", "hr-att-hr-notes-import", "hr-events", "hr-event", "hr-spl",
         "hr-spl-detail", "hr-spl-cancel", "hr-spl-attachment", "hr-att-log", "hr-overtime",
@@ -146,6 +146,7 @@ class StaffHrTests(base.UsersTests):
                     f"{HR}attendance/rekap/export/", f"{HR}leave/?status=all", f"{HR}leave/waiting/",
                     f"{HR}leave/balance/{a}/", f"{HR}leave/preview/?employee={a}", f"{HR}leave/half-day/",
                     f"{HR}leave/annual/balances/", f"{HR}leave/annual/balances/{a}/",            # G41c
+                    f"{HR}attendance/meals/?employee={a}&date={self.day.date.isoformat()}",                 # G46a
                     f"{HR}production/bulk/", f"{HR}production/bulk/uploads/",                             # G45-2a
                     f"{HR}summary/", f"{HR}production/", f"{HR}leave/settings/", f"{HR}leave/annual/"]:   # G38-3
             r = self.client.get(url)

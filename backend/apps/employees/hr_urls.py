@@ -61,6 +61,7 @@ from apps.attendance.checklist import ChecklistDismissView, ChecklistView       
 from apps.attendance.attendance_log import AttendanceLogView                                # G20-1
 from apps.attendance.ringkasan import RingkasanView                                      # G21-1
 from apps.attendance.day_resolve import DayResolveView                                    # G28-1
+from apps.attendance.meal_views import MealDecisionView                                   # G46a
 from apps.attendance.hr_notes_template import HrNotesImportView, HrNotesTemplateView       # G28-4
 from apps.attendance.suggestion_actions import (SuggestionApplyView, SuggestionDismissView,  # G21-3b
                                                 SuggestionPreviewView, SuggestionUndoView)
@@ -127,6 +128,7 @@ urlpatterns = [
     path("attendance/log/",           AttendanceLogView.as_view(), name="hr-att-log"),             # G20-1
     path("attendance/ringkasan/",     RingkasanView.as_view(), name="hr-att-ringkasan"),       # G21-1
     path("attendance/day-resolve/",   DayResolveView.as_view(), name="hr-att-day-resolve"),    # G28-1
+    path("attendance/meals/",         MealDecisionView.as_view(), name="hr-att-meals"),        # G46a
     path("attendance/hr-notes/template/", HrNotesTemplateView.as_view(), name="hr-att-hr-notes-template"),  # G28-4
     path("attendance/hr-notes/import/",   HrNotesImportView.as_view(),   name="hr-att-hr-notes-import"),    # G28-4
     path("attendance/suggestions/preview/", SuggestionPreviewView.as_view(), name="hr-att-saran-preview"),  # G21-3b

@@ -234,7 +234,10 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
         meal_ot = bool(cfg.meal_needs_overtime and emp.overtime_eligible)                # G23-1
         meal = meals.meal_count(meal_rule, d, r.first_in, r.last_out, no_taps, ot,
                                 cfg.meal_late_after, tz, midnight_extra=cfg.meal_midnight_extra, needs_overtime=meal_ot)
-        meal_wait = not meal and meals.waits_for_overtime(meal_rule, d, r.first_in, r.last_out, no_taps, ot,
+        ruled, choice = meal, ctx.meal_for(emp.id, d)                                    # G46a: HR's own answer wins
+        if choice is not None:
+            meal = choice.count
+        meal_wait = choice is None and not meal and meals.waits_for_overtime(meal_rule, d, r.first_in, r.last_out, no_taps, ot,
                                                           cfg.meal_late_after, tz, meal_ot)
         if meal_wait:
             nums["meal_wait_days"] = nums.get("meal_wait_days", 0) + 1
@@ -271,6 +274,7 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
                 "exempt": r.status == Status.EXEMPT, "meal": meal, "breakfast": got_breakfast, "overtime": ot,
                 "exempt_label": r.label if r.status == Status.EXEMPT else "",                    # G25-4
                 "meal_rule": meal_rule, "meal_wait": meal_wait,                                 # G23-1
+                "meal_ruled": ruled, "meal_hr": choice,                                          # G46a
                 "overtime_open": bool(day is not None and not day.decision and r.overtime_proposed_minutes),
                 "present": present, "holiday": bool(r.holiday), "disrupted": bool(r.disrupted),       # G21-1
                 "worked_minutes": r.worked_minutes or 0, "spl": r.spl or "", "night_rule": r.night_rule or "",

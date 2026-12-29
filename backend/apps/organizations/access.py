@@ -75,6 +75,7 @@ URL_AREAS = {
     "hr-att-checklist": "tinjau", "hr-att-checklist-dismiss": "tinjau", "hr-att-review": "tinjau",
     "hr-att-review-period": "tinjau", "hr-att-review-bulk": "tinjau", "hr-att-review-undo": "tinjau",
     "hr-att-decide": "tinjau", "hr-att-fix": "tinjau", "hr-att-day-resolve": "tinjau",
+    "hr-att-meals": "tinjau",                                                                          # G46a
     # Catatan HR & Kejadian
     "hr-note-decisions": "catatan", "hr-note-decisions-apply": "catatan", "hr-note-decisions-undo": "catatan",
     "hr-day-notes-import": "catatan", "hr-day-notes-delete": "catatan", "hr-att-hr-notes-template": "catatan",
