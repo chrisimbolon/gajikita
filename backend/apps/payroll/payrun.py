@@ -123,6 +123,7 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
             "overtime": [], "late_raw": [], "meal_days": 0, "breakfast_days": 0, "review_days": 0, "leave": {},
             "exempt_days": 0, "exempt_reason": "", "half_days": 0,                     # G12i, G17-1
             "dl_days": 0, "dl_task": "",                                              # G25-4: tugas luar
+            "free_days": 0,                                                           # G45-5c
             "disrupted_days": 0, "disrupted_reason": "", "holiday_days": 0, "holiday_reason": "",   # G17-2
             "permit_half_days": 0, "overtime_open_days": 0,                          # G17-4, G17-7
             "sick_days": 0,                                                           # G13-3
@@ -151,6 +152,9 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
             working = False
             nums["holiday_days"] += 1
             nums["holiday_reason"] = nums["holiday_reason"] or r.event
+        if r.status == Status.FREE:                         # G45-5c: paid per job: not a day he had to come
+            working = False
+            nums["free_days"] += 1
         if r.disrupted:
             nums["disrupted_days"] += 1
             nums["disrupted_reason"] = nums["disrupted_reason"] or r.event
@@ -276,6 +280,8 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
     half = nums["half_days"] + nums["permit_half_days"] + nums["long_halves"]        # G17-1, G17-4, G13-4
     nums["unpaid_days"] = (nums["absent_days"] + nums["unpaid_leave_days"] + nums["outside_days"]
                            + (half // 2 if half % 2 == 0 else half / 2))                # G17-1: 1 -> 0.5
+    if emp.fixed_allowance or emp.attendance_bonus:          # G45-5c changes what HR reads, never the money: an allowance
+        nums["unpaid_days"] += nums["free_days"]             # or bonus is still earned by days, as before
     return nums
 
 
