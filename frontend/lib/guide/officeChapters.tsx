@@ -386,6 +386,12 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li>Lupa password: Pemilik / Admin memakai <b>reset password</b> di Pengguna. Ganti sendiri: <b>Akun saya · ubah password</b> (kiri bawah).</li>
           <li>Orang kantor yang keluar: <b>nonaktifkan</b> di Pengguna, hari itu juga.</li>
         </Steps>
+        {/* G45-3b */}
+        <Sub id="riwayat-perubahan">Siapa yang mengubah?</Sub>
+        <p><L href="/dashboard/riwayat">Pengaturan → Riwayat perubahan</L> mencatat setiap perubahan dengan nama, jam dan <b>peran saat
+          itu</b> (HR, Staf HR, atasan). Pilih per peran, orang, bagian atau tanggal; bisa diunduh ke Excel. Naik jabatan kemudian tidak
+          mengubah riwayat lama. Hanya HR, Admin dan Pemilik yang membukanya, karena ada angka gaji. Perubahan lama
+          tampil tanpa peran bila perannya tidak diketahui pasti.</p>
         <Note>Jangan memakai satu login bersama. Riwayat perubahan (siapa, kapan, apa) hanya berguna bila setiap orang masuk dengan loginnya sendiri.</Note>
       </>
     ),

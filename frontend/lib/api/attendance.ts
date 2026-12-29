@@ -35,6 +35,7 @@ export interface DayRow {
   decision:                  "" | "approved" | "rejected";
   is_locked:                 boolean;
   hr_fixed:                  boolean;
+  decided_by_label?:         string;          // G45-3b: "HR", "Staf HR" or "atasan"
   hr_note?:                  HrNote | null;   // G12f.3
 }
 
@@ -59,7 +60,10 @@ export interface TapView {
   has_selfie:  boolean;
 }
 
-export interface AuditView { id: string; at: string; actor: string; action: string; summary: string; note: string }
+export interface AuditView {
+  id: string; at: string; actor: string; action: string; summary: string; note: string;
+  role: string; role_label: string; role_name: string;                                          // G45-3b: at that moment
+}
 
 export interface DayDetail extends DayRow {
   read_only?:    boolean;                       // G38-1: Staf HR only looks (no overtime pay, no history, no buttons)

@@ -9,7 +9,8 @@ export interface SettingsCard {
   title: string;
   hint: string;
   icon: "users" | "map" | "clock" | "wallet" | "shield" | "landmark" | "calendar" | "book"   // G30-2: book
-      | "building";                // G33-1
+      | "building"                 // G33-1
+      | "history";                 // G45-3b
   managersOnly?: boolean;          // owner / admin only (as the page itself checks)
 }
 export interface SettingsGroup { title: string; cards: SettingsCard[] }
@@ -24,6 +25,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         hint: "Akun kantor (HR, finance, admin): tambah, ubah peran, reset password." },
       { href: "/dashboard/akses", title: "Akses pengguna", icon: "shield",                     // G39-1
         hint: "Apa yang boleh dibuka setiap peran staf: Tidak, Lihat atau Ubah per bagian." },
+      { href: "/dashboard/riwayat", title: "Riwayat perubahan", icon: "history",                // G45-3b: not for Staf HR
+        hint: "Siapa mengubah apa, kapan, dan sebagai apa: HR, Staf HR atau karyawan." },
       { href: "/dashboard/lokasi", title: "Lokasi absen", icon: "map",
         hint: "Tempat kerja, radius absen HP, mesin finger." },
       { href: "/dashboard/shift", title: "Shift & jam kerja", icon: "clock",
