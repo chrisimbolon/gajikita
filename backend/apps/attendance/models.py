@@ -353,6 +353,35 @@ class HolidayDecision(TenantScopedModel):
         constraints  = [models.UniqueConstraint(fields=["organization", "key"], name="attendance_holiday_one_answer")]
 
 
+class MealDecision(TenantScopedModel):
+    """
+    G46a (29 Des 2026, Anthony): HR's own answer for one person's uang makan on one day. No row = the company rule
+    (payroll/meals.py), as always. count 0 = tidak ada uang makan (somebody else paid: paid_by); 1..MAX = so many times
+    the company's uang makan. It wins over the rule, whatever happens to the taps or the lembur later. Rules and saving:
+    meal_choice.py; it reaches the payroll and every screen through review.night_context().
+    """
+    class PaidBy(models.TextChoices):
+        SUPERVISOR = "supervisor", "Supervisor / manager (kas kecil)"
+        CUSTOMER   = "customer", "Customer"
+        OTHER      = "other", "Lainnya"
+    MAX = 5
+
+    id         = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee   = models.ForeignKey("employees.Employee", on_delete=models.CASCADE, related_name="meal_decisions")
+    date       = models.DateField(verbose_name="Tanggal")
+    count      = models.PositiveSmallIntegerField(verbose_name="Berapa kali")
+    paid_by    = models.CharField(max_length=12, choices=PaidBy.choices, blank=True, default="", verbose_name="Ditanggung")
+    note       = models.CharField(max_length=200, blank=True, default="", verbose_name="Catatan")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Keputusan uang makan"
+        constraints  = [models.UniqueConstraint(fields=["employee", "date"], name="attendance_meal_one_per_day"),
+                        models.CheckConstraint(check=models.Q(count__lte=5), name="attendance_meal_count_max")]
+        indexes      = [models.Index(fields=["organization", "date"], name="attendance_meal_org_date")]
+
+
 def spl_path(instance, filename):
     ext = os.path.splitext(filename)[1].lower()[:6] or ".jpg"
     return f"spl/{instance.organization_id}/{instance.start_date:%Y/%m}/{uuid.uuid4().hex}{ext}"
