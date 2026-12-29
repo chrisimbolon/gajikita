@@ -97,6 +97,8 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           aturan lembur orangnya. Di Rekap periode, kolom tanggalnya biru.</p>
         <Note>Ada libur nasional yang terlewat? SeeGaji mengingatkan di Ringkasan, Perlu Tinjau, dan di payroll sebelum dikunci.
           Pilih <b>Jadikan libur</b> atau <b>Memang masuk kerja</b>.</Note>
+        <Note>Dibayar <b>per pekerjaan</b> (supir cadangan, operator) dan tidak punya jadwal tetap? Kosongkan <b>Shift utama</b> di datanya.
+          Hari tanpa tap lalu tampil <b>PK</b>, bukan tidak hadir, karena upahnya dari catatan Produksi. Kalau ada tap, tetap tercatat Hadir.</Note>
         <Sub id="siap-gajian">3. Siap gajian? (Perlu Tinjau)</Sub>
         <p>Halaman ini menuntun langkah demi langkah dengan bilah kemajuan &ldquo;x dari y langkah beres&rdquo;:</p>
         <Steps>
