@@ -5,6 +5,7 @@
 // =============================================================================
 import api from "@/lib/api";
 import type { HrNote } from "@/lib/api/attendance";
+import type { MealChoice } from "@/lib/api/meals";
 
 export type DayKind = "present" | "late" | "absent" | "unpaid" | "leave" | "sick" | "event" | "exempt" | "off"
   | "pending" | "nodata" | "outside";
@@ -22,6 +23,7 @@ export interface RkDay {
   shift: { start: number; end: number } | null;
   worked_minutes: number; overtime_minutes: number; overtime_open_minutes: number; late_minutes: number;
   overtime_counted_minutes: number; overtime_open_counted_minutes: number;   // G27-3: as the payroll counts (blocks)
+  meal_ruled: number; meal_hr: MealChoice | null;           // G46a: the rule's own number, and HR's answer if any
   meals: number; breakfast: boolean; review: boolean; hr_fixed: boolean; decision: string; locked: boolean;
   note: string; hr_note: HrNote | null;
   chips: RkChip[]; money: RkMoney[]; rupiah: string; why: string[]; conflicts: RkConflict[];

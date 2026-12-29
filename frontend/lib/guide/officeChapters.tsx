@@ -302,6 +302,11 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
         <QA q="Kenapa uang makan dapat / tidak dapat?">
           <Company lines={lines(ctx, mealLines)} where={sec("Uang makan & keterlambatan")} />
         </QA>
+        <QA q="Makannya sudah dibayar supervisor atau customer. Uang makannya bagaimana?">
+          Buka harinya (Karyawan → Ringkasan, atau klik harinya di Absensi) → kotak <b>Uang makan</b> → <b>Ubah uang makan</b>. Pilih <b>Tidak ada uang
+          makan</b> dan siapa yang menanggung, atau <b>Ditentukan HR</b> dan isi berapa kali. Satu tim? <b>Terapkan juga ke…</b>, lalu centang orangnya.
+          Keputusan HR menang atas aturan, payroll draft langsung ikut, dan semuanya tercatat di Riwayat perubahan. Salah pilih: <b>Kembali ke aturan</b>.
+        </QA>
         <QA q="Bagaimana lembur dihitung?">
           <Company lines={lines(ctx, overtimeLines)} where={sec("Lembur")} />
         </QA>

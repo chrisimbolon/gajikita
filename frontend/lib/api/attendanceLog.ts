@@ -17,7 +17,7 @@ export interface LogDay {
   amount: string; basis: string; label: string;
   minutes?: number; charged?: number; half?: boolean; halves?: number;   // late / early (G25-5a: 2 = 1 day)
   warn?: boolean;                                              // absent / meal
-  meals?: number; breakfast?: boolean; missed?: boolean;       // meal
+  meals?: number; breakfast?: boolean; missed?: boolean; hr?: boolean;       // meal
 }
 
 export interface LatePerson {
