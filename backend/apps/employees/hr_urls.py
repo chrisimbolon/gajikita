@@ -4,6 +4,7 @@ from django.urls import path
 from apps.sites.hr_views import ShiftDetailView, ShiftListView, SiteDetailView, SiteListView, SitePinView
 
 from apps.attendance.hr_views import DailyView, DayDetailView, DecideView, FixTimesView, ReviewQueueView, SelfieView
+from apps.attendance.holiday_views import HolidaysMissingView, HolidaysView                  # G45-5a
 from apps.core.history_views import HistoryView                                           # G45-3a
 from apps.payroll.views import OvertimeMonthView
 from apps.attendance.dashboard import SummaryView
@@ -102,6 +103,8 @@ urlpatterns = [
     path("attendance-exemptions/<uuid:pk>/", ExemptionDetailView.as_view(), name="hr-exemption-detail"),   # G12i
     path("attendance/events/",               EventListView.as_view(),   name="hr-events"),                 # G17-2
     path("attendance/events/<uuid:pk>/",     EventDetailView.as_view(), name="hr-event"),
+    path("holidays/",                        HolidaysView.as_view(),    name="hr-holidays"),               # G45-5a
+    path("holidays/missing/",                HolidaysMissingView.as_view(), name="hr-holidays-missing"),
     path("attendance/spl/",                       SplListView.as_view(),       name="hr-spl"),            # G17-E1
     path("attendance/spl/<uuid:pk>/",             SplDetailView.as_view(),     name="hr-spl-detail"),
     path("attendance/spl/<uuid:pk>/cancel/",      SplCancelView.as_view(),     name="hr-spl-cancel"),
