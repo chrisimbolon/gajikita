@@ -110,6 +110,20 @@ class ViewTests(base.PayRunTests):
         self.assertEqual({k for k, c in a.items() if c["always"]}, {"name", "net"})
         self.assertFalse(C.PERSONAL & {c["key"] for c in d["templates"]["standard"]})
 
+    def test_the_same_thing_is_not_offered_twice(self):
+        """G45-4c: «Pinjaman / kasbon» IS Pinjaman; a view that already has it keeps it."""
+        line = PayRunLine.objects.get(run_id=self.run["id"], employee=self.andi)
+        for code, label, kind in (("pinjaman", "Pinjaman / kasbon", "deduction"), ("insentif_bpjs_kesehatan", "Insentif BPJS Kesehatan", "earning")):
+            PayRunItem.objects.create(line=line, code=code, label=label, amount=D("35000"), kind=kind)
+        calculate_line(line, PayrollSettings.for_org(line.run.organization))
+        line.save()
+        keys = lambda d: {c["key"] for g in d["groups"] for c in g["columns"]}
+        self.assertFalse({"d:pinjaman", "a:insentif_bpjs_kesehatan"} & keys(self.catalog()))
+        self.assertIn("a:kubikasi_tm", keys(self.catalog()))
+        d = self.save("Lama", ["name", "loan", {"key": "d:pinjaman", "title": "Pinjaman / kasbon"}])
+        self.assertIn("d:pinjaman", keys(d))
+        self.assertEqual(D(self.data(d["saved"])["total"]["d:pinjaman"]), D("35000"))
+
     def test_the_full_book_has_the_same_money(self):
         view = self.full()
         plain, full = self.data(), self.data(view)

@@ -22,8 +22,14 @@ from apps.organizations.permissions import IsCompanyHR
 
 from . import daftar_gaji as D
 from . import report_columns as C
+from .item_grid import STANDARD as STANDARD_ITEMS
 from .models import PayrollSettings, PayRun
 from .r1_compare import item_amounts, item_component
+
+
+# G45-4c: the standard columns of «Item manual» are the fixed columns under another name (Pinjaman / kasbon = Pinjaman):
+# offered as a column of their own they would only show the same thing twice. A tarif with such a code is offered.
+SAME_THING = {code for code, _, _ in STANDARD_ITEMS}
 
 
 def item_columns(cfg, run=None):
@@ -36,7 +42,8 @@ def item_columns(cfg, run=None):
         columns = daftar_columns(cfg.piece_rates)
         for result in run.lines.order_by("employee__employee_no").values_list("result", flat=True):
             for key, (parent, _, label) in item_amounts(result, columns).items():
-                found.setdefault(key, (label, parent))
+                if key[2:] not in SAME_THING:
+                    found.setdefault(key, (label, parent))
     for v in C.safe(cfg.report_views):
         for c in v["columns"]:
             if c["key"][:2] in ("a:", "d:"):
