@@ -5,6 +5,7 @@
 // then the payroll period, who is off today, and what ends soon. No "hadir hari ini" (machine taps come by file, later)
 // and no rupiah. Every row opens the page its number comes from (backend attendance/phone_home.py).
 // =============================================================================
+import HolidayReminder from "@/components/HolidayReminder";                              // G45-5b
 import { readErrors } from "@/lib/api/hr";
 import { PhoneHomeData, phoneHomeApi } from "@/lib/api/phoneHome";
 import { CheckCircle2, ChevronRight, Loader2 } from "lucide-react";
@@ -82,6 +83,8 @@ export default function PhoneHome() {
         <h1 className="display" style={{ fontSize: 24, margin: "2px 0 0" }}>Halo, {data.user_name.split(" ")[0] || data.user_name}</h1>
       </div>
       {error && <div style={{ ...card, color: "var(--danger)", fontSize: 14 }}>{error}</div>}
+
+      <HolidayReminder />
 
       <Card title="Menunggu keputusan Anda">
         {nothing && (
