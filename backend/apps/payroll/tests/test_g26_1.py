@@ -73,7 +73,7 @@ class PieceRateGridTests(base.ItemGridTests):
         self.assertEqual(d["settings"]["piece_rates"],
                          [{"code": "kubikasi_tm", "label": "Kubikasi TM", "unit": "m3", "rate": "6000.00",
                            "source": "manual", "operators": [], "eligible": []}])                 # G26-2
-        self.assertIn("piece_rates", AuditEntry.objects.get(action="payroll.settings").summary)
+        self.assertIn("Tarif per satuan", AuditEntry.objects.get(action="payroll.settings").summary)
         self.assertIn("sudah dipakai SeeGaji", str(self.set_rates([{**TM, "label": "Pinjaman"}], status=400)))
 
     def test_quantity_in_m3_on_the_slip(self):

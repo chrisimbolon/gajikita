@@ -29,6 +29,7 @@ from apps.organizations.permissions import IsCompanyHR
 from .acting import ADMIN, HR, LABELS, OWNER, STAFF, SYSTEM, WORKER
 from .audit import actor_payload
 from .models import AuditEntry
+from .setting_words import readable                                                        # G45-3c
 
 PAGE, MAX_ROWS, MAX_DAYS, DEFAULT_DAYS = 100, 10000, 366, 31
 ROLES = {"staff": ("Staf HR", (STAFF,)), "office": ("HR, Admin, Pemilik", (HR, ADMIN, OWNER)),
@@ -120,12 +121,26 @@ def _changes(entry):
             for c in rows if isinstance(c, dict)] if isinstance(rows, list) else []
 
 
-def payload(entry):
+def names_of(org):
+    """{employee id: name}, read from the database only when a changed tarif needs it, once per answer."""
+    kept = {}
+
+    def get():
+        if not kept:
+            from apps.employees.models import Employee
+            kept.update({str(pk): name for pk, name in Employee.objects.filter(organization=org)
+                         .values_list("pk", "full_name")})
+        return kept
+    return get
+
+
+def payload(entry, names=None):
     data = entry.data or {}
+    summary, changes = readable(entry, names) or (entry.summary, _changes(entry))              # G45-3c: settings in words
     area = area_of(entry.action)
     return {"id": str(entry.pk), "at": entry.created_at.isoformat(), **actor_payload(entry), "action": entry.action,
-            "area": area, "area_label": AREAS[area][0], "summary": entry.summary, "note": str(data.get("note") or ""),
-            "batch": str(data.get("batch") or ""), "changes": _changes(entry)}
+            "area": area, "area_label": AREAS[area][0], "summary": summary, "note": str(data.get("note") or ""),
+            "batch": str(data.get("batch") or ""), "changes": changes}
 
 
 def workbook(org, qs, start, end):
@@ -141,8 +156,9 @@ def workbook(org, qs, start, end):
     ws["A1"].font = Font(bold=True, size=13)
     for c in ws[4]:
         c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="013D5A")
+    names = names_of(org)
     for e in qs.iterator(chunk_size=1000):
-        p, at = payload(e), timezone.localtime(e.created_at)
+        p, at = payload(e, names), timezone.localtime(e.created_at)
         role = p["role_label"] + (f" ({p['role_name']})" if p["role_name"] else "")
         row = [at.date(), at.strftime("%H:%M"), p["actor"], role, p["area_label"], p["summary"],
                "\n".join(f"{c['label']}: {c['before']} → {c['after']}" for c in p["changes"]), p["note"]]
@@ -192,10 +208,10 @@ class HistoryView(APIView):
             rows = qs.filter(Q(created_at__lt=at) | Q(created_at=at, pk__lt=pk))
         else:
             rows = qs
-        rows = list(rows[:PAGE + 1])
+        rows, names = list(rows[:PAGE + 1]), names_of(org)
         last = rows[PAGE - 1] if len(rows) > PAGE else None
         out = {"success": True, "from": start.isoformat(), "to": end.isoformat(),
-               "entries": [payload(e) for e in rows[:PAGE]],
+               "entries": [payload(e, names) for e in rows[:PAGE]],
                "next": f"{last.created_at.isoformat()}|{last.pk}" if last else None}
         if not params.get("before"):                                              # the choices, once
             out["total"] = qs.count()

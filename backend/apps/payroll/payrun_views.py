@@ -23,6 +23,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.audit import record_audit
+from apps.core.setting_words import summary_of                                         # G45-3c
 from apps.organizations.permissions import IsCompanyHR
 
 from .models import PayrollSettings, PayRun, PayRunItem, PayRunLine
@@ -199,7 +200,7 @@ class SettingsView(APIView):
         changed = {k: v for k, v in ser.data.items() if before.get(k) != v and k != "updated_at"}
         if changed:
             record_audit(organization=request.hr_org, actor=request.user, action="payroll.settings", target=cfg,
-                         summary="Pengaturan payroll diubah: " + ", ".join(changed),
+                         summary=summary_of(PayrollSettings, "Pengaturan payroll", changed)[:300],   # G45-3c: in words
                          before={k: before[k] for k in changed}, after=changed)
         return Response({"success": True, "settings": ser.data, "pph21_readiness": _readiness(request.hr_org)})
 

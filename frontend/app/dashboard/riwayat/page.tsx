@@ -140,14 +140,14 @@ export default function RiwayatPage() {
             {f.actor && !head?.people?.some((p) => p.id === f.actor) && <option value={f.actor}>(tidak ada di tanggal ini)</option>}
             {head?.people?.map((p) => <option key={p.id} value={p.id}>{p.name}{p.role_label && ` · ${p.role_label}`}</option>)}</select>
           <input className="input" type="search" aria-label="Cari" placeholder="Cari, mis. nama karyawan" value={typed} maxLength={80} style={{ ...field, width: 210 }} onChange={(e) => setTyped(e.target.value)} />
-          <button className="btn-ghost" style={{ marginLeft: "auto", padding: "7px 13px", fontSize: 13 }} onClick={excel} disabled={busy !== "" || rows.length === 0}>
-            {busy === "excel" ? <Loader2 size={14} style={spin} /> : <Download size={14} style={{ verticalAlign: "-2px" }} />} Unduh Excel</button>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", margin: "12px 0 0" }}>
           {[{ key: "", label: "Semua" }, ...(head?.roles ?? [])].map((r) => (
             <button key={r.key} className="btn-ghost tiny" style={{ marginLeft: 0 }} aria-pressed={f.role === r.key} onClick={() => set({ role: r.key })}>{r.label}</button>))}
           <span style={{ ...small, marginLeft: 6 }}>
             {busy === "load" ? <Loader2 size={14} style={spin} /> : head && !error ? `${(head.total ?? 0).toLocaleString("id-ID")} perubahan` : ""}</span>
+          <button className="btn-ghost" style={{ marginLeft: "auto", padding: "7px 13px", fontSize: 13 }} onClick={excel} disabled={busy !== "" || rows.length === 0}>
+            {busy === "excel" ? <Loader2 size={14} style={spin} /> : <Download size={14} style={{ verticalAlign: "-2px" }} />} Unduh Excel</button>
         </div>
 
         {error && <div role="alert" style={{ color: "var(--danger)", fontSize: 14, marginTop: 14 }}>{error}</div>}
