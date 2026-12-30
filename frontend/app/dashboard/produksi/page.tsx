@@ -16,7 +16,7 @@ import ProductionPerson from "@/components/ProductionPerson";                   
 import BulkFill from "@/components/production/BulkFill";                                   // G45-2b
 import { readErrors } from "@/lib/api/hr";
 import { periodText } from "@/lib/api/leave";
-import { DayBody, EntryBody, HrJenis, HrProduction, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
+import { DayBody, EntryBody, HrJenis, HrProduction, ProdEntry, productionApi, qtyText, spanOf } from "@/lib/api/production";
 import { dateTimeWIB, rupiah, todayISO } from "@/lib/format";
 import { Loader2, Lock, X } from "lucide-react";
 import { useAreaLevel, useStaffView } from "@/components/StaffReadOnly";                  // G38-3, G39-2
@@ -66,18 +66,21 @@ export default function ProduksiHrPage() {
   }
   const p = data.period;
   const today = todayISO();
-  const maxDate = p.end < today ? p.end : today;
 
   const jenisCard = (j: HrJenis) => {
     const paidUnit = j.paid_unit ?? j.unit;                                                   // G43-1a: hari (paid) vs trip (entered)
     const byDay = paidUnit !== j.unit;
+    const span = spanOf(j, p);                                                                // G48: this rate's own dates
+    const maxDate = span.end < today ? span.end : today;
     const routeName = (code?: string) => j.routes?.find((r) => r.code === code)?.name ?? code ?? "";   // G43-2b
     const tools = Array.from(new Set(j.entries.map((x) => x.tool).filter((t): t is string => !!t)));
     return (
     <div key={j.code} className="card" style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
         <div>
-          <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>{j.label}</div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: "var(--midnight)" }}>{j.label}
+            {j.calendar && <span className="pill" style={{ marginLeft: 8, background: "var(--info-soft)", color: "var(--action)", verticalAlign: "2px" }}>
+              {periodText(span.start, span.end)}</span>}</div>                                {/* G48 */}
           <div style={small}>{j.shared ? `bagi hasil ${qtyText(j.share ?? 0)}% dari (ongkos − solar) · isi solar di Per karyawan · `
             : j.rate !== undefined ? `${rupiah(j.rate)} per ${paidUnit} · ` : `per ${paidUnit} · `}
             {byDay && `dicatat dalam ${j.unit}: ${j.rule} · `}
@@ -115,10 +118,10 @@ export default function ProduksiHrPage() {
             <button onClick={() => setAdding(null)} aria-label="Tutup" style={{ background: "none", border: "none", color: "var(--steel)" }}><X size={18} /></button>
           </div>
           {adding === `${j.code}|day`                                                                   /* G26-3 */
-            ? <ProductionDayGrid key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} entries={j.entries}
-                                 today={maxDate} earliest={p.start} onSave={saveDay} />
-            : <ProductionEntryForm key={`${j.code}-${p.start}`} code={j.code} unit={j.unit} people={j.eligible} today={maxDate}
-                                   earliest={p.start} onSave={save} askTool={!!j.ask_tool} tools={tools}
+            ? <ProductionDayGrid key={`${j.code}-${span.start}`} code={j.code} unit={j.unit} people={j.eligible} entries={j.entries}
+                                 today={maxDate} earliest={span.start} onSave={saveDay} />
+            : <ProductionEntryForm key={`${j.code}-${span.start}`} code={j.code} unit={j.unit} people={j.eligible} today={maxDate}
+                                   earliest={span.start} onSave={save} askTool={!!j.ask_tool} tools={tools}
                                    routes={j.shared ? j.routes ?? [] : []} />}
         </div>
       ) : (
