@@ -52,9 +52,18 @@ makan harian under Uang Makan). "" = automatic, as before (kubikasi / semen -> K
 Lainnya). Presentation only: the slip and the net never change; a payroll shows the columns set when it is printed.
 
 Pure: no Django.
+
+G48 (30 Des 2026) — two things a site with its own calendar needs, both off unless HR asks for them:
+  * calendar  «Periode»: "calendar" = this rate pays the entries of the 1st to the last day of the month its payroll is
+    named after (payroll Desember: 1 - 31 Des), whatever the company's own period is (26 Nov - 25 Des). The person, the
+    slip and the pay date stay the same. Only for rates entered per date; a «Hari kerja» rate follows the rates it
+    counts, which must share one period. The period of a rate with entries cannot change (payrun_views): a new rate.
+  * extra_over  «Tambah 1x bila lebih dari ... jam sehari» on a «Hari kerja» rate: a date with more than that in the
+    rates it counts gives 2 (a second meal above 18 hours). HR may set such a date to 0, 1 or 2.
 """
 import re
-from dataclasses import dataclass
+from calendar import monthrange
+from dataclasses import dataclass, replace
 from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -73,6 +82,8 @@ HALF, NONE = "half", "none"                                                # G43
 SHORTS = {HALF: "½ hari", NONE: "tidak dihitung"}
 DAY_VALUES = (Decimal("0"), Decimal("0.5"), Decimal("1"))                  # what HR may set one date to
 ONE, HALF_DAY, ZERO = Decimal("1"), Decimal("0.5"), Decimal("0")
+TWO = Decimal("2")                                                         # G48: HARI_KERJA above extra_over
+CALENDAR = "calendar"                                                      # G48: «Periode»: bulan kalender
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MAX_RATE = Decimal("10000000")
 MAX_QUANTITY = Decimal("99999.99")
@@ -83,6 +94,11 @@ RESERVED = frozenset({
     "late", "unpaid_leave", "jht_employee", "jp_employee", "loan", "maternity_cut", "pph21",
     "insentif_bpjs_kesehatan", "insentif_lainnya", "pinjaman", "potongan_lainnya",
 })
+
+
+def month_end(d):
+    """G48: the last day of d's month."""
+    return d.replace(day=monthrange(d.year, d.month)[1])
 
 
 class RateError(ValueError):
@@ -144,6 +160,8 @@ class PieceRate:
     fuel_price: Decimal = None               # G43-2a: rupiah per liter offered for a new fill
     routes: tuple = ()                       # G43-2a: (Route, ...)
     column: str = ""                         # G43-2b: Daftar gaji column ("" = automatic)
+    calendar: bool = False                   # G48: pays the 1st - last day of the payroll's month
+    extra_over: Decimal = None               # G48: HARI_KERJA, above this much on a date = 2
 
     @property
     def from_production(self):
@@ -184,6 +202,14 @@ class PieceRate:
         """Paid by payroll from the entries by itself: Item manual shows it read-only, typed items are ignored."""
         return self.from_production or self.counted
 
+    def span(self, start, end):
+        """G48: the dates this rate pays in the payroll with period start..end."""
+        return (end.replace(day=1), month_end(end)) if self.calendar else (start, end)
+
+    def workday(self, total):
+        """G48: HARI_KERJA, what a working date gives before HR's own count: 1, or 2 above extra_over."""
+        return TWO if self.extra_over is not None and Decimal(total) > self.extra_over else ONE
+
     @property
     def entry_unit(self):
         """What one entry is counted in: "trip" for Hari Fuso, the rate's own unit otherwise."""
@@ -207,6 +233,10 @@ class PieceRate:
             out["from_codes"] = list(self.from_codes)
         if self.column:                                                                   # G43-2b
             out["column"] = self.column
+        if self.calendar and not self.counted:                                            # G48 (a counted one follows)
+            out["period"] = CALENDAR
+        if self.extra_over is not None:
+            out["extra_over"] = str(self.extra_over)
         if self.shared:                                                                   # G43-2a
             out.update(share=str(self.share), fuel_price=str(self.fuel_price),
                        routes=[r.as_json() for r in self.routes])
@@ -399,18 +429,45 @@ def parse_rates(raw):
             from_codes = tuple(dict.fromkeys(str(c or "").strip() for c in codes))
         elif row.get("from_codes"):
             raise RateError(f"{label}: «dihitung dari» hanya untuk Hari kerja dari catatan harian.")
+        period = str(row.get("period") or "")                                             # G48
+        if period not in ("", "payroll", CALENDAR):
+            raise RateError(f"{label}: pilih periodenya dari daftar.")
+        calendar = period == CALENDAR
+        if calendar and source not in (PRODUKSI, BAGI_HASIL):
+            raise RateError(f"{label}: periode «Bulan kalender» hanya untuk tarif yang dicatat per hari. Hari kerja "
+                            f"mengikuti tarif yang dihitungnya.")
+        extra = None
+        if str(row.get("extra_over") if row.get("extra_over") is not None else "").strip():
+            extra = parse_quantity(row.get("extra_over"))
+            if source != HARI_KERJA:
+                raise RateError(f"{label}: «Tambah 1x» hanya untuk Hari kerja dari catatan harian.")
+            if not extra:
+                raise RateError(f"{label}: isi lebih dari berapa sehari ditambah 1x, mis. 18, atau kosongkan.")
         column = str(row.get("column") or "")                                             # G43-2b
         if column and column not in COLUMNS:
             raise RateError(f"{label}: pilih kolom di Daftar gaji dari daftar.")
         out.append(PieceRate(code, label, unit, rate.quantize(CENT), source, operators, eligible,
-                             per_day, ask_tool, own, from_codes, share, fuel_price, routes, column))
+                             per_day, ask_tool, own, from_codes, share, fuel_price, routes, column, calendar, extra))
     daily = {r.code: r for r in out if r.from_production}                                 # G43-1a
     for r in out:
         for c in r.from_codes:
             if c not in daily:
                 raise RateError(f"{r.label}: hari kerja hanya bisa dihitung dari tarif yang dicatat per hari "
                                 f"(tarif «{c}» tidak ada atau tidak dicatat per hari).")
-    return out
+    return [_follow(r, [daily[c] for c in r.from_codes]) if r.from_codes else r for r in out]
+
+
+def _follow(r, sources):
+    """G48: a «Hari kerja» rate pays the period of the rates it counts; they must agree on it (and, for extra_over, on
+    what is counted: hours with hours)."""
+    if len({s.calendar for s in sources}) > 1:
+        a, b = (next(s.label for s in sources if s.calendar is c) for c in (True, False))
+        raise RateError(f"{r.label}: «{a}» memakai bulan kalender dan «{b}» periode payroll. Buat satu tarif hari kerja "
+                        f"untuk masing-masing.")
+    if r.extra_over is not None and len({s.entry_unit.lower() for s in sources}) > 1:
+        raise RateError(f"{r.label}: «Tambah 1x» butuh catatan dengan satuan yang sama "
+                        f"({', '.join(sorted({s.entry_unit for s in sources}))}).")
+    return replace(r, calendar=sources[0].calendar)
 
 
 def daftar_columns(raw):
