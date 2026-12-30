@@ -433,7 +433,9 @@ def calculate_run(run, now=None, refresh=True):
     now = now or timezone.now()
     cfg = _settings(run)
     with transaction.atomic():
+        from .production import late_joiners
         employees = list(employees_in_period(run.organization, run.period_start, run.period_end))
+        employees += late_joiners(run, cfg)                                               # G48: by calendar month
         existing = {l.employee_id: l for l in run.lines.select_related("employee", "employee__default_shift")}
         for emp in employees:
             if emp.id not in existing:
