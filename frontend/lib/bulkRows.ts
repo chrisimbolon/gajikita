@@ -174,11 +174,16 @@ export function paste(o: BulkOptions, rows: Draft[], at: number, field: Field, t
   return out;
 }
 
-/** Every date is before (-1) or after (1) the period: the wrong month is open, not every row is wrong. 0: go on. */
-export function otherMonth(rows: Draft[], start: string, end: string): -1 | 0 | 1 {
-  const days = rows.map((r) => r.date).filter(Boolean);
+/** G48: the dates a row may have: its own rate's in this payroll (1–31 Des), else the payroll's period. */
+export const rowSpan = (o: BulkOptions, jenis: string) => {
+  const r = rateOf(o, jenis);
+  return { start: r?.start ?? o.period.start, end: r?.end ?? o.period.end };
+};
+/** Every date is before (-1) or after (1) its period: the wrong month is open, not every row is wrong. 0: go on. */
+export function otherMonth(o: BulkOptions, rows: Draft[]): -1 | 0 | 1 {
+  const days = rows.filter((r) => r.date).map((r) => ({ d: r.date, ...rowSpan(o, r.jenis) }));
   if (days.length === 0) return 0;
-  return days.every((d) => d < start) ? -1 : days.every((d) => d > end) ? 1 : 0;
+  return days.every((x) => x.d < x.start) ? -1 : days.every((x) => x.d > x.end) ? 1 : 0;
 }
 export function shiftMonth(month: string, by: number): string {
   const [y, m] = month.split("-").map(Number);
