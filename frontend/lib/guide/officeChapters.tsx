@@ -34,7 +34,7 @@ const PAYROLL_SECTIONS: [string, string][] = [
   ["Lembur sampai lewat tengah malam", "Besoknya masuk jam berapa (atau libur), menurut jam pulangnya."],
   ["Batas pengajuan karyawan", "Berapa hari setelah periode selesai lupa finger dan tugas luar masih bisa diajukan dari HP."],
   ["Jam pulang belum ada", "SeeGaji bertanya ke HR bila jam pulang belum ada dan besoknya ada petunjuk. Seberapa awal tap pagi ditanya."],
-  ["Tarif per satuan (kubikasi, trip, jam)", "Tarif per m³ / trip / jam, siapa yang berhak, siapa yang mencatat di HP; «Jadi hari» (mis. 2 trip = 1 hari), tanya alat / kendaraan, tarif sendiri, uang makan per hari kerja, bagi hasil kendaraan (ongkos − solar × %), kolom di Daftar gaji, dan tanda tangan di «Cetak rekapan»."],   // G43-1b, G43-2b, G43-3b
+  ["Tarif per satuan (kubikasi, trip, jam)", "Tarif per m³ / trip / jam, siapa yang berhak, siapa yang mencatat di HP; «Jadi hari» (mis. 2 trip = 1 hari), tanya alat / kendaraan, tarif sendiri, uang makan per hari kerja, bagi hasil kendaraan (ongkos − solar × %), periode bulan kalender (1–30/31) untuk satu proyek, makan kedua di atas sekian jam, kolom di Daftar gaji, dan tanda tangan di «Cetak rekapan»."],   // G43-1b, G43-2b, G43-3b
   ["Pengajuan kasbon dari HP", "Buka / tutup, siapa yang memutuskan, batas sebulan, batas pengajuan, tanggal potong."],
   ["BPJS Ketenagakerjaan & UMK", "Dasar iuran, JKK, UMK, batas upah JP."],
   ["Hak akhir", "Uang pisah dan usaha mikro / kecil, untuk Hitung hak akhir."],
@@ -146,6 +146,11 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
             di <L href="/dashboard/payroll/pinjaman">Pinjaman &amp; kasbon</L>.</li>
           <li>Salah simpan? <b>Urungkan</b> di Riwayat, selama payroll belum dikunci dan catatannya belum diubah lagi.</li>
         </ul>
+        {/* G48b */}
+        <p><b>Satu proyek dihitung tanggal 1 s/d akhir bulan?</b> Buat tarif sendiri untuk proyek itu (Pengaturan payroll → Tarif per satuan)
+          dengan Periode <b>Bulan kalender</b>, dan centang operatornya. Payroll Desember lalu membayar pekerjaan 1–31 Des untuk tarif itu;
+          tarif lain tetap ikut periode payroll. Payroll mengingatkan bila bulannya belum selesai saat dikunci. Terlanjur dicatat di tarif lain?
+          Produksi → Per karyawan → <b>Pindahkan catatan</b>.</p>
       </>
     ),
   },
