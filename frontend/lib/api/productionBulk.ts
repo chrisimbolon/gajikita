@@ -14,6 +14,7 @@ export interface BulkJenis {
   rule: string; eligible: string[]; per_day: { full_from: string; short: "half" | "none" } | null;
   rate?: string; own_rates?: Record<string, string>; fuel_rate?: string;
   routes: { code: string; name: string; from: string; fare_amount?: string }[];
+  start?: string; end?: string; calendar?: boolean; extra_over?: string;                      // G48
 }
 export interface BulkPeriod {
   month: string; label: string; start: string; end: string; locked: boolean; run: { id: string; name: string } | null;
