@@ -114,7 +114,10 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
         <Sub id="payroll">4. Payroll</Sub>
         <Steps>
           <li><L href="/dashboard/payroll">Payroll</L> → pilih bulan → <b>Buat &amp; hitung</b>.</li>
-          <li><b>Item manual</b>: insentif, kubikasi yang dari nota, potongan lain. Kolom baru: <b>+ Kolom</b>.</li>
+          <li><b>Item manual</b>: insentif, kubikasi yang dari nota, potongan lain. Kolomnya dibagi ke tab <b>Penghasilan</b>,{" "}
+            <b>Potongan</b> dan <b>Dari Produksi</b> (hanya dilihat); <b>Simpan</b> menyimpan semua tab. Kolom baru: <b>+ Kolom</b>.{" "}
+            THR yang sudah ditransfer sebelum gajian: biarkan di Penghasilan (tetap dihitung untuk pajak), lalu buat kolom Potongan,
+            mis. «THR sudah dibayar», dengan jumlah yang sama supaya tidak ditransfer dua kali.</li>
           <li>Karyawan yang dibayar per trip / jam / hari (mis. supir cadangan, operator): catat setiap hari di{" "}
             <L href="/dashboard/produksi">Produksi</L> → <b>Per karyawan</b>. Payroll menghitung sendiri; <b>Cetak rekapan</b>{" "}
             dan <b>Unduh Excel</b> untuk arsip (kotak tanda tangan, mis. «Diperiksa oleh», diatur di Pengaturan payroll →{" "}

@@ -441,6 +441,42 @@ a.side-link:hover { background: rgba(255, 255, 255, 0.07); }
   box-shadow: inset 0 1px 0 #E6EDF2;
 }
 
+/* G47: Item manual (app/dashboard/payroll/run/item): tabs of columns, and a compact table that keeps Karyawan on the
+   left and Bersih on the right. The scroll-padding keeps a focused cell out from under them. */
+.item-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.item-tabs button { min-width: 158px; padding: 8px 14px; text-align: left; cursor: pointer; color: var(--ink);
+  background: var(--paper-3); border: 1px solid #D5E0E8; border-radius: 12px; }
+.item-tabs b { display: block; font-size: 14px; }
+.item-tabs span { font-size: 12.5px; color: var(--steel); }
+.item-tabs i { display: inline-block; width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: var(--marigold); vertical-align: 1px; }
+.item-tabs button[aria-selected="true"] { background: var(--midnight); border-color: var(--midnight); color: #FFFFFF; }
+.item-tabs button[aria-selected="true"] span { color: var(--on-dark-muted); }
+.item-grid { scroll-padding: 84px 140px 60px 234px; }
+.item-grid .data-table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.item-grid th { min-width: 104px; padding: 9px 6px 8px; text-align: right; vertical-align: bottom; text-transform: none; letter-spacing: 0; font-size: 12.5px; line-height: 1.3; }
+.item-grid td { padding: 4px 6px; height: 38px; text-align: right; font-size: 13.5px; }
+.item-grid .hint { font-size: 11.5px; font-weight: 500; color: var(--steel); }
+.item-grid .input { width: 92px; padding: 4px 8px; border-radius: 8px; text-align: right; font-size: 13.5px; }
+.item-grid .who { position: sticky; left: 0; z-index: 1; padding-left: 16px; text-align: left; background: #FFFFFF;
+  white-space: nowrap; }
+.item-grid .who div { display: flex; align-items: baseline; max-width: 198px; }    /* a long name is cut, its number is not */
+.item-grid .who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.item-grid .who span { margin-left: 5px; font-size: 12px; font-weight: 500; color: var(--steel); }
+.item-grid .net { position: sticky; right: 0; z-index: 1; padding-right: 16px; font-weight: 700; white-space: nowrap;
+  background: #F8FAFC; border-left: 1px solid #D5E0E8; }
+.item-grid thead .who, .item-grid thead .net, .item-grid tfoot .who, .item-grid tfoot .net { z-index: 3; }
+.item-grid tfoot td { height: 42px; font-weight: 700; white-space: nowrap;
+  box-shadow: inset 0 1px 0 #D5E0E8, 0 8px 0 #F1F5F8; }          /* the second one covers any gap under Total */
+.item-grid thead th, .item-grid tfoot td, .item-grid thead .who, .item-grid tfoot .who, .item-grid thead .net, .item-grid tfoot .net { background: #F1F5F8; }
+.item-grid tbody tr:hover td, .item-grid tbody tr:focus-within td { background: #EFF5F9; }
+.item-grid .none { padding: 22px 16px; text-align: left; color: var(--steel); }
+@media (max-width: 720px) {                    /* a phone: only the name stays put */
+  .item-grid { scroll-padding: 84px 12px 60px 150px; }
+  .item-grid .who div { display: block; max-width: 116px; white-space: normal; }
+  .item-grid .net { position: static; }
+  .item-grid thead .net, .item-grid tfoot .net { position: sticky; right: auto; z-index: 2; }
+}
+
 /* G45-3b: «Riwayat perubahan» (app/dashboard/riwayat): time · who and role · part · what */
 .log-day { font-size: 14px; font-weight: 800; color: var(--midnight); margin: 0; padding: 20px 0 7px; border-bottom: 1.5px solid #C6D5DF; }
 .log-row { display: grid; grid-template-columns: 48px 210px 150px minmax(0, 1fr); gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
