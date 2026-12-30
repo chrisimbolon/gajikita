@@ -6,8 +6,8 @@
 // its message for a row shows under that row.
 // =============================================================================
 import type { BulkOptions } from "@/lib/api/productionBulk";
-import { Draft, FIELDS, Field, Live, live, nextRow, paste, rateOf, routeNames, splitJenis, TABLE_MAX, uses } from "@/lib/bulkRows";
-import { rupiah } from "@/lib/format";
+import { Draft, FIELDS, Field, Live, live, nextRow, paste, rateOf, rowSpan, routeNames, splitJenis, TABLE_MAX, uses } from "@/lib/bulkRows";
+import { rupiah, todayISO } from "@/lib/format";
 import { Plus, X } from "lucide-react";
 import { ClipboardEvent, KeyboardEvent, memo, useCallback, useEffect, useMemo, useRef } from "react";
 
@@ -25,6 +25,8 @@ const Row = memo(function Row({ r, i, o, max, got, error, onChange, onRemove, on
   const u = uses(o, r.jenis);
   const [type] = splitJenis(r.jenis);
   const rate = rateOf(o, r.jenis);
+  const span = rowSpan(o, r.jenis), today = todayISO();                                       // G48: the dates of its own rate
+  const last = rate?.calendar ? (span.end < today ? span.end : today) : max;
   const set = (f: keyof Draft, v: string) => {
     const bad = { ...(r.bad ?? {}) };
     delete bad[f as Field];
@@ -47,7 +49,7 @@ const Row = memo(function Row({ r, i, o, max, got, error, onChange, onRemove, on
     <>
       <tr>
         <td className="no">{i + 1}</td>
-        {cell("date", u.date, <input {...at("date")} type="date" aria-label={`Tanggal baris ${i + 1}`} value={r.date} min={o.period.start} max={max}
+        {cell("date", u.date, <input {...at("date")} type="date" aria-label={`Tanggal baris ${i + 1}`} value={r.date} min={span.start} max={last}
                                      onChange={(e) => set("date", e.target.value)} />)}
         {cell("employee", true, (
           <select {...at("employee")} aria-label={`Karyawan baris ${i + 1}`} value={r.employee} onChange={(e) => set("employee", e.target.value)}>
@@ -84,7 +86,7 @@ const Row = memo(function Row({ r, i, o, max, got, error, onChange, onRemove, on
                                    onChange={(e) => set("note", e.target.value)} />)}
         <td className={u.day ? "" : "off"}>{u.day && (
           <select aria-label={`Hitung hari baris ${i + 1}`} value={r.day} onChange={(e) => set("day", e.target.value)}>
-            <option value="">{rate?.counted ? "Pilih" : "ikut aturan"}</option><option value="1">1</option>
+            <option value="">{rate?.counted ? "Pilih" : "ikut aturan"}</option>{rate?.extra_over && <option value="2">2</option>}<option value="1">1</option>
             {!rate?.counted && <option value="½">½</option>}<option value="0">0</option>
           </select>)}</td>
         <td className="got stay sum">{got && <>
