@@ -6,13 +6,16 @@
 // for items that repeat (copied into next month's run), then "Simpan". Only the changed people are recalculated.
 // G26-1 (3 Des 2026): a column with a "Tarif per satuan" (Pengaturan payroll) takes the quantity (84,8), not
 // rupiah; SeeGaji multiplies and the slip shows "84,8 m3". Mirrors backend/apps/payroll/piece_rates.py.
+// G47 (30 Des 2026): the columns in tabs (components/payroll/ItemTabs.tsx), one line per person, Karyawan always on
+// the left and Bersih always on the right, "Hanya yang ada isinya", Enter / arrow keys down a column. Screen only.
 // =============================================================================
+import { fromProduksi, ItemTabs, rememberedTab, rememberTab, tabLabel, tabOf, TABS, type ItemTab } from "@/components/payroll/ItemTabs";
 import { readErrors } from "@/lib/api/hr";
 import { GridColumn, ItemGrid, payrollApi } from "@/lib/api/payroll";
 import { rupiah } from "@/lib/format";
 import { ArrowLeft, Loader2, Lock, Plus, Save, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ClipboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 
 const LOAN = "__loan_balance";                      // the "Sisa pinjaman" column (on the slip, not an item)
 
@@ -59,6 +62,10 @@ export default function ItemGridPage() {
   const [newKind, setNewKind] = useState<"earning" | "deduction">("earning");
   const [showLoan, setShowLoan] = useState(false);
   const [q, setQ] = useState("");
+  const [tab, setTab] = useState<ItemTab>("earning");                       // G47
+  const [filledOnly, setFilledOnly] = useState(false);
+  const [pasted, setPasted] = useState<string | null>(null);                // what a paste could not place
+  const table = useRef<HTMLTableElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -73,7 +80,7 @@ export default function ItemGridPage() {
 
   useEffect(() => {
     const runId = new URLSearchParams(window.location.search).get("id");
-    setId(runId);
+    setId(runId); setTab(rememberedTab());
     if (runId) load(runId); else setError("Payroll tidak ditemukan.");
   }, [load]);
 
@@ -88,11 +95,20 @@ export default function ItemGridPage() {
     const all = [...(data?.columns ?? []), ...extra.filter((c) => !(data?.columns ?? []).some((d) => d.code === c.code))];
     return [...all.filter((c) => c.kind === "earning"), ...all.filter((c) => c.kind === "deduction")];
   }, [data, extra]);
-  const codes = [...columns.map((c) => c.code), ...(showLoan ? [LOAN] : [])];
+  const has = (t: ItemTab) => t !== "produksi" || columns.some(fromProduksi);                       // G47: the open tab
+  const view: ItemTab = has(tab) ? tab : "earning";
+  const pick = (t: ItemTab) => { setTab(t); rememberTab(t); setPasted(null); };
+  const inTab = (c: GridColumn, t: ItemTab) => t === "all" || tabOf(c) === t;
+  const shown = columns.filter((c) => inTab(c, view));
+  const loanShown = showLoan && (view === "deduction" || view === "all");
+  const codes = [...shown.map((c) => c.code), ...(loanShown ? [LOAN] : [])];
   const pieceOf: Record<string, GridColumn> = Object.fromEntries(columns.filter((c) => c.rate).map((c) => [c.code, c]));
-  const readOnlyPiece = (c?: GridColumn) => !!c && (c.made || c.source === "produksi");          // G43-1a
-  const rows = (data?.rows ?? []).filter((r) => !q.trim() || r.employee.full_name.toLowerCase().includes(q.trim().toLowerCase())
-                                             || r.employee.employee_no.toLowerCase().includes(q.trim().toLowerCase()));
+  // G47: "Hanya yang ada isinya" looks at what is saved and what is being typed, so a row never leaves while HR empties it
+  const filled = (r: ItemGrid["rows"][number]) =>
+    codes.some((c) => key(r.line, c) in edits || Number((c === LOAN ? r.loan_balance : r.cells[c]) ?? 0) !== 0 || !!r.qty?.[c]);
+  const rows = (data?.rows ?? []).filter((r) => (!q.trim() || r.employee.full_name.toLowerCase().includes(q.trim().toLowerCase())
+                                             || r.employee.employee_no.toLowerCase().includes(q.trim().toLowerCase()))
+                                             && (!filledOnly || filled(r)));
   const locked = !!data?.run.locked;
 
   const saved = (line: string, code: string): string => {
@@ -119,15 +135,35 @@ export default function ItemGridPage() {
     if (!/[\t\n]/.test(text.trim())) return;                // one value: normal paste
     e.preventDefault();
     const lines = text.replace(/\r/g, "").replace(/\n$/, "").split("\n");
+    let wide = 0;                                            // G47: filled cells with no column in this tab
     lines.forEach((ln, i) => {
       const row = rows[rowIndex + i];
       if (!row) return;
       ln.split("\t").forEach((cell, j) => {
         const code = codes[colIndex + j];
-        if (code && !row.multi.includes(code) && !readOnlyPiece(pieceOf[code]))                        // G26-2, G43-1a: read-only
+        if (!code && cell.trim()) wide += 1;
+        if (code && !row.multi.includes(code) && !fromProduksi(pieceOf[code]))                        // G26-2, G43-1a: read-only
           setCell(row.line, code, pieceOf[code] ? cleanQty(cell, pieceOf[code].unit ?? "") : clean(cell));
       });
     });
+    const over = Math.max(0, lines.length - (rows.length - rowIndex));
+    setPasted([                                              // G47: a paste never loses anything in silence
+      rows.length < (data?.rows.length ?? 0) && lines.length > 1
+        ? "Daftar sedang disaring: tempelan mengisi nama yang tampil saja, urut dari atas. Periksa namanya sebelum Simpan." : "",
+      over ? `${over} baris tidak ditempel: nama yang tampil sudah habis.` : "",
+      wide ? `${wide} isian tidak ditempel: kolomnya tidak ada di tab «${tabLabel(view)}».${view === "all" ? "" : " Menempel banyak kolom? Pakai tab «Semua»."}` : "",
+    ].filter(Boolean).join(" ") || null);
+  };
+
+  /** G47: Enter / arrow down = the same column, next person; arrow up = the one before (as in Excel) */
+  const move = (e: KeyboardEvent<HTMLInputElement>, rowIndex: number, code: string) => {
+    const step = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    for (let i = rowIndex + step; i >= 0 && i < rows.length; i += step) {              // over cells that cannot be typed
+      const next = table.current?.querySelector<HTMLInputElement>(`input[data-cell="${i}|${code}"]`);
+      if (next) { next.focus(); next.select(); return; }
+    }
   };
 
   /** G26-1: a quantity cell's rupiah: what is typed x the rate, or what is saved */
@@ -144,6 +180,14 @@ export default function ItemGridPage() {
     return s + (Number.isFinite(n) ? n : 0);
   }, 0);
 
+  const tabs = TABS.filter(has).map((t) => {                                                        // G47
+    const mine = columns.filter((c) => inTab(c, t));
+    const known = new Set([...mine.map((c) => c.code), ...(t === "deduction" || t === "all" ? [LOAN] : [])]);
+    const amount = t === "all" ? 0 : mine.reduce((s, c) => s + total(c.code), 0);
+    return { key: t, label: tabLabel(t), columns: mine.length, amount: amount ? rupiah(amount) : "",
+             dirty: t !== "all" && [...Object.keys(edits).map((k) => k.slice(k.indexOf("|") + 1)), ...Object.keys(recurring)].some((c) => known.has(c)) };
+  });
+
   const addColumn = () => {
     const label = newLabel.trim();
     if (!label) return;
@@ -151,11 +195,12 @@ export default function ItemGridPage() {
     if (columns.some((c) => c.code === code)) { setError(`Kolom "${label}" sudah ada.`); return; }
     setExtra([...extra, { code, label, kind: newKind, standard: false, recurring: false, count: 0 }]);
     setNewLabel(""); setAdding(false); setError(null);
+    if (view !== "all") pick(newKind);                                                                // G47: show it
   };
 
   const save = async () => {
     if (!id || !data) return;
-    setBusy(true); setError(null); setDone(null);
+    setBusy(true); setError(null); setDone(null); setPasted(null);
     try {
       const typed: [string, string][] = Object.entries(edits as Record<string, string>);
       const cells = typed.filter(([k]) => !k.endsWith(`|${LOAN}`))
@@ -186,16 +231,16 @@ export default function ItemGridPage() {
 
   const isRecurring = (c: GridColumn) => (c.code in recurring ? recurring[c.code] : c.recurring);
   const head = (c: GridColumn) => (
-    <th key={c.code} style={{ textAlign: "right", minWidth: 130, verticalAlign: "bottom", color: c.kind === "deduction" ? "var(--danger)" : undefined }}>
+    <th key={c.code} style={{ color: c.kind === "deduction" ? "var(--danger)" : undefined }}>
       <div>{c.label}</div>
       {c.rate ? (
-        <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--steel)", textTransform: "none", letterSpacing: 0 }}
+        <div className="hint"
              title="Diisi jumlah, bukan rupiah. Tarif diubah di Pengaturan payroll.">
-          {c.unit} × {rupiah(c.rate)}
+          {c.source === "bagi_hasil" ? "ongkos − solar" : <>{c.unit} × {rupiah(c.rate)}</>}
           {c.source === "produksi" && <div><Link href="/dashboard/produksi">dari Produksi</Link></div>}
         </div>
       ) : (
-      <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, fontWeight: 500, color: "var(--steel)", textTransform: "none", letterSpacing: 0 }}
+      <label className="hint" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
              title="Item di kolom ini disalin ke payroll bulan depan">
         <input type="checkbox" disabled={locked} checked={isRecurring(c)}
                onChange={(e) => setRecurring({ ...recurring, [c.code]: e.target.checked })} /> tiap bulan
@@ -242,54 +287,70 @@ export default function ItemGridPage() {
         </div>
       )}
 
-      {!locked && (
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
-          {adding ? (
-            <>
-              <input className="input" autoFocus placeholder="Nama kolom, mis. Bongkar semen" value={newLabel} onChange={(e) => setNewLabel(e.target.value)}
-                     onKeyDown={(e) => { if (e.key === "Enter") addColumn(); }} style={{ width: 240 }} />
-              <select className="input" value={newKind} onChange={(e) => setNewKind(e.target.value as "earning" | "deduction")} style={{ width: 150 }}>
-                <option value="earning">Penghasilan</option>
-                <option value="deduction">Potongan</option>
-              </select>
-              <button className="btn-ghost" onClick={addColumn} disabled={!newLabel.trim()}>Tambah</button>
-              <button className="btn-ghost" onClick={() => setAdding(false)}>Batal</button>
-            </>
-          ) : (
-            <button className="btn-ghost" onClick={() => setAdding(true)} style={{ display: "flex", alignItems: "center", gap: 6 }}><Plus size={15} /> Kolom</button>
-          )}
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13.5 }}>
-            <input type="checkbox" checked={showLoan} onChange={(e) => setShowLoan(e.target.checked)} /> Tampilkan kolom <b>Sisa pinjaman</b> (dicetak di slip)
-          </label>
+      {pasted && (
+        <div role="status" className="card" style={{ padding: "10px 14px", marginBottom: 12, background: "var(--hazard-light)", color: "var(--hazard-dark)", fontSize: 13.5, display: "flex", gap: 8 }}>
+          <span>{pasted}</span><button onClick={() => setPasted(null)} aria-label="Tutup" style={{ marginLeft: "auto", background: "none", border: "none", color: "inherit" }}><X size={15} /></button>
         </div>
       )}
 
-      {/* G28-3c: column names and Total stay in view while scrolling down / sideways */}
-      <div className="card table-scroll" style={{ padding: 0 }}>
-        <table className="data-table" style={{ minWidth: 700 }}>
+      {/* G47: which columns, which people */}
+      <ItemTabs tabs={tabs} current={view} onPick={pick} />
+      <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap", marginBottom: 10, fontSize: 13.5 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <input type="checkbox" checked={filledOnly} onChange={(e) => setFilledOnly(e.target.checked)} /> Hanya yang ada isinya
+        </label>
+        {!locked && (view === "deduction" || view === "all") && (
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input type="checkbox" checked={showLoan} onChange={(e) => setShowLoan(e.target.checked)} /> Tampilkan kolom <b>Sisa pinjaman</b> (dicetak di slip)
+          </label>
+        )}
+        {rows.length < data.rows.length && <span style={{ color: "var(--steel)" }}>{rows.length} dari {data.rows.length} karyawan tampil</span>}
+        {!locked && (
+          <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            {adding ? (
+              <>
+                <input className="input" autoFocus placeholder="Nama kolom, mis. Bongkar semen" value={newLabel} onChange={(e) => setNewLabel(e.target.value)}
+                       onKeyDown={(e) => { if (e.key === "Enter") addColumn(); }} style={{ width: 240 }} />
+                <select className="input" value={newKind} aria-label="Jenis kolom" onChange={(e) => setNewKind(e.target.value as "earning" | "deduction")} style={{ width: 150 }}>
+                  <option value="earning">Penghasilan</option>
+                  <option value="deduction">Potongan</option>
+                </select>
+                <button className="btn-ghost" onClick={addColumn} disabled={!newLabel.trim()}>Tambah</button>
+                <button className="btn-ghost" onClick={() => setAdding(false)}>Batal</button>
+              </>
+            ) : (
+              <button className="btn-ghost" onClick={() => { setNewKind(view === "deduction" ? "deduction" : "earning"); setAdding(true); }}
+                      style={{ display: "flex", alignItems: "center", gap: 6 }}><Plus size={15} /> Kolom</button>
+            )}
+          </span>
+        )}
+      </div>
+
+      {/* G28-3c, G47: column names, Total, Karyawan and Bersih stay in view while scrolling (.item-grid in globals.css) */}
+      <div className="card table-scroll item-grid" style={{ padding: 0 }}>
+        <table className="data-table" ref={table}>
           <thead>
             <tr>
-              <th style={{ position: "sticky", left: 0, top: 0, background: "var(--paper-2, #fff)", zIndex: 3 }}>Karyawan</th>
-              {columns.map(head)}
-              {showLoan && <th style={{ textAlign: "right", minWidth: 130, verticalAlign: "bottom" }}>Sisa pinjaman<div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--steel)", textTransform: "none", letterSpacing: 0 }}>di slip</div></th>}
-              <th style={{ textAlign: "right", verticalAlign: "bottom" }}>Bersih</th>
+              <th className="who">Karyawan</th>
+              {shown.map(head)}
+              {loanShown && <th>Sisa pinjaman<div className="hint">di slip</div></th>}
+              <th className="net">Bersih{!locked && <div className="hint">sesudah disimpan</div>}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r, ri) => (
               <tr key={r.line}>
-                <td style={{ whiteSpace: "nowrap", position: "sticky", left: 0, background: "var(--paper-2, #fff)", zIndex: 1 }}>
-                  <div style={{ fontWeight: 600 }}>{r.employee.full_name}</div>
-                  <div className="mono" style={{ fontSize: 12, color: "var(--steel)" }}>{r.employee.employee_no}</div>
+                <td className="who" title={`${r.employee.full_name} · ${r.employee.employee_no}`}>
+                  <div><b>{r.employee.full_name}</b> <span className="mono">{r.employee.employee_no}</span></div>
                 </td>
                 {codes.map((code, ci) => {
                   const multi = r.multi.includes(code);
                   const changed = key(r.line, code) in edits;
                   const v = value(r.line, code);
                   const pc = pieceOf[code];
-                  if (pc && readOnlyPiece(pc)) {                                           // G26-2, G43-1a: read-only
+                  if (pc && fromProduksi(pc)) {                                           // G26-2, G43-1a: read-only
                     return (
-                      <td key={code} style={{ textAlign: "right" }}
+                      <td key={code}
                           title={pc.source === "hari_kerja" ? "Dihitung dari catatan harian" : "Dicatat per hari di Produksi"}>
                         <div>{v ? `${v} ${pc.unit}` : "-"}</div>
                         {r.cells[code] && <div style={{ fontSize: 11.5, color: "var(--steel)" }}>{rupiah(r.cells[code])}</div>}
@@ -304,16 +365,15 @@ export default function ItemGridPage() {
                       : v ? rupiah(r.cells[code] ?? 0) + (old ? ` · tarif lama ${rupiah(r.rate_used![code])}` : "")
                         : r.cells[code] ? `${rupiah(r.cells[code])} tanpa ${pc.unit}` : "";
                     return (
-                      <td key={code} style={{ textAlign: "right" }}>
+                      <td key={code}>
                         {multi || locked ? (
                           <span style={{ color: multi ? "var(--steel)" : undefined }}>{v ? `${v} ${pc.unit}` : (show(r.cells[code]) || "-")}{multi ? " *" : ""}</span>
                         ) : (
                           <input className="input" inputMode="decimal" value={v} placeholder={pc.unit ?? ""}
                                  aria-label={`${r.employee.full_name} ${code} ${pc.unit}`}
                                  onChange={(e) => setCell(r.line, code, cleanQty(e.target.value, pc.unit ?? ""))}
-                                 onPaste={(e) => paste(e, ri, ci)}
-                                 style={{ width: 120, textAlign: "right", padding: "4px 8px", fontSize: 13,      /* G26-1b: as every cell */
-                                          ...(changed ? { background: "var(--hazard-light)", borderColor: "var(--hazard-dark)" } : {}) }} />
+                                 onPaste={(e) => paste(e, ri, ci)} onKeyDown={(e) => move(e, ri, code)} data-cell={`${ri}|${code}`}
+                                 style={changed ? { background: "var(--hazard-light)", borderColor: "var(--hazard-dark)" } : undefined} />
                         )}
                         {note && !multi && (
                           <div style={{ fontSize: 11.5, marginTop: 2, color: changed && !Number.isFinite(n) ? "var(--danger)" : "var(--steel)" }}>{note}</div>
@@ -322,42 +382,45 @@ export default function ItemGridPage() {
                     );
                   }
                   return (
-                    <td key={code} style={{ textAlign: "right" }}>
+                    <td key={code}>
                       {multi || locked ? (
                         <span title={multi ? "Lebih dari satu item: ubah di rincian karyawan (klik barisnya di payroll)" : undefined}
                               style={{ color: multi ? "var(--steel)" : undefined }}>{show(v) || "-"}{multi ? " *" : ""}</span>
                       ) : (
                         <input className="input" inputMode="numeric" value={show(v)} aria-label={`${r.employee.full_name} ${code}`}
                                onChange={(e) => setCell(r.line, code, clean(e.target.value))}
-                               onPaste={(e) => paste(e, ri, ci)}
-                               style={{ width: 120, textAlign: "right", padding: "4px 8px", fontSize: 13,
-                                        ...(changed ? { background: "var(--hazard-light)", borderColor: "var(--hazard-dark)" } : {}) }} />
+                               onPaste={(e) => paste(e, ri, ci)} onKeyDown={(e) => move(e, ri, code)} data-cell={`${ri}|${code}`}
+                               style={changed ? { background: "var(--hazard-light)", borderColor: "var(--hazard-dark)" } : undefined} />
                       )}
                     </td>
                   );
                 })}
-                <td style={{ textAlign: "right", whiteSpace: "nowrap", fontWeight: 700 }}>{rupiah(r.net)}</td>
+                <td className="net">{rupiah(r.net)}</td>
               </tr>
             ))}
+            {rows.length === 0 && (
+              <tr><td className="none" colSpan={codes.length + 2}>
+                {filledOnly && !q.trim() ? `Belum ada isian di tab «${tabLabel(view)}».` : "Tidak ada karyawan yang cocok."}</td></tr>
+            )}
           </tbody>
           <tfoot>
             <tr>
-              <td style={{ fontWeight: 700, position: "sticky", left: 0, bottom: 0, background: "var(--paper-2, #fff)", zIndex: 3 }}>Total</td>
+              <td className="who"><div><b>Total</b> <span>{data.rows.length} karyawan</span></div></td>
               {codes.map((code) => (
-                <td key={code} style={{ textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
-                  {total(code) ? rupiah(total(code)) : "-"}
+                <td key={code}>
+                  {show(String(total(code))) || "-"}
                   {pieceOf[code] && totalQty(code) > 0 && (
                     <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--steel)" }}>{QTY.format(totalQty(code))} {pieceOf[code].unit}</div>
                   )}
                 </td>
               ))}
-              <td />
+              <td className="net">{rupiah(data.rows.reduce((s, r) => s + Number(r.net), 0))}</td>
             </tr>
           </tfoot>
         </table>
       </div>
       <div style={{ fontSize: 12.5, color: "var(--steel)", marginTop: 8 }}>
-        Sel kuning = belum disimpan. * = karyawan punya lebih dari satu item di kolom itu: ubah di rincian karyawan.
+        Sel kuning = belum disimpan; <b>Simpan</b> menyimpan semua tab sekaligus. Enter = karyawan berikutnya. Total selalu untuk semua karyawan. * = karyawan punya lebih dari satu item di kolom itu: ubah di rincian karyawan.
         Kolom baru muncul tetap setelah ada isinya dan disimpan. Kolom dengan tarif per satuan (Pengaturan payroll)
         diisi jumlahnya, mis. 84,8; rupiahnya dihitung SeeGaji dan jumlahnya tampil di slip.
       </div>
