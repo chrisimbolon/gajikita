@@ -7,6 +7,7 @@ G42 (24 Des 2026) — Slip gaji di HP.
   GET /api/worker/slips/              the worker's own slips that are on the phone (no amounts in the list);
                                       ?brief=1 for the Beranda tile
   GET /api/worker/slips/<run>/        one slip, exactly the printed one (slip_views.slip_line); counts as opened
+                                      G49a: + "explain", where every amount comes from (slip_explain.py)
   GET /api/hr/payroll/runs/<run>/phone-slips/   HR: on the phone since when, how many opened, how many have no login
 
 Only the worker's own line, only locked payrolls, only when Pengaturan payroll says so (phone_slip.py). The worker
@@ -22,6 +23,7 @@ from rest_framework.views import APIView
 from apps.organizations.permissions import IsCompanyHR
 
 from . import phone_slip as PS
+from . import slip_explain
 from .models import PayrollSettings, PayRun, PayRunLine, PhoneSlipOpen
 from .slip_views import long_date, slip_head, slip_line
 
@@ -88,7 +90,8 @@ class WorkerSlipView(APIView):
             PhoneSlipOpen.objects.filter(pk=seen.pk).update(times=F("times") + 1, last_at=timezone.now())
         head = slip_head(line.run, cfg)
         head["company"].pop("logo", None)                    # the phone shows the name; the PDF view asks for it
-        return Response({"success": True, **head, "slip": slip_line(line.run, line)})
+        return Response({"success": True, **head, "slip": slip_line(line.run, line),
+                         "explain": slip_explain.read(line)})                     # G49a: None = locked before G49a
 
 
 class HrPhoneSlipsView(APIView):
