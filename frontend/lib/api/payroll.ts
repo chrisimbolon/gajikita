@@ -20,6 +20,8 @@ export interface PieceRateRow {
   // G43-2a: «Bagi hasil kendaraan»: (ongkos - solar) x share%; G43-2b: Daftar gaji column ("" = automatic)
   share?: string; fuel_price?: string; routes?: PieceRoute[];
   column?: "" | "base" | "piece" | "meal" | "other_earning";
+  // G48: «Periode» ("" = the payroll's own) and, for «Hari kerja», 2x above so many hours a day ("" = never)
+  period?: "" | "calendar"; extra_over?: string;
 }
 export interface PieceRoute { code?: string; name: string; fare: string; liters: string; from: string }
 export const DKCB_NIGHT_RULES: NightRule[] = [
@@ -126,6 +128,12 @@ export interface RunSummary {
   corrections?:  number;
   waiting_requests?: { total: number; text: string } | null;   // G35-1: no atasan answered yet (draft runs)
   machine_gap?: MachineGap | null;                             // G36-3 (draft runs)
+  calendar?: CalendarPeople | null;                            // G48 (draft runs)
+}
+
+/** G48: people paid by calendar month (a tarif with that period) and up to where their work is recorded */
+export interface CalendarPeople {
+  start: string; until: string; over: boolean; labels: string[]; people: { name: string; last: string | null }[];
 }
 
 export interface RegisterColumn { code: string; label: string; side: "earnings" | "deductions" }
