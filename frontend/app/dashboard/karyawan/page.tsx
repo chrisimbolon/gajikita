@@ -19,6 +19,7 @@ import { MAIN_MACHINE_NAME, Machine, machineApi } from "@/lib/api/machines";   /
 import ExemptionCard from "@/components/ExemptionCard";                         // G12i
 import { FileSpreadsheet, KeyRound, Loader2, Mail, Plus, Save, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { nextEmployeeNo } from "@/lib/employeeNo";                                          // G48b
 import Link from "next/link";                                                       // G16-4
 import { ringkasanHref } from "@/lib/api/ringkasan";                                // G21-2
 import { useAuth } from "@/context/AuthContext";
@@ -321,7 +322,8 @@ const toMachineIds = (rows: Employee["machine_ids"] | undefined): MachineIds =>
   Object.fromEntries((rows ?? []).map((r) => [r.machine, r.fingerprint_id]));
 
 function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, onSaved, staff = false, readOnly = false }: PanelProps) {
-  const [form, setForm] = useState<Form>(employee ? fromEmployee(employee) : blank());
+  const [form, setForm] = useState<Form>(employee ? fromEmployee(employee)
+    : { ...blank(), employee_no: nextEmployeeNo(employees.map((e) => e.employee_no)) });       // G48b: DK36 -> DK37
   const [mids, setMids] = useState<MachineIds>(toMachineIds(employee?.machine_ids));   // G12f.1b
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<string | null>(null);
@@ -440,7 +442,7 @@ function EmployeePanel({ employee, employees, sites, shifts, machines, onClose, 
       <ReadOnly on={readOnly}>
       {section("Data diri")}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
-        {text("employee_no", "No. karyawan", { placeholder: "BWI-001" })}
+        {text("employee_no", "No. karyawan", { placeholder: "mis. K-001" })}
         {!staff && select("ptkp_status", "Status PTKP", PTKP_OPTIONS.map((p): [string, string] => [p, p]))}
       </div>
       {/* G16-2 */}
