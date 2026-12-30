@@ -33,7 +33,7 @@ from . import meals                                                     # G12d
 from apps.leave.models import LeaveRequest
 from apps.leave.rules import SICK, UNPAID_PAY_KINDS                                     # G25-5b-1
 
-from . import engine
+from . import engine, slip_explain
 from .models import PayrollSettings, PayRun, PayRunItem, PayRunLine
 
 MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
@@ -278,6 +278,8 @@ def collect_numbers(emp, start, end, cfg, days, leaves, now, cells=None, ctx=Non
                 "overtime_open": bool(day is not None and not day.decision and r.overtime_proposed_minutes),
                 "present": present, "holiday": bool(r.holiday), "disrupted": bool(r.disrupted),       # G21-1
                 "worked_minutes": r.worked_minutes or 0, "spl": r.spl or "", "night_rule": r.night_rule or "",
+                "overtime_proposed": r.overtime_proposed_minutes or 0,                            # G49a: read by slip_explain
+                "overtime_no_spl": bool(r.overtime_no_spl), "spl_incentive": bool(r.spl_incentive),
             })
     nums["leave"] = dict(leave_count)
     nums["late_minutes"] = engine.chargeable_late_minutes(nums["late_raw"], cfg.late_tolerance_minutes)
@@ -523,6 +525,7 @@ def lock_run(run, actor, note=""):
         if not (run.masa_year and run.masa_month):                     # G16-5a: what is locked is what is reported
             run.masa_year, run.masa_month, _ = run_masa(run, _settings(run))
         run.save(update_fields=["status", "locked_by", "locked_at", "masa_year", "masa_month"])
+        slip_explain.remember(run)                                     # G49a: why every amount is what it is (never stops a lock)
         n = AttendanceDay.objects.filter(organization=run.organization, date__gte=run.period_start,
                                          date__lte=run.period_end,
                                          employee_id__in=run.lines.values("employee_id")).update(is_locked=True)
@@ -539,6 +542,7 @@ def reopen_run(run, actor, note):
     with transaction.atomic():
         run.status, run.locked_by, run.locked_at = PayRun.Status.DRAFT, None, None
         run.save(update_fields=["status", "locked_by", "locked_at"])
+        slip_explain.forget(run)                                                          # G49a: made again at the next lock
         AttendanceDay.objects.filter(organization=run.organization, date__gte=run.period_start,
                                      date__lte=run.period_end,
                                      employee_id__in=run.lines.values("employee_id")).update(is_locked=False)
