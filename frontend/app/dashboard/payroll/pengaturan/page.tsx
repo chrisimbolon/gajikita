@@ -12,7 +12,7 @@ import { lastAskDay, periodOf, shortDay } from "@/lib/askDeadline";             
 import { todayISO } from "@/lib/format";
 import { ArrowLeft, CheckCircle2, Info, Loader2, Save } from "lucide-react";
 import KasbonSettings from "@/components/KasbonSettings";                                    // G29-3
-import { AskTool, BagiHasilOptions, DaftarColumn, OwnRates, PerDayOptions, WorkdaySources } from "@/components/payroll/DailyRateOptions";   // G43-1b, G43-2b
+import { AskTool, BagiHasilOptions, DaftarColumn, OwnRates, PerDayOptions, WorkdaySources, ExtraWorkday, PeriodOption } from "@/components/payroll/DailyRateOptions";   // G43-1b, G43-2b
 import RekapSignatures from "@/components/payroll/RekapSignatures";                                                   // G43-3b
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import Link from "next/link";
@@ -224,13 +224,13 @@ export default function PayrollSettingsPage() {
   const setPiece = (i: number, patch: Partial<PieceRateRow>) => setPieceRates(pieceRates.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   // G43-1b: switching "Diisi lewat" drops the options that kind of rate cannot have (the server would refuse them)
   const setSource = (i: number, source: NonNullable<PieceRateRow["source"]>) => setPiece(i,
-    source === "manual" ? { source, per_day: null, ask_tool: false, own_rates: {}, from_codes: [] }
-      : source === "hari_kerja" ? { source, per_day: null, ask_tool: false, operators: [] }
+    source === "manual" ? { source, per_day: null, ask_tool: false, own_rates: {}, from_codes: [], period: "", extra_over: "" }
+      : source === "hari_kerja" ? { source, per_day: null, ask_tool: false, operators: [], period: "" }
       : source === "bagi_hasil"                                                     // G43-2b: a fresh one starts usable
-        ? { source, per_day: null, own_rates: {}, from_codes: [], unit: "trip", rate: "",
+        ? { source, per_day: null, own_rates: {}, from_codes: [], extra_over: "", unit: "trip", rate: "",
             share: pieceRates[i].share || "30", fuel_price: pieceRates[i].fuel_price || "",
             routes: pieceRates[i].routes?.length ? pieceRates[i].routes : [{ name: "", fare: "", liters: "", from: "" }] }
-      : { source, from_codes: [] });
+      : { source, from_codes: [], extra_over: "" });
 
   const save = async (confirmMasa = false) => {
     setBusy(true);
@@ -539,6 +539,7 @@ export default function PayrollSettingsPage() {
                                 hint="HR selalu bisa mencatat. Operator mencatat di HP-nya (menu Produksi), mis. admin batching plant."
                                 ids={r.operators ?? []} people={people} onChange={(ids) => setPiece(i, { operators: ids })} />
                 </div>
+                <PeriodOption row={r} onChange={(patch) => setPiece(i, patch)} />                  {/* G48 */}
                 <PerDayOptions row={r} onChange={(patch) => setPiece(i, patch)} />
                 <AskTool row={r} onChange={(patch) => setPiece(i, patch)} />
                 <OwnRates row={r} people={people} onChange={(patch) => setPiece(i, patch)} />
@@ -553,6 +554,7 @@ export default function PayrollSettingsPage() {
                                 hint="HR selalu bisa mencatat trip dan isi solar."
                                 ids={r.operators ?? []} people={people} onChange={(ids) => setPiece(i, { operators: ids })} />
                 </div>
+                <PeriodOption row={r} onChange={(patch) => setPiece(i, patch)} />                  {/* G48 */}
                 <BagiHasilOptions row={r} onChange={(patch) => setPiece(i, patch)} />
                 <AskTool row={r} onChange={(patch) => setPiece(i, patch)} />
               </>
@@ -560,6 +562,7 @@ export default function PayrollSettingsPage() {
             {r.source === "hari_kerja" && (                                                 /* G43-1b */
               <>
                 <WorkdaySources row={r} rates={pieceRates} onChange={(patch) => setPiece(i, patch)} />
+                <ExtraWorkday row={r} onChange={(patch) => setPiece(i, patch)} />                  {/* G48 */}
                 <PeoplePicker title="Yang berhak menerima" hint="Mis. operator yang mendapat uang makan per hari kerja."
                               ids={r.eligible ?? []} people={people} onChange={(ids) => setPiece(i, { eligible: ids })} />
                 <OwnRates row={r} people={people} onChange={(patch) => setPiece(i, patch)} />
