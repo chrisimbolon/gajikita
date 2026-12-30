@@ -581,3 +581,14 @@ class PhoneSlipOpen(models.Model):
 
     class Meta:
         unique_together = [("run", "employee")]
+
+
+class SlipExplanation(models.Model):
+    """G49a (30 Des 2026): where every amount on one locked slip comes from (dates, times, calculation), made when the
+    payroll is locked and removed when it is opened again. Only the worker's own phone reads it. See slip_explain.py."""
+    line       = models.OneToOneField(PayRunLine, on_delete=models.CASCADE, related_name="explanation")
+    data       = models.JSONField(default=dict)
+    made_at    = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "Penjelasan slip"
