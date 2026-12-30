@@ -7,6 +7,8 @@
 //   AskTool         every entry names the vehicle or machine
 //   OwnRates        one person paid at another rate (empty = the rate of the row)
 //   WorkdaySources  for «Hari kerja dari catatan harian»: which daily rates count a working day
+//   PeriodOption    G48: the payroll's own period, or the calendar month (1 - 30/31), e.g. one site's operators
+//   ExtraWorkday    G48: a «Hari kerja» date above so many hours counts 2x (a second meal)
 // Every option is off by default, so a rate made before G43 looks and pays exactly as before.
 // G43-1b-1: «Jadi hari» is offered only for a rate paid per day (satuan hari / shift); a Kubikasi TM per m3 keeps
 // «Apa adanya» without a choice. Tarif sendiri stays folded until it is used or opened.
@@ -96,6 +98,41 @@ export function AskTool({ row, onChange }: { row: PieceRateRow; onChange: Change
         <span style={{ ...small, display: "block" }}>Mis. Fuso BP 8850 BU, XCMG XE75DA. Dicatat satu per satu (tanpa «Isi per hari»).</span>
       </span>
     </label>
+  );
+}
+
+/** G48: which dates this rate pays. Once it has entries the server keeps the period as it is and says what to do. */
+export function PeriodOption({ row, onChange }: { row: PieceRateRow; onChange: Change }) {
+  const pick = (period: "" | "calendar", words: string, more: string) => (
+    <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13.5, marginTop: 4 }}>
+      <input type="radio" checked={(row.period ?? "") === period} onChange={() => onChange({ period })} style={{ marginTop: 4 }} />
+      <span>{words} <span style={small}>{more}</span></span>
+    </label>
+  );
+  return (
+    <div>
+      <div style={title}>Periode</div>
+      {pick("", "Ikut periode payroll", "(seperti karyawan lain)")}
+      {pick("calendar", "Bulan kalender: tanggal 1 s/d akhir bulan", "(mis. operator di satu proyek; payroll Desember membayar 1–31 Des)")}
+    </div>
+  );
+}
+
+/** G48: «Hari kerja»: a second one on a very long day */
+export function ExtraWorkday({ row, onChange }: { row: PieceRateRow; onChange: Change }) {
+  const on = row.extra_over !== undefined && row.extra_over !== null && row.extra_over !== "";
+  const [open, setOpen] = useState(on);
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 13.5, marginTop: 10 }}>
+      <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <input type="checkbox" checked={open} onChange={(e) => { setOpen(e.target.checked); onChange({ extra_over: e.target.checked ? "18" : "" }); }} />
+        Tambah 1× bila lebih dari
+      </label>
+      <input className="input" inputMode="decimal" value={open ? String(row.extra_over ?? "").replace(/\.00$/, "").replace(".", ",") : ""} disabled={!open}
+             style={{ width: 64, padding: "5px 8px", textAlign: "center" }} aria-label="Lebih dari berapa jam sehari"
+             onChange={(e) => onChange({ extra_over: qty(e.target.value) })} />
+      jam sehari <span style={small}>(mis. makan kedua; tepat di angka itu tetap 1×)</span>
+    </div>
   );
 }
 
