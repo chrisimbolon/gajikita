@@ -91,7 +91,7 @@ export default function BulkFill({ month, staff, onChanged, onMonth }: {
       setError(`Baris ${lost.slice(0, 8).map((r) => rows.indexOf(r) + 1).join(", ")}: ${lost.some((r) => !r.jenis && !r.bad?.jenis) ? "pilih jenisnya" : "pilih dari daftar untuk sel yang merah"}.`);
       return;
     }
-    const by = otherMonth(mine, o.period.start, o.period.end);
+    const by = otherMonth(o, mine);
     if (by) { setError(null); setMove(shiftMonth(month, by)); return; }
     look({ source: { rows: mine.map((r) => toBody(o, r)) }, keys: mine.map((r) => r.key) }, {});
   };
@@ -164,7 +164,8 @@ export default function BulkFill({ month, staff, onChanged, onMonth }: {
           {mode === "table" ? (
             <>
               <p style={{ ...small, fontSize: 13.5, margin: "0 0 10px" }}>
-                Satu baris = satu pekerjaan satu orang pada satu tanggal, {dmy(p.start)} s/d {dmy(p.end)}. Isian tersimpan di browser ini sampai Anda menekan Simpan.</p>
+                Satu baris = satu pekerjaan satu orang pada satu tanggal, {dmy(p.start)} s/d {dmy(p.end)}
+                {o.jenis.filter((j) => j.calendar && !j.counted).map((j) => `; ${j.label}: ${dmy(j.start ?? p.start)} s/d ${dmy(j.end ?? p.end)}`)}. Isian tersimpan di browser ini sampai Anda menekan Simpan.</p>
               <BulkTable o={o} rows={rows} setRows={setRows} max={max} errors={errors} />
               <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
                 <button className="btn-marigold" onClick={checkTable} disabled={busy !== "" || count === 0}>
