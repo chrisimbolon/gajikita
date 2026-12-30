@@ -135,8 +135,16 @@ export const WORKER_CHAPTERS: Chapter<WorkerCtx>[] = [
   },
   {
     id: "gaji", title: "Gaji dan slip",
-    lead: "Gaji tidak tampil di HP.",
-    body: () => <p>Slip gaji dibagikan HR, dan bila perusahaan memakainya juga ada di HP: kotak <b>Slip gaji</b> di Absen
-      (angka tersembunyi sampai dibuka; «Unduh PDF» untuk menyimpannya). Ada yang kurang jelas tentang potongan atau uang makan? Tanyakan ke HR; HR bisa melihat rincian setiap hari Anda.</p>,
+    lead: "Slip di HP menjelaskan dirinya sendiri: tanggal, jam dan hitungannya.",
+    body: () => <><p>Slip gaji dibagikan HR, dan bila perusahaan memakainya juga ada di HP: kotak <b>Slip gaji</b> di Absen
+      (angka tersembunyi sampai dibuka; «Unduh PDF» untuk menyimpannya). </p>
+      <Steps>
+        <li>Buka slipnya, lalu <b>tekan satu baris</b>, mis. Lembur, Uang makan atau Potongan keterlambatan.</li>
+        <li>Terlihat tanggalnya, jamnya, dan hitungannya, mis. 4 kali × Rp 15.000.</li>
+        <li>Bagian <b>Tidak dihitung</b> menunjukkan tanggal yang tidak masuk slip dan alasannya, mis. pulang sebelum jam uang makan.</li>
+        <li>Ada yang tidak cocok? Sebutkan <b>tanggalnya</b> ke HR, supaya bisa langsung dicek.</li>
+      </Steps>
+      <Note>Slip dari payroll yang dikunci sebelum fitur ini ada tetap tampil tanpa rincian. «Jumlah ini diisi HR» berarti totalnya diketik HR,
+        jadi tidak ada rincian per tanggal.</Note></>,
   },
 ];

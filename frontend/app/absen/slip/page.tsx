@@ -4,7 +4,10 @@
 // G42 (24 Des 2026): Slip gaji di HP. /absen/slip = the list (amounts hidden), /absen/slip?run=<id> = one slip.
 // Only the worker's own slips of locked payrolls, when the company switched it on (Pengaturan payroll). «Unduh PDF»
 // prints the same slip HR prints (components/payroll/SlipPaper.tsx); "Save as PDF" in the print dialog makes the PDF.
+// G49b (30 Des 2026): tapping a line shows where the amount comes from (/absen/slip?run=<id>&baris=e0; e = pendapatan,
+// d = potongan, m = not on the slip), see components/payroll/SlipExplain.tsx. The phone's back button works.
 // =============================================================================
+import { SlipLines, SlipPartView } from "@/components/payroll/SlipExplain";
 import SlipPaper, { SLIP_PAPER_CSS, rp } from "@/components/payroll/SlipPaper";
 import { PhoneSlip, PhoneSlipRow, phoneSlipsApi } from "@/lib/api/phoneSlips";
 import { errorMessage } from "@/lib/api/worker";
@@ -38,20 +41,27 @@ function Header({ title, sub, back }: { title: string; sub: string; back: { href
 
 export default function SlipPhonePage() {
   const [run, setRun] = useState<string | null | undefined>(undefined);
+  const [part, setPart] = useState<string | null>(null);                                              // G49b
   useEffect(() => {
     if (!tokenStorage.getAccess()) { window.location.href = "/karyawan"; return; }
-    const read = () => setRun(new URLSearchParams(window.location.search).get("run"));
+    const read = () => {
+      const q = new URLSearchParams(window.location.search);
+      setRun(q.get("run"));
+      setPart(q.get("baris"));
+    };
     read();
     window.addEventListener("popstate", read);
     return () => window.removeEventListener("popstate", read);
   }, []);
-  const open = (id: string | null) => {
-    try { window.history.pushState(null, "", id ? `/absen/slip?run=${id}` : "/absen/slip"); } catch { /* the page still shows it */ }
+  const open = (id: string | null, baris: string | null = null) => {
+    const url = id ? `/absen/slip?run=${id}${baris ? `&baris=${baris}` : ""}` : "/absen/slip";
+    try { window.history.pushState(null, "", url); } catch { /* the page still shows it */ }
     setRun(id);
+    setPart(baris);
     window.scrollTo(0, 0);
   };
   if (run === undefined) return null;
-  return run ? <OneSlip runId={run} onBack={() => open(null)} /> : <SlipList onOpen={open} />;
+  return run ? <OneSlip runId={run} part={part} onPart={(baris) => open(run, baris)} onBack={() => open(null)} /> : <SlipList onOpen={(id) => open(id)} />;
 }
 
 function SlipList({ onOpen }: { onOpen: (id: string) => void }) {
@@ -95,21 +105,9 @@ function SlipList({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-function Lines({ title, rows, minus, hide }: { title: string; rows: { label: string; amount: string }[]; minus?: boolean; hide?: boolean }) {
-  return (
-    <>
-      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", color: "var(--steel)", marginTop: 12 }}>{title}</div>
-      {rows.length === 0 && <div style={small}>-</div>}
-      {rows.map((l, i) => (
-        <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 14, padding: "5px 0", borderBottom: "1px dashed #E3E9EE" }}>
-          <span>{l.label}</span><span className="mono" style={{ whiteSpace: "nowrap" }}>{hide ? "••••" : `${minus ? "-" : ""}${rp(l.amount)}`}</span>
-        </div>
-      ))}
-    </>
-  );
-}
-
-function OneSlip({ runId, onBack }: { runId: string; onBack: () => void }) {
+function OneSlip({ runId, part, onPart, onBack }: {
+  runId: string; part: string | null; onPart: (baris: string | null) => void; onBack: () => void;
+}) {
   const [data, setData] = useState<PhoneSlip | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hide, setHide] = useState(false);
@@ -126,6 +124,12 @@ function OneSlip({ runId, onBack }: { runId: string; onBack: () => void }) {
   );
   if (!data) return <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} />;
   const s = data.slip;
+  const why = data.explain;                                                                            // G49b
+  const picked = why && part ? { e: why.earnings, d: why.deductions, m: why.missing }[part[0]]?.[Number(part.slice(1))] : undefined;
+  if (picked) return (
+    <SlipPartView part={picked} slipName={`Slip ${data.run.name}`} period={data.run.period} minus={part?.[0] === "d"} absent={part?.[0] === "m"}
+                  hide={hide} onBack={() => onPart(null)} />
+  );
   return (
     <>
       <style>{SLIP_PAPER_CSS + PAGE_ONLY_CSS}</style>
@@ -141,8 +145,9 @@ function OneSlip({ runId, onBack }: { runId: string; onBack: () => void }) {
         <div className="card" style={{ padding: 14 }}>
           <div style={{ fontWeight: 800, color: "var(--midnight)" }}>{data.company.name}</div>
           <div style={small}>{data.run.period}{data.run.pay_date ? ` · dibayar ${data.run.pay_date}` : ""}</div>
-          <Lines title="PENDAPATAN" rows={s.earnings} hide={hide} />
-          <Lines title="POTONGAN" rows={s.deductions} minus hide={hide} />
+          {why && <div style={{ fontSize: 13, fontWeight: 700, color: "var(--action)", marginTop: 8 }}>Tekan satu baris untuk melihat dasarnya.</div>}
+          <SlipLines title="PENDAPATAN" rows={s.earnings} parts={why?.earnings ?? null} hide={hide} onOpen={(i) => onPart(`e${i}`)} />
+          <SlipLines title="POTONGAN" rows={s.deductions} parts={why?.deductions ?? null} minus hide={hide} onOpen={(i) => onPart(`d${i}`)} />
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: 12, background: "var(--midnight)", color: "#FFFFFF",
                         borderRadius: 12, padding: "12px 14px" }}>
             <b>Gaji bersih</b><b className="mono" style={{ fontSize: 18 }}>Rp {mask(s.net)}</b>
@@ -158,6 +163,19 @@ function OneSlip({ runId, onBack }: { runId: string; onBack: () => void }) {
             </div>
           </div>
         </div>
+        {why && why.missing.length > 0 && (
+          <div className="card" style={{ padding: 14, marginTop: 10 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", color: "var(--steel)" }}>TIDAK ADA DI SLIP INI</div>
+            {why.missing.map((m, i) => (
+              <button key={m.code} onClick={() => onPart(`m${i}`)}
+                      style={{ width: "100%", minHeight: 44, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "6px 0",
+                               background: "none", border: "none", textAlign: "left", color: "inherit", font: "inherit", fontSize: 14, cursor: "pointer" }}>
+                <span>{m.label}</span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--action)", fontWeight: 700, fontSize: 13 }}>Kenapa? <ChevronRight size={16} /></span>
+              </button>
+            ))}
+          </div>
+        )}
         <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
           <button className="btn-rust" onClick={() => window.print()} style={{ flex: 1, justifyContent: "center", display: "flex", alignItems: "center", gap: 6 }}>
             <Download size={15} /> Unduh PDF

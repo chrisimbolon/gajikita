@@ -9,7 +9,15 @@ export interface PhoneSlipRules { enabled: boolean; when: "lock" | "pay_date"; t
 export const PHONE_SLIPS_OFF: PhoneSlipRules = { enabled: false, when: "lock", time: "08:00", since: null };
 
 export interface PhoneSlipRow { run_id: string; name: string; period: string; pay_date: string; new: boolean }
-export interface PhoneSlip extends Omit<SlipBook, "slips"> { slip: SlipBook["slips"][number] }
+/** G49: where one amount on the slip comes from (backend payroll/slip_explain.py). */
+export interface SlipPart {
+  code: string; label: string; amount: string; state: "ok" | "by_hand" | "total"; hint: string; calc: string; rule: string;
+  rows: { date: string; day: string; value: string; amount: string | null; text: string }[];
+  off: { date: string; day: string; text: string }[];
+}
+/** The same order as the slip's own lines; `missing` = not on the slip, and why. null = locked before G49. */
+export interface SlipExplain { earnings: SlipPart[]; deductions: SlipPart[]; missing: SlipPart[] }
+export interface PhoneSlip extends Omit<SlipBook, "slips"> { slip: SlipBook["slips"][number]; explain: SlipExplain | null }
 export interface HrPhoneSlips {
   enabled: boolean; rules: string; listed: boolean; locked: boolean; opens_at: string | null; visible: boolean;
   people: number; with_login: number; opened: number;
@@ -26,7 +34,7 @@ export const phoneSlipsApi = {
   },
   async one(runId: string): Promise<PhoneSlip> {
     const { data } = await api.get(`/api/worker/slips/${runId}/`);
-    return { ...data, company: { ...data.company, logo: null } };
+    return { ...data, company: { ...data.company, logo: null }, explain: data.explain ?? null };
   },
   async hr(runId: string): Promise<HrPhoneSlips> {
     const { data } = await api.get(`/api/hr/payroll/runs/${runId}/phone-slips/`);

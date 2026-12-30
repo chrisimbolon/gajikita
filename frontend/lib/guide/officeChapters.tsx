@@ -40,7 +40,7 @@ const PAYROLL_SECTIONS: [string, string][] = [
   ["Hak akhir", "Uang pisah dan usaha mikro / kecil, untuk Hitung hak akhir."],
   ["PPh 21", "PPh 21 di slip atau tidak, dan masa pajaknya."],
   ["Slip gaji", "Tempat dan penanda tangan di slip. Logo, nama dan alamat ada di Profil perusahaan."],
-  ["Slip gaji di HP", "Karyawan melihat slipnya sendiri di HP: saat payroll dikunci atau pada tanggal bayar pukul sekian; slip lama boleh ikut atau mulai bulan tertentu."],   // G42
+  ["Slip gaji di HP", "Karyawan melihat slipnya sendiri di HP: saat payroll dikunci atau pada tanggal bayar pukul sekian; slip lama boleh ikut atau mulai bulan tertentu. Setiap baris bisa ditekan untuk melihat dasarnya."],   // G42, G49b
 ];
 
 export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
@@ -276,6 +276,9 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>Slip gaji</b>: cetak semua slip sekaligus, atau satu slip dari rincian orangnya (<b>Cetak slip ini</b>).</li>
           <li><b>Slip di HP</b> (bila aktif di Pengaturan payroll): setelah dikunci, setiap karyawan dengan login HP melihat
             slipnya sendiri. Kotak «Slip di HP» di halaman payroll menunjukkan sejak kapan dan berapa orang sudah membuka.</li>
+          <li><b>Slip di HP menjelaskan dirinya sendiri</b>: karyawan menekan satu baris dan melihat tanggal, jam, hitungan, dan tanggal yang tidak
+            dihitung beserta alasannya. Rinciannya disimpan saat Anda klik <b>Kunci payroll</b>; buka kunci lalu kunci lagi = dibuat ulang. Catatan HR
+            tidak pernah tampil. Total yang Anda ketik sendiri tampil sebagai «Jumlah ini diisi HR».</li>
           <li><L href="/dashboard/laporan">Laporan</L> → <b>BPJS &amp; PPh 21</b>: iuran BPJS Ketenagakerjaan dan PPh 21 per karyawan
             yang disetor untuk payroll itu (bisa diunduh Excel).</li>
         </Steps>
