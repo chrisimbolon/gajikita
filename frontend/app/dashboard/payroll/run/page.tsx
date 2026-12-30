@@ -293,6 +293,7 @@ export default function PayRunPage() {
     } else if (!window.confirm(`Kunci ${run.name}? Absensi ${periodLabel(run.period_start, run.period_end)} ikut dikunci dan tidak bisa diubah.`
       + holidays.map((h) => `\n\n${h.name} (${holidayDate(h.date)}) belum dipilih libur atau masuk${h.absent ? `: ${h.absent} karyawan tercatat tidak hadir` : ""}.`).join("")   // G45-5b
       + (run.waiting_requests?.total ? `\n\nMasih menunggu atasan: ${run.waiting_requests.text}. Setelah dikunci tidak bisa disetujui lagi.` : "")
+      + (run.calendar && !run.calendar.over ? `\n\nBulan ${run.calendar.labels.join(", ")} baru selesai ${dayLabel(run.calendar.until)}. Catatan yang belum masuk tidak ikut dibayar di payroll ini.` : "")   // G48
       + (run.machine_gap ? `\n\nData mesin finger baru sampai ${run.machine_gap.until_text}: ${run.machine_gap.days_text} (${run.machine_gap.people} karyawan) terpotong sebagai tidak hadir atau ½ hari.` : ""))) {   // G36-3
       return;
     }
@@ -437,6 +438,14 @@ export default function PayRunPage() {
         <div style={{ background: "var(--hazard-light)", color: "var(--hazard-dark)", borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 12 }}>
           <AlertTriangle size={14} style={{ verticalAlign: "-2px" }} /> <b>Masih menunggu atasan: {run.waiting_requests.text}.</b>{" "}
           Ingatkan atasannya sebelum mengunci; setelah dikunci tidak bisa disetujui lagi. Sudah disetujui? Tekan Hitung ulang.
+        </div>
+      )}
+      {run.calendar && (                                                                      /* G48 */
+        <div style={{ background: run.calendar.over ? "var(--info-soft)" : "var(--hazard-light)", color: run.calendar.over ? "var(--action)" : "var(--hazard-dark)",
+                      borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 12 }}>
+          <Info size={14} style={{ verticalAlign: "-2px" }} /> <b>{run.calendar.labels.join(", ")} dihitung {periodLabel(run.calendar.start, run.calendar.until)}.</b>{" "}
+          Catatan terakhir: {run.calendar.people.map((x) => `${x.name} ${x.last ? dayLabel(x.last) : "belum ada"}`).join(" · ") || "belum ada"}.
+          {!run.calendar.over && " Bulannya belum selesai: kunci payroll setelah semua catatannya masuk."}
         </div>
       )}
       {run.machine_gap && (                                                                  /* G36-3 */
