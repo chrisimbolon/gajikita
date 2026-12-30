@@ -13,10 +13,12 @@
 // =============================================================================
 import ProductionEntryForm from "@/components/ProductionEntryForm";
 import { SignatureRow } from "@/components/payroll/RekapSignatures";                            // G43-3b
+import ProductionMove from "@/components/ProductionMove";                                    // G48b
+import { useStaffView } from "@/components/StaffReadOnly";
 import { FuelPanel, WorkdayPanel } from "@/components/ProductionPersonExtras";            // G43-2b
 import { readErrors } from "@/lib/api/hr";
 import { periodText } from "@/lib/api/leave";
-import { EntryBody, PersonDay, PersonPeriod, ProdEntry, productionApi, qtyText } from "@/lib/api/production";
+import { EntryBody, PersonDay, PersonPeriod, ProdEntry, productionApi, qtyText, spanOf } from "@/lib/api/production";
 import { rupiah, todayISO } from "@/lib/format";
 import { Download, Loader2, Pencil, Plus, Printer, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
@@ -35,6 +37,7 @@ export default function ProductionPerson({ month, ro, onChanged }: {
   month: string; ro: boolean;
   onChanged?: () => void;                                          // the «Per jenis» totals reload too
 }) {
+  const staff = useStaffView();
   const [employee, setEmployee] = useState("");
   const [data, setData] = useState<PersonPeriod | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -164,12 +167,13 @@ export default function ProductionPerson({ month, ro, onChanged }: {
                 </div>
                 <button onClick={() => setAdding(null)} aria-label="Tutup" style={{ background: "none", border: "none", color: "var(--steel)" }}><X size={18} /></button>
               </div>
-              {entryRates.filter((s) => s.code === adding).map((s) => (
+              {entryRates.filter((s) => s.code === adding).map((s) => ({ s, span: spanOf(s, data.period) })).map(({ s, span }) => (   /* G48: its own dates */
                 <div key={s.code}>
+                  {s.calendar && <div style={{ ...small, marginBottom: 8 }}>{s.label} dihitung per bulan kalender: {periodText(span.start, span.end)}.</div>}
                   {s.rule && <div style={{ ...small, marginBottom: 8 }}>Dicatat dalam {s.entry_unit}: {s.rule}.</div>}
                   <ProductionEntryForm key={`${s.code}-${person.id}`} code={s.code} unit={s.entry_unit}
                                        people={[{ id: person.id, full_name: person.full_name, employee_no: person.employee_no }]}
-                                       today={data.period.end < todayISO() ? data.period.end : todayISO()} earliest={data.period.start}
+                                       today={span.end < todayISO() ? span.end : todayISO()} earliest={span.start}
                                        askTool={s.ask_tool} tools={toolsFor(s.code)} onSave={save}
                                        routes={s.source === "bagi_hasil" ? s.routes ?? [] : []} />
                 </div>
@@ -247,10 +251,13 @@ export default function ProductionPerson({ month, ro, onChanged }: {
             </div>
           )}
 
+          {canWrite && !staff && <ProductionMove key={`${person.id}-${month}`} person={person} month={month}         /* G48b */
+                                                 onDone={after} onError={(m) => { setDone(null); setError(m); }} />}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginTop: 14 }}>
             {person.summary.map((s) => (
               <div key={s.code} style={{ background: "var(--paper)", borderRadius: 12, padding: 12 }}>
                 <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--steel)", textTransform: "uppercase" }}>{s.label}</div>
+                {s.calendar && <div style={{ fontSize: 12, color: "var(--action)", fontWeight: 700 }}>{periodText(spanOf(s, data.period).start, spanOf(s, data.period).end)}</div>}
                 {s.source === "bagi_hasil" ? (                                                   /* G43-2b */
                   <div className="mono" style={{ fontSize: 13, marginTop: 3, lineHeight: 1.5 }}>
                     <b>{qtyText(s.quantity)} trip</b>
@@ -264,7 +271,7 @@ export default function ProductionPerson({ month, ro, onChanged }: {
                 ) : (
                 <div className="mono" style={{ fontSize: 13, marginTop: 3 }}>
                   {s.source === "hari_kerja"
-                    ? <><b>{qtyText(s.quantity)} {s.unit}</b> kerja (dari {s.from.join(", ")})</>
+                    ? <><b>{qtyText(s.quantity)} {s.unit}</b> kerja (dari {s.from.join(", ")}{s.twice ? `; ${s.twice} ${s.unit} dihitung 2×` : ""})</>
                     : s.entry_unit !== s.unit
                       ? <>{qtyText(s.recorded)} {s.entry_unit} → <b>{dayText(s.quantity)} {s.unit}</b></>
                       : <b>{qtyText(s.quantity)} {s.unit}</b>}
@@ -296,12 +303,12 @@ export default function ProductionPerson({ month, ro, onChanged }: {
           </div>
           {person.summary.filter((s) => s.source === "bagi_hasil").map((s) => (                   /* G43-2b */
             <FuelPanel key={`fuel-${s.code}`} s={s} fills={(person.fuel ?? []).filter((f) => f.code === s.code)}
-                       employee={person.id} period={data.period} canWrite={canWrite} tools={toolsFor(s.code)}
+                       employee={person.id} period={spanOf(s, data.period)} canWrite={canWrite} tools={toolsFor(s.code)}
                        onDone={after} onError={(m) => { setDone(null); setError(m); }} />
           ))}
           {person.summary.filter((s) => s.source === "hari_kerja").map((s) => (
             <WorkdayPanel key={`days-${s.code}`} s={s} days={person.days.filter((d) => d.code === s.code)}
-                          employee={person.id} period={data.period} canWrite={canWrite}
+                          employee={person.id} period={spanOf(s, data.period)} canWrite={canWrite}
                           onDone={after} onError={(m) => { setDone(null); setError(m); }} />
           ))}
           <SignatureRow boxes={data.signatures ?? []} />                                          {/* G43-3b */}
