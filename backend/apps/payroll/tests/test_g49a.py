@@ -268,7 +268,7 @@ class OtherLinesTests(Base):
         self.assertEqual(sum(D(r["amount"]) for r in cut["rows"]), D(cut["amount"]))
         a, b = [p for p in e["deductions"] if p["code"] == "pinjaman"]
         self.assertEqual((a["hint"], a["rule"]), ("cicilan", "Cicilan per bulan Rp 300.000. Sisa sesudah potongan ini Rp 600.000."))
-        self.assertEqual((b["hint"], b["rule"]), ("kasbon", "Kasbon dipotong dari gaji bulan ini. Sesudah potongan ini lunas."))
+        self.assertEqual((b["hint"], b["rule"]), ("dipotong sekali", "Kasbon dipotong dari gaji bulan ini. Sesudah potongan ini lunas."))
         self.assertEqual((self.of(e, "muat")["calc"], self.of(e, "insentif")["hint"]), ("4 rit × Rp 30.000", "tetap tiap bulan"))
         self.assertEqual(loan.status, "active")
 
@@ -327,8 +327,10 @@ class OtherLinesTests(Base):
         self.assertIn("1 Des – 31 Des", jam["rule"])
         self.assertEqual(self.texts(makan), [("Jum, 4 Des", "2 hari", "Jam proyek 20 jam"), ("Sen, 28 Des", "1 hari", "Jam proyek 7,5 jam")])
         self.assertEqual((bagi["calc"], bagi["amount"], bagi["rows"][0]["text"]),
-                         ("25% × (Rp 1.200.000 ongkos − Rp 200.000 solar)", "250000", "Kijang 3×"))
+                         ("25% × Rp 1.000.000", "250000", "Kijang 3×"))
         self.assertNotIn("rahasia", str(e))
+        for hidden in ("1.200.000", "1200000", "200.000", "200000"):                              # G49b: ongkos and solar
+            self.assertNotIn(hidden, str(bagi))
 
     def test_tax_in_one_sentence(self):
         PayrollSettings.objects.update(pph21_enabled=True)

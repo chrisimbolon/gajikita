@@ -548,7 +548,8 @@ def entry_text(entries, lead=""):
 
 
 def shared(s, line, rate, by_day, a, b, when):
-    """Bagi hasil: the sum is over the whole period, so the dates show the trips and the calculation the rupiah."""
+    """Bagi hasil: the sum is over the whole period, so the dates show the trips and the calculation the rupiah.
+    Chris, 30 Des: the company's ongkos and solar are not shown, only the net that is on the slip already."""
     from .production import share_totals
     x = share_totals(s.run.organization_id, {rate.code: rate}, [s.emp.pk], a, b).get((str(s.emp.pk), rate.code))
     if x is None or x.amount != Decimal(str(line["amount"])):
@@ -560,7 +561,7 @@ def shared(s, line, rate, by_day, a, b, when):
             per[e.route] = per.get(e.route, ZERO) + e.quantity
         rows.append(Row(d, f"{num(sum(per.values(), ZERO))} {rate.unit}",
                         ", ".join(f"{names.get(r, r) or 'Tanpa rute'} {num(n)}×" for r, n in per.items())))
-    return part(line, OK, f"{num(x.trips)} {rate.unit}", f"{num(rate.share)}% × ({rp(x.fares)} ongkos − {rp(x.fuel_cost)} solar)",
+    return part(line, OK, f"{num(x.trips)} {rate.unit}", f"{num(rate.share)}% × {rp(x.net)}",
                 spread(rows)[0], rule="Bagian Anda dari ongkos sesudah dikurangi solar." + when)
 
 
@@ -574,7 +575,7 @@ def loan(s, line, item):
     paid = f"Dicairkan {short(asked.paid_on)}. " if asked is not None and asked.paid_on else ""
     if x.is_kasbon:
         text = f"{paid}Kasbon dipotong dari gaji bulan ini."
-        hint = f"dicairkan {short(asked.paid_on)}" if paid else "kasbon"
+        hint = f"dicairkan {short(asked.paid_on)}" if paid else "dipotong sekali"
     else:
         text = f"{paid}Cicilan per bulan {rp(x.installment)}." + (f" Bulan ini {rp(amount)}." if amount != x.installment else "")
         hint = "cicilan"
