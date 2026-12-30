@@ -145,6 +145,17 @@ class SettingsSerializer(serializers.ModelSerializer):
                                                              pk__in=list(ids)).values_list("pk", flat=True)}
             if ids - known:
                 raise serializers.ValidationError("Ada karyawan yang tidak dikenal di tarif per satuan. Muat ulang halaman.")
+        if self.instance is not None:                                                   # G48: never re-date paid work
+            from .models import ProductionDayFix, ProductionEntry
+            from .piece_rates import by_code
+            old = by_code(self.instance.piece_rates)
+            for r in rates:
+                if r.made and r.code in old and old[r.code].made and old[r.code].calendar != r.calendar and any(
+                        m.objects.filter(organization_id=self.instance.organization_id, code=r.code).exists()
+                        for m in (ProductionEntry, ProductionDayFix)):
+                    raise serializers.ValidationError(
+                        f"{r.label}: periodenya tidak bisa diubah karena sudah ada catatan. Buat tarif baru dengan "
+                        f"periode itu, lalu pindahkan catatannya di Produksi → Per karyawan.")
         return [r.as_json() for r in rates]
 
     def validate_daily_divisor(self, v):
@@ -219,6 +230,7 @@ def _masa(run, cfg=None):
 def _run_summary(run, cfg=None):
     from apps.attendance.ask_deadline import waiting_requests
     from apps.attendance.coverage import gap                                                   # G36-3
+    from .production import calendar_info                                                      # G48
     lines = list(run.lines.all())
     return {
         **_masa(run, cfg),                                                            # G16-5a
@@ -244,6 +256,8 @@ def _run_summary(run, cfg=None):
                                                                         run.period_end),
         # G36-3: days counted as absent only because the machine file isn't in yet; also a warning, never a block
         "machine_gap": None if run.is_locked else gap(run.organization, run.period_start, run.period_end),
+        # G48: people paid by calendar month, whose month may not be over yet; a warning, never a block
+        "calendar": None if run.is_locked else calendar_info(run, cfg or PayrollSettings.for_org(run.organization)),
     }
 
 
