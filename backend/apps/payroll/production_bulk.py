@@ -216,6 +216,18 @@ def table_rows(raw, book):
     return out
 
 
+def out_of_period(book, x):
+    """Why this row's date is not paid in this payroll, or None. G48: by the dates of its own rate."""
+    r = book.rates.get(x["code"])
+    if r is None and x["kind"] == FUEL and x["emp"]:                                     # jenis left empty: his only one
+        r = next((s for s in book.shared if str(x["emp"].pk) in s.eligible), None)
+    a, b = r.span(book.start, book.end) if r else (book.start, book.end)
+    if a <= x["date"] <= b:
+        return None
+    return (f"Tanggal {x['date']:%d-%m-%Y} di luar periode {month_text(book.month)}"
+            f"{f' untuk {r.label}' if r and r.calendar else ''} ({a:%d-%m-%Y} s/d {b:%d-%m-%Y}).")
+
+
 # ── checking one row against the settings, before looking at what is there ──────────────────────────────────────
 def check(book, x, own_employee, staff, today):
     """Fill in label / rate / value; the reason in x["error"] when the row can't be used."""
@@ -225,9 +237,8 @@ def check(book, x, own_employee, staff, today):
         x["error"] = OWN
     elif x["kind"] == ITEM:
         _check_item(book, x, staff)
-    elif not book.start <= x["date"] <= book.end:
-        x["error"] = (f"Tanggal {x['date']:%d-%m-%Y} di luar periode {month_text(book.month)} "
-                      f"({book.start:%d-%m-%Y} s/d {book.end:%d-%m-%Y}).")
+    elif out_of_period(book, x):
+        x["error"] = out_of_period(book, x)
     elif x["date"] > today:
         x["error"] = "Tanggalnya belum lewat."
     elif x["kind"] == FUEL:
@@ -250,9 +261,10 @@ def _check_entry(book, x):
         x["warnings"].append(f"Rute tidak dipakai untuk {r.label}.")
         x["route"] = ""
     if x["day"]:
-        v = D.parse_day_value(x["day"])
+        two = r.extra_over is not None                                                   # G48
+        v = D.parse_day_value(x["day"], two)
         if v is False or (r.counted and v == P.HALF_DAY):
-            x["error"] = f"Hitung hari: isi {'1 atau 0' if r.counted else '1, ½ atau 0'}, atau kosongkan."
+            x["error"] = f"Hitung hari: isi {'2, 1 atau 0' if two else '1 atau 0' if r.counted else '1, ½ atau 0'}, atau kosongkan."
         elif r.per_day is None and not r.counted:
             x["error"] = f"Hitung hari tidak dipakai untuk {r.label}: dihitung apa adanya. Kosongkan."
         elif not x["reason"]:
@@ -427,7 +439,7 @@ def state(o):
 def _change(book, user, by, x):
     """"replace": the row in SeeGaji takes the new values (a note only when HR wrote one)."""
     o = type(x["match"]).objects.select_for_update().get(pk=x["match"].pk)
-    if D._locked_ranges(book.org.id, o.date, o.date):
+    if D.date_locked(book.org.id, o.date, D.is_calendar(book.rates, o.code)):            # G48
         raise _Refuse(D.LOCKED)
     if x["kind"] == ENTRY:                                              # the same checks as a new one: route, vehicle
         r = x["rate"]
@@ -634,12 +646,12 @@ def run(org, user, by, month, rows, *, choices=None, commit=False, expected="", 
                         x["saved"] = True
                 except _Refuse as err:
                     x["error"], x["status"] = str(err), ERROR
-            touched = defaultdict(set)
+            touched = defaultdict(lambda: (set(), set()))                    # G48: (payroll period, calendar month)
             for x in rows:
                 if x["saved"]:
-                    touched[x["emp"].pk].add(x["date"] or book.start)
+                    touched[x["emp"].pk][x["kind"] != ITEM and x["rate"].calendar].add(x["date"] or book.start)
             for emp, days in touched.items():
-                D.recalc_lines(org, emp, days)
+                D.recalc_lines(org, emp, *days)
             effect(book, rows)
             answer = describe(book, rows, before, money_of(book, rows))
             answer["checksum"] = fingerprint(month, rows, answer)
@@ -743,7 +755,7 @@ def undo_problem(up):
     rows = {m: {str(o.pk): o for o in model.objects.filter(
         organization_id=org, pk__in=[c["id"] for c in up.changes if c["t"] != "day" and c["m"] == m])}
         for m, model in MODELS.items()}                                                 # one query per kind, not per row
-    in_period = {"organization_id": org, "date__gte": up.period_start, "date__lte": up.period_end}
+    in_period = {"organization_id": org, "date__gte": up.period_start, "date__lte": P.month_end(up.period_end)}    # G48
     fixes = {(str(f.employee_id), f.code, f.date.isoformat()): f for f in ProductionDayFix.objects.filter(**in_period)}
     gone = defaultdict(set)
     for c in up.changes:
@@ -777,7 +789,8 @@ def _dmy(iso):
 
 def undo(up, user, by):
     """Everything back as it was before the save (undo_problem said yes)."""
-    touched = defaultdict(set)
+    rates = D.made_rates(PayrollSettings.for_org(up.organization))
+    touched = defaultdict(lambda: (set(), set()))                                        # G48: as in run()
     for c in reversed(up.changes):
         d = Date.fromisoformat(c["date"])
         if c["t"] == "day":
@@ -790,10 +803,11 @@ def undo(up, user, by):
                                                    code=c["code"], date=d)
                 f.value, f.reason, f.set_by_name = Decimal(c["before"]["value"]), c["before"]["reason"], c["before"]["by"]
                 f.save()
-            touched[c["employee"]].add(d)
+            touched[c["employee"]][D.is_calendar(rates, c["code"])].add(d)
             continue
         o = MODELS[c["m"]].objects.get(organization_id=up.organization_id, pk=c["id"])
-        touched[str(o.line.employee_id if c["m"] == ITEM else o.employee_id)].add(d)
+        touched[str(o.line.employee_id if c["m"] == ITEM else o.employee_id)][
+            c["m"] != ITEM and D.is_calendar(rates, o.code)].add(d)
         if c["t"] == "add":
             o.delete()
             continue
@@ -801,7 +815,7 @@ def undo(up, user, by):
             setattr(o, f, Decimal(v) if f in ("quantity", "liters", "price", "amount") else v)
         o.save(update_fields=list(c["before"]))
     for emp, days in touched.items():
-        D.recalc_lines(up.organization, emp, days)
+        D.recalc_lines(up.organization, emp, *days)
     up.undone_at, up.undone_by = timezone.now(), user
     up.save(update_fields=["undone_at", "undone_by"])
     record_audit(organization=up.organization, actor=user, action="payroll.production_upload_undo", target=up,
@@ -826,6 +840,7 @@ def options(book, staff):
     for r in book.rates.values():
         row = {"code": r.code, "label": r.label, "unit": r.unit, "entry_unit": r.entry_unit, "ask_tool": r.ask_tool,
                "shared": r.shared, "counted": r.counted, "rule": D._rule_words(r), "eligible": list(r.eligible),
+               **D._span_json(r, book.start, book.end), "extra_over": str(r.extra_over or ""),            # G48
                "per_day": ({"full_from": str(r.per_day.full_from), "short": r.per_day.short} if r.per_day else None),
                "rate": str(r.rate), "own_rates": {i: str(v) for i, v in r.own_rates}, "fuel_rate": str(r.fuel_price or ""),
                "routes": [{"code": x.code, "name": x.name, "from": x.start.isoformat() if x.start else "",
