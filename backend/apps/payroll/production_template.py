@@ -197,7 +197,7 @@ def build(book, staff, only=None):
     p = wb.create_sheet("Pilihan")
     lists = [("Jenis", [u[0] for u in units]), ("Satuan", [u[1] for u in units]), ("Rute", routes),
              ("Alat / kendaraan", tools), ("Komponen", [c["label"] for c in parts] if not staff else []),
-             ("Jenis bagi hasil", [r.label for r in shared]), ("Hitung hari", ["1", "½", "0"])]
+             ("Jenis bagi hasil", [r.label for r in shared]), ("Hitung hari", ["1", "½", "0"] + (["2"] if any(r.extra_over is not None for r in rates) else []))]
     ref = {}
     for i, (title, values) in enumerate(lists, start=1):
         p.cell(row=1, column=i, value=title).font = Font(bold=True)
@@ -277,7 +277,9 @@ def _guide(book, kinds):
             rule = D._rule_words(r)
             how = ("dihitung sendiri dari hari kerja; tulis hanya pengecualian lewat Hitung hari" if r.counted
                    else f"isi jumlah {r.entry_unit}" + (", pilih rutenya" if r.shared else "") + (", tulis alat / kendaraannya" if r.ask_tool else ""))
-            out.append((f"- {r.label}: {how}{f' ({rule})' if rule else ''}.", False))
+            a, b = r.span(book.start, book.end)                                                       # G48
+            dates = f" Tanggal {a:%d-%m-%Y} s/d {b:%d-%m-%Y}." if r.calendar else ""
+            out.append((f"- {r.label}: {how}{f' ({rule})' if rule else ''}.{dates}", False))
         out += [("Dua pekerjaan di tanggal yang sama = dua baris. SeeGaji menjumlahkan harinya.", False),
                 ("Hitung hari hanya untuk pengecualian (mis. 1 trip dihitung 1 hari). Alasannya wajib ditulis.", False), ("", False)]
     if FUEL in kinds:

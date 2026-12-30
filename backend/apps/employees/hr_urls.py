@@ -20,6 +20,7 @@ from apps.payroll.bpjs_pph21 import BpjsPph21DataView, BpjsPph21View            
 from apps.payroll.item_grid import ItemGridView                                            # G13
 from apps.payroll.production import HrProductionDayView, HrProductionDeleteView, HrProductionView   # G26-2, G26-3
 from apps.payroll.production import HrProductionDayFixView, HrProductionPersonView                      # G43-1a
+from apps.payroll.production_move import ProductionMoveView                                                  # G48
 from apps.payroll.production import HrFuelDeleteView, HrFuelView                                          # G43-2a
 from apps.payroll.production_bulk import (ProductionBulkTemplateView, ProductionBulkView,                   # G45-2a
                                           ProductionUploadsView, ProductionUploadUndoView)
@@ -78,6 +79,7 @@ urlpatterns = [
     path("production/bulk/template/", ProductionBulkTemplateView.as_view(), name="hr-production-bulk-template"),
     path("production/bulk/uploads/",  ProductionUploadsView.as_view(),  name="hr-production-bulk-uploads"),
     path("production/bulk/uploads/<uuid:pk>/undo/", ProductionUploadUndoView.as_view(), name="hr-production-bulk-undo"),
+    path("production/move/",          ProductionMoveView.as_view(),     name="hr-production-move"),      # G48
     path("production/fuel/",          HrFuelView.as_view(),             name="hr-production-fuel"),      # G43-2a
     path("production/fuel/<uuid:pk>/", HrFuelDeleteView.as_view(),      name="hr-production-fuel-entry"),
     path("contracts/",                ContractsDueView.as_view(),       name="hr-contracts"),            # G43-3a

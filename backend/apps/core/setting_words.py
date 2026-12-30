@@ -150,6 +150,10 @@ def _rate_facts(r, people, labels):
     out["tarif sendiri"] = ", ".join(sorted(f"{people.get(str(i).lower(), '(karyawan dihapus)')} {_money(v)}"
                                             for i, v in own.items())) or EMPTY
     out["dihitung dari"] = ", ".join(labels.get(c, c) for c in r.get("from_codes") or []) or EMPTY
+    out["periode"] = "Bulan kalender (1 s/d akhir bulan)" if r.get("period") == "calendar" else "Ikut periode payroll"  # G48
+    if source == "hari_kerja":
+        out["periode"] = "Ikut tarif yang dihitung"
+        out["tambah 1× bila lebih dari"] = f"{_number(r['extra_over'])} sehari" if r.get("extra_over") else EMPTY
     out["kolom Daftar gaji"] = COLUMNS.get(r.get("column") or "", str(r.get("column")))
     return out
 
