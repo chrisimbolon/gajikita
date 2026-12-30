@@ -122,8 +122,13 @@ export function WorkdayPanel({ s, days, employee, period, canWrite, onDone, onEr
   const [date, setDate] = useState(maxDate);
   const [reason, setReason] = useState("");
   const [off, setOff] = useState<string | null>(null);              // the date being set to «tidak dihitung»
+  const [times, setTimes] = useState("1");                          // G48: with extra_over HR may also choose 1 or 2
+  const two = !!s.extra_over;
   const [busy, setBusy] = useState(false);
 
+  const ruleOf = (date: string) => Number(days.find((d) => d.date === date)?.rule ?? 0);
+  /** what HR did to a day: added one, took it away, or (G48) counts it once instead of twice */
+  const byHand = (d: PersonDay) => Number(d.value) === 0 ? "tidak dihitung" : Number(d.value) > Number(d.rule) ? "ditambah HR" : `jadi ${Number(d.value)}× (HR)`;
   const send = async (d: string, value: string, why: string) => {
     setBusy(true);
     try {
@@ -137,20 +142,23 @@ export function WorkdayPanel({ s, days, employee, period, canWrite, onDone, onEr
     <div style={{ marginTop: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <div className="display" style={{ fontSize: 17 }}>{s.label} · {qtyText(s.quantity)} {s.unit}</div>
-        {canWrite && !adding && <button className="btn-ghost no-print" onClick={() => { setAdding(true); setOff(null); setReason(""); }}>
+        {canWrite && !adding && <button className="btn-ghost no-print" onClick={() => { setAdding(true); setOff(null); setReason(""); setTimes("1"); }}>
           <Plus size={14} /> Tambah hari</button>}
       </div>
       <div style={small}>Hari kerja = tanggal yang ada catatan di {s.from.join(", ")}. HR bisa menambah hari tanpa catatan
-        (mis. klaim uang makan) atau mengeluarkan satu hari, dengan alasan.</div>
+        (mis. klaim uang makan) atau mengeluarkan satu hari, dengan alasan.
+        {two && ` Lebih dari ${qtyText(s.extra_over ?? 0)} jam sehari = 2×.`}</div>
       {adding && canWrite && (
         <div className="no-print" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginTop: 8,
                                            background: "var(--paper)", borderRadius: 10, padding: 10 }}>
           <label style={{ fontSize: 13 }}><div className="label">Tanggal</div>
             <input className="input" type="date" value={date} min={period.start} max={maxDate} onChange={(e) => setDate(e.target.value)} /></label>
+          {two && <label style={{ fontSize: 13 }}><div className="label">Dihitung</div>
+            <select className="input" value={times} onChange={(e) => setTimes(e.target.value)} style={{ width: 130 }}><option value="1">1×</option><option value="2">2×</option></select></label>}
           <label style={{ fontSize: 13, flex: 1, minWidth: 220 }}><div className="label">Alasan</div>
             <input className="input" value={reason} maxLength={200} placeholder="mis. klaim uang makan, menunggu muatan"
                    onChange={(e) => setReason(e.target.value)} /></label>
-          <button className="btn-rust" disabled={busy || !reason.trim()} onClick={() => send(date, "1", reason)}>Tambah</button>
+          <button className="btn-rust" disabled={busy || !reason.trim()} onClick={() => send(date, times, reason)}>Tambah</button>
           <button className="btn-ghost" onClick={() => setAdding(false)}>Batal</button>
         </div>
       )}
@@ -163,11 +171,11 @@ export function WorkdayPanel({ s, days, employee, period, canWrite, onDone, onEr
                   style={{ background: !counted ? "var(--paper-2)" : byHr ? "var(--info-soft)" : "var(--workshop-lt)",
                            color: !counted ? "var(--steel)" : byHr ? "var(--action)" : "#1E6B44",
                            textDecoration: counted ? undefined : "line-through" }}>
-              {periodText(d.date, d.date)}{byHr ? (counted ? " · ditambah HR" : " · tidak dihitung") : ""}
+              {periodText(d.date, d.date)}{Number(d.value) > 1 ? " · 2×" : ""}{byHr ? ` · ${byHand(d)}` : ""}
               {canWrite && (byHr
                 ? <button className="no-print" onClick={() => send(d.date, "", "")} disabled={busy} title="Ikuti aturan"
                           style={{ background: "none", border: "none", padding: 0, marginLeft: 4, color: "inherit", cursor: "pointer" }}>↺</button>
-                : <button className="no-print" onClick={() => { setOff(d.date); setAdding(false); setReason(""); }} title="Tidak dihitung"
+                : <button className="no-print" onClick={() => { setOff(d.date); setAdding(false); setReason(""); setTimes("0"); }} title={two ? "Ubah hitungan" : "Tidak dihitung"}
                           style={{ background: "none", border: "none", padding: 0, marginLeft: 4, color: "inherit", cursor: "pointer" }}>×</button>)}
             </span>
           );
@@ -176,16 +184,18 @@ export function WorkdayPanel({ s, days, employee, period, canWrite, onDone, onEr
       {off && canWrite && (
         <div className="no-print" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginTop: 8,
                                            background: "var(--paper)", borderRadius: 10, padding: 10 }}>
-          <label style={{ fontSize: 13, flex: 1, minWidth: 220 }}><div className="label">{periodText(off, off)} tidak dihitung · alasan</div>
+          <label style={{ fontSize: 13, flex: 1, minWidth: 220 }}><div className="label">{periodText(off, off)} {two ? "" : "tidak dihitung "}· alasan</div>
             <input className="input" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label>
-          <button className="btn-rust" disabled={busy || !reason.trim()} onClick={() => send(off, "0", reason)}>Simpan</button>
+          {two && <label style={{ fontSize: 13 }}><div className="label">Dihitung</div>
+            <select className="input" value={times} onChange={(e) => setTimes(e.target.value)} style={{ width: 130 }}><option value="0">tidak dihitung</option><option value="1">1×</option><option value="2">2×</option></select></label>}
+          <button className="btn-rust" disabled={busy || (!reason.trim() && Number(times) !== ruleOf(off))} onClick={() => send(off, times, reason)}>Simpan</button>
           <button className="btn-ghost" onClick={() => setOff(null)}>Batal</button>
         </div>
       )}
       {days.some((d) => d.fix) && (
         <ul style={{ ...small, margin: "8px 0 0", paddingLeft: 18, listStyle: "disc" }}>
           {days.filter((d) => d.fix).map((d) => (
-            <li key={d.date}>{periodText(d.date, d.date)}: {Number(d.value) > 0 ? "ditambah" : "tidak dihitung"} — {d.fix!.reason} ({d.fix!.by})</li>
+            <li key={d.date}>{periodText(d.date, d.date)}: {byHand(d).replace(" HR", "")} — {d.fix!.reason} ({d.fix!.by})</li>
           ))}
         </ul>
       )}
