@@ -43,6 +43,7 @@ export interface HrJenis {
   total_quantity: string; total_amount?: string; entries: ProdEntry[];
   paid_unit?: string; rule?: string; ask_tool?: boolean;          // G43-1a: «Jadi hari» (unit = trip, paid_unit = hari)
   shared?: boolean; share?: string | null; routes?: ProdRoute[];  // G43-2a: bagi hasil
+  start?: string; end?: string; calendar?: boolean;               // G48: the dates this rate pays in this payroll
 }
 export interface HrProduction {
   period: { start: string; end: string; locked: boolean; run: { id: string; name: string } | null };
@@ -99,6 +100,10 @@ export const productionApi = {
     const { data } = await api.post("/api/hr/production/day-fix/", body);
     return data;
   },
+  async move(body: { employee: string; from: string; to: string; month: string }): Promise<{ message: string }> {   // G48b
+    const { data } = await api.post("/api/hr/production/move/", body);
+    return data;
+  },
   async period(month: string): Promise<HrProduction> {
     const { data } = await api.get("/api/hr/production/", { params: month ? { month } : {} });
     return data;
@@ -130,6 +135,8 @@ export interface PersonSummary {
   // G43-2a: bagi hasil (the *_amount and fuel_price_rate keys are not sent to a staff role)
   share?: string; fares_amount?: string; fuel_amount?: string; net_amount?: string; fuel_liters?: string;
   route_liters?: string; unpriced?: number; fuel_price_rate?: string; routes?: ProdRoute[];
+  start?: string; end?: string; calendar?: boolean;               // G48: the dates this rate pays in this payroll
+  extra_over?: string | null; twice?: number; eligible?: boolean;  // G48: a second meal above so many hours
 }
 export interface PersonPeriod {
   period: { start: string; end: string; locked: boolean; run: { id: string; name: string } | null };
@@ -141,6 +148,10 @@ export interface PersonPeriod {
     payroll: { line_id: string; net_amount?: string; loan_deduction?: string } | null;
   }) | null;
 }
+
+/** G48: the dates a rate pays in this payroll: its own (1–31 Des) or the payroll's */
+export const spanOf = (r: { start?: string; end?: string } | undefined, period: { start: string; end: string }) =>
+  ({ start: r?.start ?? period.start, end: r?.end ?? period.end });
 
 /** "3.50" -> "3,5" (id-ID, no thousands dots: a quantity, not money) */
 export function qtyText(q: string | number): string {
