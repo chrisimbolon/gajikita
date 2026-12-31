@@ -1,7 +1,7 @@
 "use client";
 // =============================================================================
 // FingerprintImport — the "Import fingerprint" dialog on Absensi (G9, 1 Nov 2026).
-// Choose the machine's file (attlog.dat, CSV, or the "Attendance Record Report" .xlsx/.xls),
+// Choose the machine's file (attlog.dat, CSV, PDF (G51), or the "Attendance Record Report" .xlsx/.xls),
 // see what will be saved, then save. Saving the same file twice adds nothing; days already in a
 // locked payroll are left alone.
 // G12f.1b: with more than one machine, choose where the file comes from. Changing the choice
@@ -120,7 +120,7 @@ export default function FingerprintImport({ onClose, onDone }: { onClose: () => 
           <button onClick={onClose} aria-label="Tutup" style={{ background: "none", border: "none" }}><X size={18} /></button>
         </div>
         <div style={{ fontSize: 13.5, color: "var(--steel)", margin: "4px 0 14px" }}>
-          Pilih file dari mesin (<b>file Excel dari mesin</b> .xls / .xlsx, <b>attlog.dat</b> atau <b>CSV</b>)
+          Pilih file dari mesin (<b>file Excel dari mesin</b> .xls / .xlsx, <b>PDF dari program mesin</b>, <b>attlog.dat</b> atau <b>CSV</b>)
           {several ? <>, lalu pilih <b>mesin asal file itu</b></> : null}. SeeGaji menunjukkan dulu apa yang akan disimpan.
           {staff ? " Salah import? Minta HR menghapusnya." : (                       /* G38-1: deleting is HR's */
             <>{" "}<button onClick={() => setDeleting(true)} style={{ background: "none", border: "none", padding: 0, color: "var(--rust)",
@@ -144,7 +144,7 @@ export default function FingerprintImport({ onClose, onDone }: { onClose: () => 
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <label className="btn-ghost" style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
               <Fingerprint size={15} /> {file ? file.name : "Pilih file dari mesin"}
-              <input type="file" accept=".dat,.txt,.csv,.xlsx,.xls" style={{ display: "none" }}
+              <input type="file" accept=".dat,.txt,.csv,.xlsx,.xls,.pdf" style={{ display: "none" }}
                      onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); setError(null); }} />
             </label>
             {several && (

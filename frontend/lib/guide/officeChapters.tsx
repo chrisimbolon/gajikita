@@ -76,6 +76,8 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
         <Steps>
           <li>Buka <L href="/dashboard/absensi/tinjau">Perlu Tinjau</L> → langkah <b>File mesin</b> → <b>Import file mesin</b>.
             Disarankan dua kali sebulan, supaya pekerjaan akhir bulan tidak menumpuk.</li>
+          <li>File yang bisa dibaca: Excel (.xls, .xlsx), attlog.dat, CSV, atau <b>PDF dari program mesin</b> (laporan
+            «Data Transaksi»). PDF hasil scan atau foto ditolak, karena jamnya bisa salah terbaca.</li>
           <li>Karyawan yang absen lewat HP tidak perlu di-import: tap-nya langsung masuk.</li>
         </Steps>
         <Sub id="catatan-hr">2. Catatan dari buku (bila banyak)</Sub>
