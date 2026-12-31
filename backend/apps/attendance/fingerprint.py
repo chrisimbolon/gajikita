@@ -19,6 +19,8 @@ Three formats, recognised automatically:
                                  G12f-a: taps in a cell may have no separator at all ("07:5917:03",
                                  how DKCB's machine writes them); the grid sheet (with its row of day
                                  numbers) is picked over an exception report; each tap keeps "Dept.:".
+  4. and 5. (G51, 31 Des 2026)   "Catatan Kehadiran Karyawan" (.xls, a card per person) and the "Data Transaksi"
+                                 list as a PDF: see machine_reports.py.
 
 Every format becomes the same thing: Punch(machine_id, at, name). Then make_sessions() turns
 one person's punches into working sessions: first tap = Masuk, last tap = Pulang, double
@@ -96,7 +98,7 @@ def parse_dat(text):
 
 
 # ── 2. CSV / TXT with a header ──
-ID_HEADERS = {"id", "no", "acno", "userid", "pin", "enno", "nokaryawan", "idkaryawan", "idmesin", "badgenumber",
+ID_HEADERS = {"id", "no", "acno", "userid", "pin", "enno", "nokaryawan", "idkaryawan", "idmesin", "badgenumber", "noid",
               "personid", "employeeid", "nik"}
 NAME_HEADERS = {"name", "nama", "namakaryawan", "username"}
 DATETIME_HEADERS = {"datetime", "time", "waktu", "checktime", "punchtime", "tanggaljam", "jam", "datetimeabsen",
@@ -372,6 +374,10 @@ def pick_sheet(sheets):
 
 def _from_rows(rows, label, sheet=""):
     if _find_period(rows) is not None:
+        from .machine_reports import is_card_report, parse_card_report                         # G51
+        if is_card_report(rows):
+            punches, bad = parse_card_report(rows)
+            return punches, bad, f"Catatan Kehadiran Karyawan ({label})"
         punches, bad = parse_record_grid(rows)
         where = f'{label}, sheet "{sheet}"' if sheet else label
         return punches, bad, f"Attendance Record Report ({where})"
@@ -391,6 +397,9 @@ def _from_sheets(sheets, label):
 def read_punches(filename, data):
     """Returns (punches, unreadable_line_count, format_label)."""
     name = (filename or "").lower()
+    from .machine_reports import is_pdf, read_pdf                                              # G51
+    if is_pdf(name, data):
+        return read_pdf(data), 0, "Data Transaksi (PDF)"
     if is_legacy_excel(name, data):                       # G12a: old .xls from the machine software
         try:
             sheets = read_legacy_excel(data)
