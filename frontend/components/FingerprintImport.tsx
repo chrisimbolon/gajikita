@@ -286,6 +286,25 @@ export default function FingerprintImport({ onClose, onDone }: { onClose: () => 
               </div>
             )}
 
+            {/* G53: never join (or split) an evening tap and a morning tap in silence */}
+            {(result.overnight?.total ?? 0) > 0 && (
+              <div style={{ background: "var(--hazard-light)", borderRadius: 8, padding: "12px 14px", marginBottom: 12, fontSize: 13.5 }}>
+                <div style={{ fontWeight: 800, color: "var(--hazard-dark)", fontSize: 14.5 }}>
+                  {n(result.overnight!.total)} kali, tap sore atau malam diikuti tap pagi besoknya.{" "}
+                  {result.overnight!.mode === "split" ? "Dipisah jadi dua hari." : "Digabung jadi satu hari kerja."}
+                </div>
+                <div style={{ margin: "4px 0 6px" }}>
+                  {result.overnight!.mode === "split"
+                    ? <>Karyawan ini belum punya shift. Biasanya ada tap yang terlupa: cek jam masuk dan pulangnya di Perlu Tinjau setelah disimpan.</>
+                    : <>Karyawan ini belum punya shift. Benar kalau mereka kerja malam. Kalau tidak, ada tap yang terlupa dan hari kerjanya
+                        bisa berkurang: {staff ? "minta HR mengubahnya di Shift sebelum disimpan." : <>ubah dulu di <Link href="/dashboard/shift">Shift</Link>, lalu pratinjau lagi.</>}</>}
+                </div>
+                {result.overnight!.people.map((p) => (
+                  <div key={p.full_name}><b>{p.full_name}</b>: {p.dates.map((x) => d(x).replace(/ \d{4}$/, "")).join(", ")}</div>
+                ))}
+              </div>
+            )}
+
             {/* 5. Per person */}
             <div style={{ border: "1px solid var(--line)", borderRadius: 8, maxHeight: 320, overflowY: "auto" }}>
               <table className="data-table">
