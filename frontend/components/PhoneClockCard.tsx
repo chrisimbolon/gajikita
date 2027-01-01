@@ -60,7 +60,7 @@ export default function PhoneClockCard() {
               <label key={String(c.value)} style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 10, cursor: "pointer",
                                                      border: `1.5px solid ${choice === c.value ? "var(--midnight)" : "var(--line)"}`,
                                                      background: choice === c.value ? "var(--paper)" : "transparent" }}>
-                <input type="radio" name="phone_clock" checked={choice === c.value} onChange={() => { setChoice(c.value); setMsg(null); }} />
+                <input type="radio" name="phone_clock" style={{ alignSelf: "flex-start", flexShrink: 0, marginTop: 3 }} checked={choice === c.value} onChange={() => { setChoice(c.value); setMsg(null); }} />
                 <span>
                   <span style={{ fontWeight: 700, fontSize: 14 }}>{c.title}</span>
                   <span style={{ display: "block", fontSize: 12.5, color: "var(--steel)", marginTop: 2 }}>{c.text}</span>
