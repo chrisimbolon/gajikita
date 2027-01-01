@@ -39,6 +39,10 @@ type Form = Omit<EmployeeInput, "end_date" | "probation_end_date" | "contract_en
 // G17-8.1: someone with a Tanggal keluar in the past has left, even while the status still says Aktif
 const hasLeft = (e: { status: string; end_date: string | null }) => e.status === "resigned" || (!!e.end_date && e.end_date < todayISO());
 
+// G54 (1 Jan 2027): the list opens on the people who work here; who left is one click (or a search) away. A person
+// moves to «Sudah keluar» the day after their Tanggal keluar. Payroll has its own rule: the period they worked in.
+type Tab = "active" | "left" | "all";
+
 // G9e: how money and NPWP read in the form (stored as plain digits)
 const RP = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 function moneyText(value: string): string {
@@ -95,6 +99,7 @@ export default function KaryawanPage() {
   const [sites, setSites] = useState<Site[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [q, setQ] = useState("");
+  const [tab, setTab] = useState<Tab>("active");                                    // G54
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Employee | "new" | null>(null);
@@ -120,12 +125,17 @@ export default function KaryawanPage() {
   const siteName = useMemo(() => Object.fromEntries(sites.map((s) => [s.id, s.name])), [sites]);
   const empName = useMemo(() => Object.fromEntries(employees.map((e) => [e.id, e.full_name])), [employees]);   // G25-0
   const togglePick = (id: string) => setPicked((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const left = employees.filter(hasLeft).length;
+  const activeCount = employees.length - left;
+  const view: Tab = left > 0 ? tab : "active";              // G54: nobody has left = no tabs, the page as it was
+  const searching = q.trim() !== "";
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return employees;
+    if (!t) return view === "all" ? employees : employees.filter((e) => hasLeft(e) === (view === "left"));
+    // G54: a search always looks at everybody, so somebody who left is never "gone"
     return employees.filter((e) => e.full_name.toLowerCase().includes(t) || e.employee_no.toLowerCase().includes(t)
       || e.phone.includes(t));
-  }, [employees, q]);
+  }, [employees, q, view]);
 
   const onSaved = (emp: Employee) => {
     setEmployees((cur) => {
@@ -143,8 +153,7 @@ export default function KaryawanPage() {
         <div>
           <h1 className="display" style={{ fontSize: 28, marginBottom: 4, textTransform: "none" }}>Karyawan</h1>
           <p style={{ color: "var(--steel)", margin: 0, fontSize: 14 }}>
-            {employees.filter((e) => e.status === "active" && !hasLeft(e)).length} aktif · {employees.length} total
-            {employees.some(hasLeft) ? ` · ${employees.filter(hasLeft).length} sudah keluar` : ""}
+            {activeCount} karyawan aktif
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -168,6 +177,22 @@ export default function KaryawanPage() {
             <input className="input" style={{ border: "none", background: "transparent", padding: 4 }}
                    placeholder="Cari nama, no. karyawan atau no. HP" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
+          {left > 0 && (                                                                   /* G54 */
+            <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              {([["active", "Aktif", activeCount], ["left", "Sudah keluar", left], ["all", "Semua", employees.length]] as const).map(([key, label, count]) => {
+                const on = !searching && view === key;
+                return (
+                  <button key={key} type="button" className="pill" aria-pressed={on}
+                          onClick={() => { setTab(key); setQ(""); setPicked(new Set()); }}   /* never act on people out of sight */
+                          style={{ border: `1px solid ${on ? "var(--midnight)" : "var(--line)"}`, cursor: "pointer", fontSize: 13, padding: "5px 12px",
+                                   background: on ? "var(--midnight)" : "transparent", color: on ? "#fff" : "var(--ink)" }}>
+                    {label} ({count})
+                  </button>
+                );
+              })}
+              {searching && <span style={{ fontSize: 12.5, color: "var(--steel)" }}>Mencari di semua karyawan, juga yang sudah keluar.</span>}
+            </div>
+          )}
           {picked.size > 0 && detail === "edit" && (
             <BulkBar picked={picked} employees={employees} onClear={() => setPicked(new Set())} onDone={load} onSlips={setSlips} staff={staff} />
           )}
@@ -175,7 +200,7 @@ export default function KaryawanPage() {
             <div style={{ padding: 30, textAlign: "center", color: "var(--steel)" }}><Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /></div>
           ) : shown.length === 0 ? (
             <div style={{ padding: 30, color: "var(--steel)", fontSize: 14 }}>
-              {employees.length === 0 ? "Belum ada karyawan. Klik \"Tambah Karyawan\" untuk mulai." : "Tidak ada yang cocok."}
+              {employees.length === 0 ? "Belum ada karyawan. Klik \"Tambah Karyawan\" untuk mulai." : searching ? "Tidak ada yang cocok." : "Tidak ada karyawan aktif."}
             </div>
           ) : (
             <table className="data-table">
