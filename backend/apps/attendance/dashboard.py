@@ -9,6 +9,7 @@ Absensi, Perlu Tinjau and Lembur pages, so the numbers always agree.
 """
 from decimal import Decimal
 
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -56,7 +57,9 @@ class SummaryView(NoMoneyForStaff, APIView):
             "success": True,
             "user_name": request.user.full_name,
             "date": today.isoformat(),
-            "employees_active": Employee.objects.filter(organization=org, status=Employee.Status.ACTIVE).count(),
+            # G54: the rule of the Karyawan page (hasLeft): past their Tanggal keluar they are not active any more
+            "employees_active": (Employee.objects.filter(organization=org, status=Employee.Status.ACTIVE)
+                                 .filter(Q(end_date__isnull=True) | Q(end_date__gte=today)).count()),
             "sites_active": Site.objects.filter(organization=org, is_active=True).count(),
             "present": present,
             "counters": counts,
