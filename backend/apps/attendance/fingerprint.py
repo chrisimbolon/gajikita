@@ -65,6 +65,7 @@ class Session:
     taps: int = 1
     ignored: list = field(default_factory=list)   # taps between in and out (kept for the record)
     out_only: bool = False                        # G20-2.2: clock_in holds the day's only tap, a CLOCK-OUT
+    split: bool = False                           # G53: opened by a morning tap that would have closed the evening before
 
 
 def clean_id(value):
@@ -438,7 +439,19 @@ def _start_day(t, shift_start):
     return None
 
 
-def make_sessions(punch_times, shift_start=None, working_days=None):
+def _evening_then_morning(clock_in, t):
+    """G53: t is on a later date than the open day's first tap, and too late in the night (05:00 or later) to be
+    overtime. Night work, or a forgotten tap on each side? The taps alone cannot tell; the company's setting does."""
+    return t.date() > clock_in.date() and t.time() >= NIGHT_OUT_BEFORE
+
+
+def overnight_sessions(sessions):
+    """G53, people without a shift: the days where that question was answered (joined, or split by the setting)."""
+    return [s for s in sessions if s.split or (s.clock_out is not None and not s.out_only
+                                               and _evening_then_morning(s.clock_in, s.clock_out))]
+
+
+def make_sessions(punch_times, shift_start=None, working_days=None, split_overnight=False):
     """
     One person's tap times (any order) -> sessions. First tap = in, last = out.
 
@@ -453,6 +466,10 @@ def make_sessions(punch_times, shift_start=None, working_days=None):
     tap closes the open one, up to 24 h after its clock-in. So a concrete-pump day of 08:11 -> 02:01
     the next night stays one day, and the next morning's 12:27 starts the next one. Without a
     shift: the old rule, a new session when a tap is more than 16 h after the first one.
+
+    split_overnight (G53, 1 Jan 2027) only matters WITHOUT a shift: a tap from 05:00 on the next date opens a new day
+    instead of closing the evening before. One forgotten tap in the morning (15:00, then 06:21, 15:02, 05:42 ...) made
+    every following day start in the afternoon and end the next morning, and one working day disappeared.
     """
     taps = []
     for t in sorted(set(punch_times)):
@@ -464,7 +481,10 @@ def make_sessions(punch_times, shift_start=None, working_days=None):
     sessions = []
     for t in taps:
         s = sessions[-1] if sessions else None
-        if s is not None and t - s.clock_in <= MAX_SESSION:
+        near = s is not None and t - s.clock_in <= MAX_SESSION
+        if near and split_overnight and _evening_then_morning(s.clock_in, t):                   # G53
+            sessions.append(Session(work_date=t.date(), clock_in=t, split=True))
+        elif near:
             if s.clock_out is not None:
                 s.ignored.append(s.clock_out)
             s.clock_out = t
