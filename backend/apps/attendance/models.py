@@ -191,6 +191,16 @@ class AttendanceSettings(TenantScopedModel):
     # POST /api/attendance/clock/ is refused. Default on = what every company had before.
     phone_clock       = models.BooleanField(default=True, verbose_name="Absen lewat HP")
 
+    # G53 (1 Jan 2027): machine files, people WITHOUT a shift: an evening tap followed by a tap from 05:00 the next
+    # morning. "join" = one working day (night work; what SeeGaji always did, so the default for every company),
+    # "split" = two days that each miss a tap (day work). People with a shift are paired around their shift.
+    class Overnight(models.TextChoices):
+        JOIN = "join", "Gabungkan jadi satu hari kerja"
+        SPLIT = "split", "Pisahkan jadi dua hari"
+
+    no_shift_overnight = models.CharField(max_length=10, choices=Overnight.choices, default=Overnight.JOIN,
+                                          verbose_name="Tap malam lalu pagi (tanpa shift)")
+
     class Meta:
         verbose_name = verbose_name_plural = "Pengaturan absensi"
 
