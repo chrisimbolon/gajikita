@@ -25,6 +25,7 @@ G12f.3.1: id_lookup() and suggest_machine() are shared with the import of HR's n
 """
 import uuid
 from collections import defaultdict
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -32,7 +33,7 @@ from django.utils import timezone
 from apps.core.audit import record_audit
 from apps.employees.models import Employee
 
-from .fingerprint import clean_id, make_sessions
+from .fingerprint import clean_id, make_sessions, overnight_sessions
 from .machines import (AUTO, AUTO_NAME, MAIN, MAIN_NAME, assign, dept_owner_map, depts_in_file, id_sort_key,
                        merge_by_employee)
 from .models import AttendanceDay, ClockEvent, EmployeeMachineId, FingerprintMachine
@@ -139,6 +140,10 @@ def plan(org, punches, machine=MAIN):
     mode = machine.pk if isinstance(machine, FingerprintMachine) else machine
     dept_map = dept_owner_map((m.pk, m.dept_labels) for m in machines if m.is_active)
 
+    from .models import AttendanceSettings                                                    # G53: no row = "join"
+    split = AttendanceSettings.objects.filter(
+        organization=org, no_shift_overnight=AttendanceSettings.Overnight.SPLIT).exists()
+
     main_ids, other_ids, lookup = id_lookup(org)                           # G12f.3.1: shared
 
     groups = assign(punches, mode, dept_map)
@@ -152,7 +157,8 @@ def plan(org, punches, machine=MAIN):
     for emp, person in found.items():
         shift = emp.default_shift
         sessions = make_sessions(person["times"], shift.start_time if shift else None,
-                                 shift.working_days if shift else None)                    # G12c, G20-2.2
+                                 shift.working_days if shift else None,                    # G12c, G20-2.2
+                                 split_overnight=split)                                    # G53: only without a shift
         events = []
         for s in sessions:
             events.append((s, "out" if s.out_only else "in", s.clock_in))                 # G20-2.2
@@ -187,6 +193,10 @@ def plan(org, punches, machine=MAIN):
             "locked_days": len(locked),
             "no_clock_out": sum(1 for s in sessions if s.clock_out is None and not s.out_only),
             "night_outs": sum(1 for s in sessions if s.out_only),                                  # G20-2.2
+            # G53: shown before saving, so an evening tap is never joined to a morning tap in silence. The date of
+            # the evening tap; only days this import still has to save
+            "overnight": [] if shift else sorted({s.clock_in.date() - timedelta(days=1) if s.split else s.clock_in.date()
+                                                  for s in overnight_sessions(new_sessions)}),
         })
     people.sort(key=lambda x: (x["name_check"] != "bad", x["sort"], x["employee"].full_name))
 
@@ -223,7 +233,7 @@ def plan(org, punches, machine=MAIN):
     all_dates = [s.work_date for p in people for s in p["sessions"]]
     tap_dates = [p.at.date() for p in punches]
     return {
-        "people": people, "unknown": unknown, "by_key": by_key,
+        "people": people, "unknown": unknown, "by_key": by_key, "split_overnight": split,
         "mode": MAIN if mode == MAIN else (AUTO if mode == AUTO else "one"),
         "machine": by_key.get(mode), "machine_name": names.get(mode, AUTO_NAME if mode == AUTO else MAIN_NAME),
         "depts": [{**d, "machine": names.get(d["machine_key"], MAIN_NAME), "machine_key": str(d["machine_key"])}
@@ -246,6 +256,10 @@ def public(p):
         "machine": {"mode": p["mode"], "id": str(p["machine"].pk) if p["machine"] else None, "name": p["machine_name"]},
         "machines": [{"id": str(m.pk), "name": m.name, "dept_labels": m.dept_labels} for m in p["machines"]],
         "depts": p["depts"], "suggest_machine": p["suggest"],
+        "overnight": {"mode": "split" if p["split_overnight"] else "join",                                        # G53
+                      "total": sum(len(x["overnight"]) for x in p["people"]),
+                      "people": [{"full_name": x["employee"].full_name, "dates": [d.isoformat() for d in x["overnight"]]}
+                                 for x in p["people"] if x["overnight"]]},
         "people": [{"employee": {"id": str(x["employee"].id), "employee_no": x["employee"].employee_no,
                                  "full_name": x["employee"].full_name},
                     "machine_id": x["machine_id"], "machines": x["machines"], "name_in_file": x["name_in_file"],
