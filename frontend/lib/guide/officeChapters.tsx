@@ -76,6 +76,9 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
         <Steps>
           <li>Buka <L href="/dashboard/absensi/tinjau">Perlu Tinjau</L> → langkah <b>File mesin</b> → <b>Import file mesin</b>.
             Disarankan dua kali sebulan, supaya pekerjaan akhir bulan tidak menumpuk.</li>
+          <li>Karyawan <b>tanpa shift</b>: tap sore diikuti tap pagi besoknya bisa berarti kerja malam, atau ada tap yang terlupa.
+            SeeGaji menunjukkannya di pratinjau. Pilih satu hari atau dua hari di <b>Pengaturan → Shift</b>. Lebih pasti
+            lagi kalau setiap karyawan punya shift.</li>
           <li>File yang bisa dibaca: Excel (.xls, .xlsx), attlog.dat, CSV, atau <b>PDF dari program mesin</b> (laporan
             «Data Transaksi»). PDF hasil scan atau foto ditolak, karena jamnya bisa salah terbaca.</li>
           <li>Karyawan yang absen lewat HP tidak perlu di-import: tap-nya langsung masuk.</li>

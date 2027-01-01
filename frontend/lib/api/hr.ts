@@ -117,7 +117,10 @@ export type EmployeeInput = Omit<Employee, "id" | "login_phone" | "must_change_p
 export interface PinEmailResult { email: string; expires_at: string; hours: number; message: string; employee: Employee }  // G31-1
 
 // G25-0 (29 Nov 2026): many people at once (Karyawan → pilih → Atur atasan / Aktifkan HP), and "Absen lewat HP"
-export interface AttendanceSettingsView { phone_clock: boolean; employees: number; phone_logins: number }
+export interface AttendanceSettingsView {
+  phone_clock: boolean; employees: number; phone_logins: number;
+  no_shift_overnight: "join" | "split"; without_shift: number;       // G53: components/NoShiftCard.tsx
+}
 export interface BulkPerson { id: string; employee_no: string; full_name: string }
 export interface BulkAtasanResult { message: string; changed: BulkPerson[]; unchanged: number;
                                     skipped: (BulkPerson & { reason: string })[] }
@@ -160,7 +163,7 @@ export const hrApi = {
     const { data } = await api.get("/api/hr/attendance/settings/");
     return data.settings;
   },
-  async saveAttendanceSettings(body: { phone_clock: boolean }): Promise<AttendanceSettingsView> {
+  async saveAttendanceSettings(body: Partial<Pick<AttendanceSettingsView, "phone_clock" | "no_shift_overnight">>): Promise<AttendanceSettingsView> {
     const { data } = await api.patch("/api/hr/attendance/settings/", body);
     return data.settings;
   },
