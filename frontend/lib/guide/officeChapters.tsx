@@ -364,6 +364,8 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
       <>
         <Steps>
           <li><L href="/dashboard/karyawan">Karyawan</L> → <b>Tambah Karyawan</b> (atau <b>Import Excel</b> untuk banyak orang).</li>
+          <li>Daftarnya menampilkan karyawan <b>aktif</b>. Sehari setelah Tanggal keluar, orangnya pindah ke <b>Sudah keluar</b>.
+            Datanya tetap ada untuk slip dan pajak, dan tetap ketemu lewat pencarian.</li>
           <li>Isi tanggal masuk, hubungan kerja (PKWTT / PKWT / magang), jenis upah dan gaji pokok, BPJS, shift utama, atasan (SPV).</li>
           <li><b>Login HP</b>: aktifkan di data karyawannya (banyak orang sekaligus: centang → <b>Aktifkan HP</b>).{" "}
             <b>PIN pertama diserahkan langsung ke karyawannya, jangan lewat WhatsApp.</b>{" "}
