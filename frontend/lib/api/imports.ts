@@ -84,6 +84,8 @@ export interface FingerprintImportResult {
   machines?:  { id: string; name: string; dept_labels: string }[];
   depts?:     { dept: string; people: number; taps: number; machine: string; machine_key: string;
                 claimed?: boolean }[];                                                // G12f.3.4
+  // G53: people without a shift, an evening tap followed by a tap the next morning (dates of the evening)
+  overnight?: { mode: "join" | "split"; total: number; people: { full_name: string; dates: string[] }[] };
   not_linked: { employee_no: string; full_name: string }[];
   totals:     { people: number; unknown: number; new_days: number; already_days: number; locked_days: number;
                 name_mismatch?: number };
