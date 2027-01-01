@@ -40,7 +40,7 @@ class EmployeeTemplateView(APIView):
     def get(self, request):
         resp = HttpResponse(build_template(),
                             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        resp["Content-Disposition"] = 'attachment; filename="Template_Data_Karyawan_GajiKita.xlsx"'
+        resp["Content-Disposition"] = 'attachment; filename="Template_Data_Karyawan_SeeGaji.xlsx"'
         return resp
 
 

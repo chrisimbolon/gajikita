@@ -114,14 +114,17 @@ def handle(request):
 
     rows = im.apply_values(table["rows"], columns, values)
     items, _ = parse_rows(header, rows, table["first_row"], columns=columns)
+    # G52: the template's own instruction and example rows are not data, so nothing is asked about their words
+    ours = {i["row"] for i in items if i["skip"]}
+    real = [r for n, r in enumerate(table["rows"], start=table["first_row"]) if n not in ours]
     plan = plan_import(org, items)
     if _flag(request, "report"):
         resp = HttpResponse(im.error_report(header, table["numbered"], plan), content_type=XLSX)
         resp["Content-Disposition"] = 'attachment; filename="Perbaiki_Data_Karyawan.xlsx"'
         return resp
 
-    body.update(counts=summary(plan), rows=public(plan),
-                unknown_values=im.unknown_values(table["rows"], columns, values, lookups))
+    body.update(counts=summary(plan), rows=public(plan), columns=im.columns_info(header, real, columns),
+                unknown_values=im.unknown_values(real, columns, values, lookups))
     if _flag(request, "commit"):
         body["applied"] = apply_import(org, plan, request.user)
         p, _ = EmployeeImportProfile.objects.get_or_create(organization=org)

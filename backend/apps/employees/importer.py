@@ -48,8 +48,8 @@ TEMPLATE_COLUMNS = [
     ("bank_account_name", "Nama Pemilik Rekening", False, ""),
     ("phone", "No. HP", False, "Untuk login absen dari HP"),
     ("fingerprint_id", "ID Mesin Fingerprint", False, "Nomor ID karyawan di mesin absen"),
-    ("shift", "Shift", False, "Nama shift persis seperti di GajiKita, contoh: Pagi"),
-    ("site", "Lokasi Utama", False, "Nama lokasi persis seperti di GajiKita"),
+    ("shift", "Shift", False, "Nama shift persis seperti di SeeGaji, contoh: Pagi"),
+    ("site", "Lokasi Utama", False, "Nama lokasi persis seperti di SeeGaji"),
     ("mandor", "No. Karyawan Atasan / Mandor", False, "Untuk persetujuan cuti"),
     ("meal_rule", "Uang Makan", False, "Kosong = ikut pengaturan perusahaan"),                 # G12d
     # G43-3a: LAST, so every older column keeps its place (files are read by title, but people copy by position)
@@ -168,7 +168,7 @@ def read_table(filename, data):
         fields = set(match_columns(r).values())
         if {"employee_no", "full_name"} <= fields:
             return r, rows[i + 1:], i + 1
-    raise FileError("Baris judul tidak ditemukan. Gunakan template GajiKita, atau pastikan ada kolom "
+    raise FileError("Baris judul tidak ditemukan. Gunakan template SeeGaji, atau pastikan ada kolom "
                     "\"No. Karyawan\" dan \"Nama Lengkap\".")
 
 
@@ -378,7 +378,7 @@ WIDTHS = {"full_name": 28, "bank_account_name": 24, "position": 20, "site": 18}
 
 
 def build_template():
-    """The .xlsx HR downloads from GajiKita: the columns import reads, hints, two example rows, a Petunjuk sheet."""
+    """The .xlsx HR downloads from SeeGaji: the columns import reads, hints, two example rows, a Petunjuk sheet."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -416,18 +416,18 @@ def build_template():
 
     g = wb.create_sheet("Petunjuk")
     lines = [
-        ("Template Data Karyawan GajiKita", True),
+        ("Template Data Karyawan SeeGaji", True),
         ("", False),
         ("1. Isi satu baris per karyawan di sheet \"Data Karyawan\", mulai baris 3. Kolom bertanda * wajib untuk karyawan baru.", False),
-        ("2. Dua baris kuning adalah CONTOH (CTH-001, CTH-002). Boleh dihapus; kalau tidak, GajiKita melewatinya.", False),
+        ("2. Dua baris kuning adalah CONTOH (CTH-001, CTH-002). Boleh dihapus; kalau tidak, SeeGaji melewatinya.", False),
         ("3. NIK, No. Rekening, No. HP dan No. BPJS sudah diformat sebagai teks agar angka 0 di depan tidak hilang.", False),
         ("4. Tanggal boleh format tanggal Excel atau DD/MM/YYYY.", False),
         ("5. ID Mesin Fingerprint = nomor ID karyawan di mesin absen. Ini yang menghubungkan data mesin ke karyawan.", False),
-        ("6. Shift dan Lokasi: tulis namanya persis seperti di GajiKita. Boleh dikosongkan dan diisi nanti.", False),
+        ("6. Shift dan Lokasi: tulis namanya persis seperti di SeeGaji. Boleh dikosongkan dan diisi nanti.", False),
         ("7. Data pribadi (NIK, rekening, gaji) bersifat rahasia: kirim langsung ke HR/pemilik, jangan lewat grup.", False),
         ("", False),
         ("Yang terjadi saat diimport", True),
-        ("- GajiKita menampilkan pratinjau dulu: karyawan baru, karyawan yang datanya berubah, dan baris yang salah beserta alasannya.", False),
+        ("- SeeGaji menampilkan pratinjau dulu: karyawan baru, karyawan yang datanya berubah, dan baris yang salah beserta alasannya.", False),
         ("- Tidak ada yang tersimpan sebelum HR menekan Simpan. No. Karyawan yang sudah ada diperbarui, tidak dobel.", False),
         ("- Sel kosong tidak menghapus data yang sudah ada.", False),
     ]
