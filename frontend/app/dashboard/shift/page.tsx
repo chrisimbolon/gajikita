@@ -9,6 +9,7 @@ import { DAY_NAMES, hhmm } from "@/lib/format";
 import { ArrowLeft, Loader2, Moon, Plus, Save } from "lucide-react";
 import Link from "next/link";                                                                   // G30-1
 import { useCallback, useEffect, useState } from "react";
+import NoShiftCard from "@/components/NoShiftCard";                                               // G53
 import { ReadOnly, useAreaLevel } from "@/components/StaffReadOnly";                     // G38-3, G39-2
 
 interface Form { name: string; start_time: string; end_time: string; grace_minutes: number; working_days: string; is_active: boolean;
@@ -179,6 +180,7 @@ export default function ShiftPage() {
           </button>}
         </ReadOnly></form>
       </div>
+      {!staff && <NoShiftCard />}
     </div>
   );
 }
