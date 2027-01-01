@@ -65,6 +65,16 @@ class SummaryTests(APITestCase):
         self.assertEqual(d["review"]["count"], 1)
         self.assertEqual(d["review"]["summary"], [{"label": "Terlambat", "count": 1}])
 
+    def test_somebody_who_left_is_not_active_from_the_next_day(self):                                 # G54
+        other = Organization.objects.create(name="PT Lain")
+        Employee.objects.create(organization=other, employee_no="L-1", full_name="Dedi", join_date=date(2026, 1, 5))
+        for end, active in ((date(2026, 10, 27), 2), (TODAY, 3), (date(2026, 11, 30), 3), (None, 3)):
+            Employee.objects.filter(pk=self.emps[2].pk).update(end_date=end)                    # the status stays Aktif
+            d = self.client.get(URL).data
+            self.assertEqual((d["employees_active"], d["today_total"]), (active, active), end)   # = the Absensi page
+        Employee.objects.filter(pk=self.emps[2].pk).update(status=Employee.Status.RESIGNED)
+        self.assertEqual(self.client.get(URL).data["employees_active"], 2)
+
     def test_problems_come_first_in_todays_list(self):
         names = [r["employee"]["full_name"] for r in self.client.get(URL).data["today"]]
         self.assertEqual(names, ["Budi", "Citra", "Andi"])
