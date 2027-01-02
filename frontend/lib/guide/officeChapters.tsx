@@ -72,6 +72,19 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
     body: (ctx) => (
       <>
         <Company lines={lines(ctx, periodLines)} where={sec("Periode")} />
+        {/* G55 */}
+        <Sub id="ringkasan-periode">Ringkasan: mulai dari sini</Sub>
+        <p><L href="/dashboard">Ringkasan</L> menyesuaikan diri dengan cara absen. SeeGaji melihatnya dari data absennya sendiri:</p>
+        <ul style={{ paddingLeft: 20, lineHeight: 1.6 }}>
+          <li><b>Absen lewat file mesin</b>: Ringkasan menampilkan <b>periode gaji</b>, bukan hari ini. Selama file belum diimport, tidak
+            ada yang disebut tidak hadir. Setelah diimport, semua yang janggal di seluruh periode langsung tampil, dan setiap baris
+            membuka langkahnya di Perlu Tinjau.</li>
+          <li><b>Absen lewat HP</b>: Ringkasan menampilkan hari ini, karena tap langsung masuk.</li>
+          <li><b>Keduanya</b>: periode gaji di atas, lalu <b>Hari ini</b> hanya untuk yang absen lewat HP.</li>
+        </ul>
+        <p>Periode yang payroll-nya belum dikunci tampil paling atas. <b>Siap dihitung</b> hanya muncul kalau datanya lengkap sampai
+          akhir periode dan tidak ada yang menunggu keputusan.</p>
+        <Note><b>Belum ada data</b> di halaman Absensi berarti file mesin belum sampai ke tanggal itu. Itu bukan tidak hadir.</Note>
         <Sub id="file-mesin">1. Data absen masuk</Sub>
         <Steps>
           <li>Buka <L href="/dashboard/absensi/tinjau">Perlu Tinjau</L> → langkah <b>File mesin</b> → <b>Import file mesin</b>.
