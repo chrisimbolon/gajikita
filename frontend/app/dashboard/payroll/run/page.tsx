@@ -291,7 +291,7 @@ export default function PayRunPage() {
       note = window.prompt("Alasan membuka kunci payroll ini:") ?? "";
       if (!note.trim()) return;
     } else if (!window.confirm(`Kunci ${run.name}? Absensi ${periodLabel(run.period_start, run.period_end)} ikut dikunci dan tidak bisa diubah.`
-      + holidays.map((h) => `\n\n${h.name} (${holidayDate(h.date)}) belum dipilih libur atau masuk${h.absent ? `: ${h.absent} karyawan tercatat tidak hadir` : ""}.`).join("")   // G45-5b
+      + holidays.map((h) => `\n\n${h.name} (${holidayDate(h.date)}) belum dipilih libur atau masuk${(h.absent ?? 0) + (h.no_data ?? 0) ? `: ${(h.absent ?? 0) + (h.no_data ?? 0)} karyawan dihitung tidak hadir` : ""}.`).join("")   // G45-5b
       + (run.waiting_requests?.total ? `\n\nMasih menunggu atasan: ${run.waiting_requests.text}. Setelah dikunci tidak bisa disetujui lagi.` : "")
       + (run.calendar && !run.calendar.over ? `\n\nBulan ${run.calendar.labels.join(", ")} baru selesai ${dayLabel(run.calendar.until)}. Catatan yang belum masuk tidak ikut dibayar di payroll ini.` : "")   // G48
       + (run.machine_gap ? `\n\nData mesin finger baru sampai ${run.machine_gap.until_text}: ${run.machine_gap.days_text} (${run.machine_gap.people} karyawan) terpotong sebagai tidak hadir atau ½ hari.` : ""))) {   // G36-3
