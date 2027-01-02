@@ -5,7 +5,25 @@
 import api from "@/lib/api";
 import type { DayRow } from "@/lib/api/attendance";
 
+/** G55: one pay period as Ringkasan shows it. Mirrors backend/apps/attendance/period_summary.py. */
+export interface PeriodCard {
+  month: string; label: string; month_name: string; start: string; end: string; dates: string;
+  days: number; day_no: number; over: boolean; has_data: boolean;
+  run: { id: string; name: string; locked: boolean } | null;
+}
+export interface PeriodLine { key: string; count: number; people: number | null; note: string }
+export interface PeriodDetail extends PeriodCard {
+  state: "locked" | "empty" | "incomplete" | "decide" | "ready" | "running";
+  until: string | null; until_text: string; filled: number; last_import: string | null;
+  missing: { text: string; people: number | null; after: boolean } | null;   // after: a later file is already in
+  decide: PeriodLine[]; rules: PeriodLine[];
+}
+
 export interface Summary {
+  attendance?: {                                     // G55: where the taps come from; "phone" = today, as before
+    mode: "phone" | "file" | "mixed" | "none"; phone_people: number;
+    last_data: string | null; last_data_text: string; periods: PeriodCard[];
+  };
   user_name:        string;
   date:             string;
   employees_active: number;
@@ -31,5 +49,9 @@ export const dashboardApi = {
   async summary(): Promise<Summary> {
     const { data } = await api.get("/api/hr/summary/");
     return data;
+  },
+  async period(month: string): Promise<PeriodDetail> {                                       // G55
+    const { data } = await api.get("/api/hr/summary/period/", { params: { month }, timeout: 180000 });
+    return data.period;
   },
 };
