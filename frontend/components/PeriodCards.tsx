@@ -213,8 +213,32 @@ function Review({ month, main }: { month: string; main?: boolean }) {
   return <Link href={`/dashboard/absensi/tinjau?month=${month}`} className={main ? "btn-rust" : "btn-ghost"} style={primary}>Tinjau sekarang</Link>;
 }
 
+/** G55-2: older payrolls still Draft, one line each, under the unlocked period. HR only: Staf HR never opens Payroll. */
+function OldDrafts({ drafts }: { drafts: { id: string; name: string }[] }) {
+  const staff = useStaffView();
+  if (staff || drafts.length === 0) return null;
+  return (
+    <section style={{ ...box, padding: "6px 18px" }}>
+      {drafts.map((d, i) => (
+        <Link key={d.id} href={`/dashboard/payroll/run?id=${d.id}`}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 0", color: "var(--ink)", textDecoration: "none",
+                       borderTop: i ? "1px solid #E6EDF2" : "none" }}>
+          <span style={{ width: 9, height: 9, borderRadius: 9, background: "var(--marigold)", flexShrink: 0 }} />
+          <span style={{ flexGrow: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{d.name} belum dikunci</span>
+            <span style={{ fontSize: 13, color: "var(--steel)" }}>Masih Draft, angkanya masih bisa berubah. Cocokkan dengan yang sudah dibayar, lalu kunci.</span>
+          </span>
+          <ChevronRight size={18} style={{ color: "var(--steel)", flexShrink: 0 }} />
+        </Link>
+      ))}
+    </section>
+  );
+}
+
 /** onLoaded must be stable (useCallback). onChanged: a file was imported here, read the summary again. */
-export default function PeriodCards({ periods, ...shared }: Shared & { periods: PeriodCard[] }) {
+export default function PeriodCards({ periods, drafts, ...shared }: Shared & { periods: PeriodCard[]; drafts: { id: string; name: string }[] }) {
   const started = !!shared.lastData || periods.some((p) => p.has_data) || periods.length > 1;
-  return <>{periods.map((p) => <Period key={p.month} card={p} started={started} {...shared} />)}</>;
+  const cards = periods.map((p) => <Period key={p.month} card={p} started={started} {...shared} />);
+  const last = cards.pop();                                                        // the period running now comes last
+  return <>{cards}<OldDrafts drafts={drafts} />{last}</>;
 }
