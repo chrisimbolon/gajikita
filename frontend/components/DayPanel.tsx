@@ -255,7 +255,7 @@ export default function DayPanel({ row, onChanged, onClose }: Props) {
           )}
           {!locked && !readOnly && (
             <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
-              <DayResolveBox employeeId={view.employee.id} date={view.date} onSaved={resolved} />
+              <DayResolveBox employeeId={view.employee.id} date={view.date} unknown={view.tags.includes("no_data")} onSaved={resolved} />
               <button onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}
                       style={{ background: "none", border: "none", padding: 0, marginTop: 14, color: "var(--steel)",
                                fontSize: 12.5, cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>

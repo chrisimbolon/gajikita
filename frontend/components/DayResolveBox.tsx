@@ -31,12 +31,13 @@ function reasonPlaceholder(c: Choice | ""): string {
 }
 
 interface Props {
+  unknown?: boolean;                                            // G55: this day's machine file isn't in yet
   employeeId: string;
   date: string;
   onSaved: (dayId: string | null) => void;
 }
 
-export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
+export default function DayResolveBox({ employeeId, date, unknown, onSaved }: Props) {
   const staff = isStaff(useAuth().orgRole);                    // G38-2: Staf HR decides with days and minutes, no rupiah
   const [data, setData] = useState<(ResolveDay & { effect: DayEffect }) | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -147,8 +148,9 @@ export default function DayResolveBox({ employeeId, date, onSaved }: Props) {
     <div>
       <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 2 }}>Apa yang terjadi hari ini?</div>
       <div style={{ fontSize: 12.5, color: "var(--steel)", marginBottom: 10 }}>
-        Sekarang: <b>{currentLabel ?? "Belum diputuskan"}</b> · {data.effect.status_label}
-        {!staff && <>{" · "}
+        {/* G55: the machine file isn't in yet: no "Tidak hadir", no rupiah, for a day nobody knows */}
+        Sekarang: <b>{currentLabel ?? "Belum diputuskan"}</b> · {unknown ? "Belum ada data dari mesin finger" : data.effect.status_label}
+        {!staff && !unknown && <>{" · "}
         <b style={{ color: Number(data.effect.rupiah) < 0 ? "var(--danger)" : "inherit", whiteSpace: "nowrap" }}>{signedRupiah(data.effect.rupiah)}</b></>}
       </div>
 
