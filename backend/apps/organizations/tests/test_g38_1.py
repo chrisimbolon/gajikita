@@ -37,7 +37,7 @@ OPEN = {"hr-employees", "hr-employee", "hr-employee-pin-email", "hr-employees-bu
         "hr-leave-annual-balances", "hr-leave-annual-ledger"}                     # G41c: Sisa cuti (days only)
 READ = {"hr-fp-machines", "hr-sites", "hr-shifts",                     # Staf HR reads, HR changes
         # G38-3: Ringkasan, Produksi (no rupiah), Lokasi, Pengaturan cuti
-        "hr-summary", "hr-production", "hr-site", "hr-leave-settings", "hr-leave-annual",
+        "hr-summary", "hr-summary-period", "hr-production", "hr-site", "hr-leave-settings", "hr-leave-annual",
         # G39-0: changing screens of those areas, reachable with «Ubah» (access.py); with the built-in role only
         # «Lihat», so reading answers (405: they have nothing to read) and every change is refused
         "hr-production-day", "hr-production-entry", "hr-site-pin", "hr-fp-machine-main", "hr-fp-machine-fill-site",
