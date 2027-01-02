@@ -3,6 +3,7 @@
 // /dashboard/absensi — the daily attendance page (G3, 28 Oct 2026).
 // Pick a date; the counters across the top are filters (Talenta idea);
 // click a person to open their day.
+// G55: a day the machine file hasn't reached says "Belum ada data", with one line why, never "Tidak hadir".
 // =============================================================================
 import DayPanel, { StatusPill } from "@/components/DayPanel";
 import { Counter, DayRow, attendanceApi, minutesText } from "@/lib/api/attendance";
@@ -56,6 +57,7 @@ export default function AbsensiPage() {
   }, [rows, filter, q]);
 
   const onChanged = () => { load(date); };
+  const unknown = counters.find((c) => c.key === "no_data")?.count ?? 0;                       // G55
 
   return (
     <div>
@@ -79,6 +81,14 @@ export default function AbsensiPage() {
       <AbsensiTabs active="harian" />
 
       {importing && <FingerprintImport onClose={() => setImporting(false)} onDone={() => load(date)} />}
+
+      {unknown > 0 && (
+        <div style={{ background: "var(--info-soft)", border: "1px solid var(--info-line)", borderRadius: 10, padding: "10px 14px",
+                      fontSize: 14, color: "var(--ink-soft)", marginBottom: 12 }}>
+          <b>{unknown} orang belum ada datanya di tanggal ini.</b> Tap dari mesin finger belum sampai ke tanggal ini, jadi belum bisa
+          dibilang hadir atau tidak hadir.
+        </div>
+      )}
 
       {/* counters = filters */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
