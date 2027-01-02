@@ -21,6 +21,7 @@ export type HolidayAnswers = Record<string, { choice: HolidayChoice; who?: Holid
 
 export interface MissingHoliday {
   key: string; date: string; day: string; name: string;
+  no_data?: number | null;                                    // G55: the machine file hasn't reached that day for them
   absent: number | null; worked: number | null;            // null = the day hasn't been yet
 }
 
