@@ -15,6 +15,8 @@ Every decision and fix writes an audit entry. A locked day (paid in a pay run) c
 
 G12f.3.1: every row and the day panel carry "hr_note" ({code, color, text} or null): HR's own note for
 that day from the imported recap. Shown only; it never changes a status or a number.
+
+G55: a day the machine file hasn't reached says "Belum ada data", never "Tidak hadir" (coverage.hide_unknown).
 """
 import re
 from collections import Counter
@@ -35,6 +37,7 @@ from apps.employees.models import Employee
 from apps.organizations.permissions import IsCompanyStaff, is_staff, own_problem   # G38-1, G38-2
 from apps.organizations.money import NoMoneyForStaff                                   # G38-2
 
+from .coverage import NO_DATA, hide_unknown                                         # G55
 from .day_status import STATUS_LABELS
 from .geofence import FLAG_LABELS
 from .day_notes_import import notes_for
@@ -45,7 +48,7 @@ from apps.leave.half_request import approved_kind
 from apps.leave.services import approved_leave_on
 
 # The counters across the top of the daily page, in order (Talenta-style).
-COUNTERS = ["on_time", "late", "early_out", "no_clock_out", "working", "absent", "leave", "not_yet", "day_off",
+COUNTERS = ["no_data", "on_time", "late", "early_out", "no_clock_out", "working", "absent", "leave", "not_yet", "day_off",
             "day_off_work", "rejected", "free"]                                          # free: G45-5c
 LOCKED = "Hari ini sudah dikunci karena sudah masuk pay run."
 
@@ -83,7 +86,7 @@ def daily_rows(org, day, now):
                         else evaluate_missing(emp, day, now, leave=leave, ctx=ctx)))
     for d in days.values():            # taps from someone no longer listed (resigned since)
         rows.append(row(d.employee, day, d, evaluate(d, now, leave=leaves.get(d.employee_id, ""), ctx=ctx)))
-    return rows
+    return hide_unknown(org, day, rows, timezone.localtime(now).date())                       # G55
 
 
 def attach_notes(org, rows):
@@ -100,7 +103,8 @@ def attach_notes(org, rows):
 
 def daily_counters(rows):
     counts = Counter(tag for r in rows for tag in r["tags"])
-    counters = [{"key": k, "label": STATUS_LABELS[k], "count": counts.get(k, 0)} for k in COUNTERS]
+    counters = [{"key": k, "label": NO_DATA if k == "no_data" else STATUS_LABELS[k], "count": counts.get(k, 0)}
+                for k in COUNTERS]                                                            # G55: no_data
     counters.append({"key": "needs_review", "label": "Perlu ditinjau", "count": sum(r["needs_review"] for r in rows)})
     return counters
 
