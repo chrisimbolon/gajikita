@@ -64,7 +64,7 @@ TEMPLATES = {
 # Reading (GET) needs Lihat, anything else needs Ubah.
 URL_AREAS = {
     # Ringkasan, Sisa cuti
-    "hr-summary": "ringkasan",
+    "hr-summary": "ringkasan", "hr-summary-period": "ringkasan",                                       # G55
     "hr-leave-annual-balances": "sisa_cuti", "hr-leave-annual-ledger": "sisa_cuti",
     # Absensi
     "hr-att-daily": "absensi", "hr-att-day": "absensi", "hr-att-selfie": "absensi", "hr-att-rekap": "absensi",
