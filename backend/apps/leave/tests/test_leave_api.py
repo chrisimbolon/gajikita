@@ -157,7 +157,8 @@ class LeaveApiTests(APITestCase):
         citra = next(r for r in daily["rows"] if r["employee"]["full_name"] == "Citra")
         self.assertEqual((citra["status"], citra["status_label"], citra["needs_review"]), ("leave", "Sakit", False))
         counters = {c["key"]: c["count"] for c in daily["counters"]}
-        self.assertEqual((counters["leave"], counters["absent"]), (1, 2))      # Rudi and Budi didn't come
+        # G55: nobody in this company ever tapped, so Rudi and Budi are "Belum ada data", not "Tidak hadir"
+        self.assertEqual((counters["leave"], counters["no_data"], counters["absent"]), (1, 2, 0))
 
         summary = self.client.get("/api/hr/summary/").data
         self.assertEqual(summary["leave"], {"pending": 0, "today": 1})

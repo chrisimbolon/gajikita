@@ -8,6 +8,7 @@ from apps.attendance.holiday_views import HolidaysMissingView, HolidaysView     
 from apps.core.history_views import HistoryView                                           # G45-3a
 from apps.payroll.views import OvertimeMonthView
 from apps.attendance.dashboard import SummaryView
+from apps.attendance.period_summary import PeriodSummaryView                              # G55
 from apps.attendance.phone_home import PhoneHomeView                                      # G34-1
 from apps.payroll.payrun_views import (MachineGapView, ItemDeleteView, LineDetailView, LineItemsView, RunDetailView, RunListView,
                                        RunLockView, RunRecalculateView, SettingsView)
@@ -158,6 +159,7 @@ urlpatterns = [
     path("history/",                           HistoryView.as_view(),     name="hr-history"),
     # the Ringkasan dashboard in one call (G6)
     path("summary/",                           SummaryView.as_view(),     name="hr-summary"),
+    path("summary/period/",                    PeriodSummaryView.as_view(), name="hr-summary-period"),      # G55
     # cuti & izin (G7)
     path("leave/",                             HrLeaveListView.as_view(),       name="hr-leave"),
     path("leave/<uuid:pk>/decide/",            HrLeaveDecideView.as_view(),     name="hr-leave-decide"),
