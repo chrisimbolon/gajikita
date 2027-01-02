@@ -103,8 +103,15 @@ function bonusText(b: { amount: string; lost: boolean } | null) {
 
 export default function LogKehadiranPage() {
   const staff = isStaff(useAuth().orgRole);                                                 // G38-2: no rupiah
-  const [month, setMonth] = useState<string | undefined>(undefined);
+  // null = the address isn't read yet. G55: Ringkasan links here with ?month=YYYY-MM&tab=absent
+  const [month, setMonth] = useState<string | undefined | null>(null);
   const [tab, setTab] = useState<Tab>("late");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const m = q.get("month") ?? "", t = q.get("tab") ?? "";
+    if (["late", "early", "absent"].includes(t)) setTab(t as Tab);
+    setMonth(/^\d{4}-\d{2}$/.test(m) ? m : undefined);
+  }, []);
   const tabs = staff ? TABS.filter((t) => t.key !== "meal") : TABS;                        // G38-2: Uang makan is pay
   const [data, setData] = useState<AttendanceLog | null>(null);
   const [loading, setLoading] = useState(true);
@@ -113,6 +120,7 @@ export default function LogKehadiranPage() {
   const [q, setQ] = useState("");                                                   // G21-4
 
   const load = useCallback(async () => {
+    if (month === null) return;
     setLoading(true);
     try {
       setData(await attendanceLogApi.get(month));
