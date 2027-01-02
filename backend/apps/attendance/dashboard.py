@@ -6,7 +6,11 @@ GET /api/hr/summary/ — everything the Ringkasan dashboard shows in one call (G
 today's counters, who needs attention, today's list (problems first), and this
 month's approved overtime per site. Built from the same functions as the
 Absensi, Perlu Tinjau and Lembur pages, so the numbers always agree.
+
+G55 (2 Jan 2027): "attendance" says where the taps come from (period_summary.source). With a machine file the page shows
+the pay period(s) instead of today; today's list and counters then hold only who taps on the phone ("mixed").
 """
+from datetime import date
 from decimal import Decimal
 
 from django.db.models import Q
@@ -22,6 +26,7 @@ from apps.sites.models import Site
 from apps.leave.models import HalfDayRequest, LeaveRequest
 
 from .hr_views import daily_counters, daily_rows, review_rows, review_summary
+from .period_summary import overview                                                      # G55
 
 TODAY_LIMIT = 8
 # Problems first, then people still expected, then the fine ones.
@@ -38,7 +43,11 @@ class SummaryView(NoMoneyForStaff, APIView):
         now = timezone.now()
         today = timezone.localtime(now).date()
 
+        attendance, live = overview(org, today)                                            # G55
         rows = daily_rows(org, today, now)
+        if attendance["mode"] == "mixed":                                                  # today = who taps live
+            live = {str(i) for i in live}
+            rows = [r for r in rows if r["employee"]["id"] in live]
         counts = {c["key"]: c["count"] for c in daily_counters(rows)}
         present = sum(1 for r in rows if r["first_in"])
         queue = review_rows(org, 7, now)
@@ -46,7 +55,10 @@ class SummaryView(NoMoneyForStaff, APIView):
 
         from apps.payroll.models import PayrollSettings                              # G17-10: the pay period
         from apps.payroll.views import PERIOD, current_pay_month
-        ot = overtime_month(org, current_pay_month(today, PayrollSettings.for_org(org).period_start_day), PERIOD)
+        first = current_pay_month(today, PayrollSettings.for_org(org).period_start_day)
+        if attendance["periods"]:                                    # G55: the period HR works on (the unlocked one)
+            first = date.fromisoformat(attendance["periods"][0]["month"] + "-01")
+        ot = overtime_month(org, first, PERIOD)
         size = (lambda s: Decimal(s["minutes"])) if is_staff(request) else (lambda s: Decimal(s["amount"]))   # G38-3
         top = sorted(ot["sites"], key=size, reverse=True)[:4]
         biggest = size(top[0]) if top else Decimal("0")
@@ -61,6 +73,7 @@ class SummaryView(NoMoneyForStaff, APIView):
             "employees_active": (Employee.objects.filter(organization=org, status=Employee.Status.ACTIVE)
                                  .filter(Q(end_date__isnull=True) | Q(end_date__gte=today)).count()),
             "sites_active": Site.objects.filter(organization=org, is_active=True).count(),
+            "attendance": attendance,                                                         # G55
             "present": present,
             "counters": counts,
             "review": {"count": len(queue), "summary": review_summary(queue)},
