@@ -151,6 +151,23 @@ class PeriodSummaryTests(APITestCase):
         dec = self.period("2026-12")
         self.assertEqual((dec["state"], dec["decide"], dec["rules"]), ("locked", [], []))
 
+    def test_an_older_draft_is_not_forgotten(self):
+        self.december()
+        mk = lambda name, a, b, status="draft", org=None: PayRun.objects.create(
+            organization=org or self.org, name=name, period_start=a, period_end=b, status=status)
+        nov = mk("Payroll November 2026", D(2026, 10, 26), D(2026, 11, 25))
+        sep = mk("Payroll September 2026", D(2026, 8, 26), D(2026, 9, 25))
+        mk("Payroll Oktober 2026", D(2026, 9, 26), D(2026, 10, 25), "locked")
+        mk("Tetangga", D(2026, 9, 26), D(2026, 10, 25), org=Organization.objects.create(name="PT Tetangga"))
+        dec = self.run_()                                                            # has its own card
+        old = lambda: [(d["id"], d["name"]) for d in self.get(SUMMARY)["attendance"]["old_drafts"]]
+        want = [(str(nov.pk), "Payroll November 2026"), (str(sep.pk), "Payroll September 2026")]
+        self.assertEqual(old(), want)
+        PayRun.objects.filter(pk=dec.pk).update(status="locked")                     # its card goes, the older ones stay
+        self.assertEqual(old(), want)
+        PayRun.objects.filter(pk__in=[nov.pk, sep.pk]).update(status="locked")
+        self.assertEqual(old(), [])
+
     def test_a_missing_december_is_asked_for(self):
         self.file(D(2026, 10, 26), D(2026, 11, 25), D(2026, 11, 26))
         periods = self.get(SUMMARY)["attendance"]["periods"]

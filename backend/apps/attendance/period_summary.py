@@ -92,7 +92,8 @@ def overview(org, today):
     previous period while its payroll isn't locked (it is paid first), then the one holding today."""
     mode, live = source(org, today)
     if mode == "phone":
-        return {"mode": mode, "phone_people": len(live), "last_data": None, "last_data_text": "", "periods": []}, live
+        return {"mode": mode, "phone_people": len(live), "last_data": None, "last_data_text": "", "periods": [],
+                "old_drafts": []}, live
     last = (ClockEvent.objects.filter(organization=org, source=ClockEvent.Source.FINGERPRINT)
             .aggregate(m=Max("day__date"))["m"])
     y, m, start, _ = period_of(org)
@@ -102,7 +103,18 @@ def overview(org, today):
     begun = before["run"] or before["has_data"] or ClockEvent.objects.filter(organization=org, day__date__lt=start).exists()
     periods = [before, now] if begun and not (before["run"] and before["run"]["locked"]) else [now]
     return {"mode": mode, "phone_people": len(live), "last_data": last.isoformat() if last else None,
-            "last_data_text": span_text(last, last) if last else "", "periods": periods}, live
+            "last_data_text": span_text(last, last) if last else "", "periods": periods,
+            "old_drafts": _old_drafts(org, periods)}, live
+
+
+def _old_drafts(org, periods):
+    """G55-2: payrolls older than the periods shown that nobody locked, newest first. A Draft still
+    moves when something of its period changes, and the yearly PPh 21 reads it. Names and ids only, no rupiah."""
+    from apps.payroll.models import PayRun
+    shown = [p["run"]["id"] for p in periods if p["run"]]
+    runs = (PayRun.objects.filter(organization=org, period_end__lt=periods[0]["start"])
+            .exclude(status=PayRun.Status.LOCKED).exclude(pk__in=shown).order_by("-period_start"))
+    return [{"id": str(r.pk), "name": r.name} for r in runs]
 
 
 # ── one period's counts ──
