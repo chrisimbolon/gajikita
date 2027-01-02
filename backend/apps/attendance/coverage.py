@@ -17,6 +17,7 @@ phone already showed them grey (G27-6); HR's Ringkasan, and the payroll, now say
     MAX_GAP days: that file is not "still coming" any more, and real absences must not stay hidden behind it.
 """
 from datetime import timedelta
+from uuid import UUID
 
 from django.db.models import Max
 from django.utils import timezone
@@ -81,6 +82,47 @@ def covered_by_worker(org, employee_ids, today=None):
     for i in employee_ids:
         out[i] = fresh(min(covered_until(*machines[m]) for m in last[i][1]), today) if i in last else company
     return out
+
+
+NO_DATA = "Belum ada data"
+NO_DATA_PART = "Data belum lengkap"
+
+
+def unreached(org, day, employee_ids, today):
+    """G55: {employee id} of the people whose attendance of that day can't be known yet, because the machine file hasn't
+    reached it. Never who taps on the phone (live), nor anybody on a day in the future."""
+    if day > today:
+        return set()
+    from .models import ClockEvent
+    from .period_summary import source
+    mode, live = source(org, today)
+    if mode == "phone":
+        return set()
+    last = (ClockEvent.objects.filter(organization=org, source=ClockEvent.Source.FINGERPRINT)
+            .aggregate(m=Max("day__date"))["m"])
+    covered = covered_by_worker(org, [i for i in employee_ids if i not in live], today)
+    # past the whole company's last machine day nobody is known, however old that file is
+    return {i for i, reach in covered.items() if last is None or day > last or (reach is not None and day > reach)}
+
+
+def hide_unknown(org, day, rows, today):
+    """G55: the rows of one day (review.row), in place. A day the machine file hasn't reached is "Belum ada data", not
+    "Tidak hadir"; one tap of half a file is "Data belum lengkap". The status becomes "not_yet" (grey, a key every
+    browser knows) with its own tag "no_data", so it has its own counter. Screen only: the payroll doesn't read this.
+    What HR decided or corrected, and a locked day, stay as they are."""
+    open_ = [r for r in rows if _unknown(r)]
+    waiting = unreached(org, day, [UUID(r["employee"]["id"]) for r in open_], today) if open_ else set()
+    for r in open_:
+        if UUID(r["employee"]["id"]) in waiting:
+            part = bool(r["first_in"] or r["last_out"])
+            r.update({"status": "not_yet", "status_label": NO_DATA_PART if part else NO_DATA, "tags": ["no_data"],
+                      "needs_review": False, "review_reasons": []})
+    return rows
+
+
+def _unknown(r):
+    return (r["status"] in ("absent", "not_yet", "working", *ONE_TAP)
+            and not (r["decision"] or r["hr_fixed"] or r["is_locked"]))
 
 
 def gap(org, start, end, now=None):
