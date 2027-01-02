@@ -103,7 +103,7 @@ function RingkasanLaptop({ staff }: { staff: boolean }) {
       {data.employees_active === 0 ? null : (
         <>
           <HolidayReminder key={att?.last_data ?? ""} onChanged={load} />
-          {byPeriod && <PeriodCards periods={att.periods} lastData={att.last_data_text} onLoaded={onPeriod} onChanged={load} />}
+          {byPeriod && <PeriodCards periods={att.periods} drafts={att.old_drafts ?? []} lastData={att.last_data_text} onLoaded={onPeriod} onChanged={load} />}
           {/* the one thing that needs attention: the Marigold tile */}
           {!byPeriod && <div style={{ ...card, display: "flex", alignItems: "center", gap: 18, padding: "16px 18px" }}>
             {data.review.count > 0 ? (
