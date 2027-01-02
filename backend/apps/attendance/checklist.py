@@ -120,7 +120,8 @@ def conflicts_for(org, start, end, now, long_limit, traced=None):               
     return {"days": sum(len(c["items"]) for c in rows), "people": rows}
 
 
-def build(org, month=None, now=None):
+def build(org, month=None, now=None, found=None):
+    """found: a dict that receives "traced" (the payroll's day-by-day decisions), for a caller that needs them too (G55)."""
     from apps.payroll.payrun import _dates, _days_by_employee, _leaves_by_employee, employees_in_period
     info, start, end = _period(org, month)
     now = now or timezone.now()
@@ -358,6 +359,8 @@ def build(org, month=None, now=None):
     run = PayRun.objects.filter(organization=org, period_end__year=end.year, period_end__month=end.month).first()
     from .attendance_log import period_traces                                               # G21-3a: traced once
     _, traced = period_traces(org, start, end, now)
+    if found is not None:                                                                   # G55: Ringkasan
+        found["traced"] = traced
     return {
         "success": True, **info,
         "no_track": no_track,                                                                         # G17-7.1
