@@ -22,6 +22,7 @@ from apps.employees.models import Employee
 from apps.sites.models import Site
 
 from . import public_holidays as P
+from .coverage import unreached                                                            # G55
 from .day_status import Status
 from .event_views import _recount, event_json
 from .exemption_views import _d, _locked
@@ -97,7 +98,8 @@ def year_payload(org, year):
 
 def missing(org, start, end, today=None):
     """National holidays in start..end nobody decided about, outside locked payrolls. -> [(Holiday, facts or None)]
-    facts: {"absent": people marked Tidak hadir who are paid by the day or month, "worked": people who tapped};
+    facts: {"absent": people marked Tidak hadir who are paid by the day or month, "worked": people who tapped,
+    "no_data": people the machine file hasn't reached (G55): nobody knows yet, so they are not "absent"};
     None = the day hasn't been yet."""
     today = today or timezone.localdate()
     book = Book(org, start, end)
@@ -111,18 +113,20 @@ def day_facts(org, day):
     people = list(employees_in_period(org, day, day))
     ids = [e.id for e in people]
     days, leaves, ctx = _days_by_employee(org, day, day, ids), leaves_between(org.id, day, day), night_context(org.id, ids, day, day)
-    now, absent, worked = timezone.now(), 0, 0
+    now, gone, worked = timezone.now(), set(), 0
     for emp in people:
         row, leave = days.get(emp.id, {}).get(day), leaves.get((emp.id, day), "")
         r = evaluate(row, now, leave=leave, ctx=ctx) if row else evaluate_missing(emp, day, now, leave=leave, ctx=ctx)
         worked += bool(r.first_in or r.last_out)
-        absent += r.status == Status.ABSENT and emp.pay_type != Employee.PayType.PIECE
-    return {"absent": absent, "worked": worked}
+        if r.status == Status.ABSENT and emp.pay_type != Employee.PayType.PIECE:
+            gone.add(emp.id)
+    waiting = unreached(org, day, gone, timezone.localdate()) if gone else set()               # G55
+    return {"absent": len(gone - waiting), "worked": worked, "no_data": len(waiting)}
 
 
 def missing_payload(org, start, end):
     return [{"key": h.key, "date": h.date.isoformat(), "day": DAYS[h.date.weekday()], "name": h.name,
-             **(facts or {"absent": None, "worked": None})} for h, facts in missing(org, start, end)]
+             **(facts or {"absent": None, "worked": None, "no_data": None})} for h, facts in missing(org, start, end)]
 
 
 # ── deciding ──
