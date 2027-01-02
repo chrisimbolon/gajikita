@@ -67,6 +67,7 @@ export default function HolidayReminder({ month, onFound, onChanged }: {
                 {h.absent !== null && (
                   <div style={{ marginTop: 2 }}>
                     {h.absent > 0 && <>{h.absent} karyawan tercatat <b>Tidak hadir</b> hari itu.{" "}</>}
+                    {(h.no_data ?? 0) > 0 && <>Belum ada data absen {h.no_data} karyawan untuk hari itu.{" "}</>}
                     {(h.worked ?? 0) > 0 && <>{h.worked} karyawan masuk.</>}
                   </div>
                 )}
