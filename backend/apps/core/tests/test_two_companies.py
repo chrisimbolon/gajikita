@@ -303,6 +303,7 @@ for n in ("hr-phone-home", "hr-employees", "hr-production", "hr-production-bulk"
           "hr-contracts", "hr-contract-settings", "hr-attendance-settings", "hr-employee-template", "hr-fp-machines", "hr-events", "hr-holidays",
           "hr-holidays-missing", "hr-spl", "hr-note-decisions", "hr-att-rekap", "hr-att-review-period", "hr-att-checklist", "hr-att-log",
           "hr-att-hr-notes-template", "hr-att-rekap-export", "hr-sites", "hr-shifts", "hr-att-review", "hr-overtime", "hr-history", "hr-summary",
+          "hr-summary-period",
           "hr-leave-waiting", "hr-leave-settings", "hr-leave-annual", "hr-leave-annual-balances", "hr-leave-half-day", HR + "settings",
           HR + "law-check", HR + "pph21-opening", HR + "loans", HR + "loan-book-template", HR + "loan-book-uploads", HR + "kasbon",
           HR + "kasbon-export", HR + "kasbon-export-periods", HR + "machine-gap", HR + "runs", "organization-mine", "organization-members",
