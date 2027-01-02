@@ -23,6 +23,7 @@ export interface Summary {
   attendance?: {                                     // G55: where the taps come from; "phone" = today, as before
     mode: "phone" | "file" | "mixed" | "none"; phone_people: number;
     last_data: string | null; last_data_text: string; periods: PeriodCard[];
+    old_drafts?: { id: string; name: string }[];      // G55-2: older payrolls nobody locked, newest first
   };
   user_name:        string;
   date:             string;

@@ -82,7 +82,7 @@ export const OFFICE_CHAPTERS: Chapter<OfficeCtx>[] = [
           <li><b>Absen lewat HP</b>: Ringkasan menampilkan hari ini, karena tap langsung masuk.</li>
           <li><b>Keduanya</b>: periode gaji di atas, lalu <b>Hari ini</b> hanya untuk yang absen lewat HP.</li>
         </ul>
-        <p>Periode yang payroll-nya belum dikunci tampil paling atas. <b>Siap dihitung</b> hanya muncul kalau datanya lengkap sampai
+        <p>Periode yang payroll-nya belum dikunci tampil paling atas. Payroll lama yang masih Draft disebut satu baris di bawahnya. <b>Siap dihitung</b> hanya muncul kalau datanya lengkap sampai
           akhir periode dan tidak ada yang menunggu keputusan.</p>
         <Note><b>Belum ada data</b> di halaman Absensi berarti file mesin belum sampai ke tanggal itu. Itu bukan tidak hadir.</Note>
         <Sub id="file-mesin">1. Data absen masuk</Sub>
