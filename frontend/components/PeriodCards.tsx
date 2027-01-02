@@ -121,7 +121,8 @@ function Period({ card, lastData, started, onLoaded, onChanged }: Shared & { car
     <button className={main ? "btn-rust" : "btn-ghost"} onClick={() => setImporting(true)} style={primary}>Import file mesin</button>
   );
   const payrollButton = (main: boolean) => !staff && (draft
-    ? <Link href={`/dashboard/payroll/run?id=${draft.id}`} className={main ? "btn-rust" : "btn-ghost"} style={primary}>Buka payroll {card.month_name}</Link>
+    /* G55-1: not "Buka": beside "belum dikunci" it reads like "Buka kunci" (unlock), the opposite of what is asked */
+    ? <Link href={`/dashboard/payroll/run?id=${draft.id}`} className={main ? "btn-rust" : "btn-ghost"} style={primary}>{main ? "Periksa & kunci payroll" : "Lihat payroll"} {card.month_name}</Link>
     : <Link href="/dashboard/payroll" className={main ? "btn-rust" : "btn-ghost"} style={primary}>Hitung payroll {card.month_name}</Link>);
 
   let title = "", text: ReactNode = null, tone = "#D5E0E8", buttons: ReactNode = null;
