@@ -103,7 +103,8 @@ class HolidayTests(APITestCase):
         self.assertEqual(self.net(self.andi), Decimal("2900000"))                     # one day cut
         m = self.missing()
         self.assertEqual(list(m), [XMAS])                                             # 24 Des is cuti bersama: no nagging
-        self.assertEqual((m[XMAS]["absent"], m[XMAS]["worked"], m[XMAS]["day"]), (2, 0, "Jum"))   # Basri's kind isn't cut
+        # the file ends on the 24th, so nobody knows yet (G55); Basri's kind isn't cut
+        self.assertEqual((m[XMAS]["absent"], m[XMAS]["no_data"], m[XMAS]["worked"], m[XMAS]["day"]), (0, 2, 0, "Jum"))
         d = self.save(_2026_12_25="libur")
         self.assertEqual(d["message"], "1 hari libur disimpan. Payroll Desember 2026 dihitung ulang.")
         self.assertEqual((self.net(self.andi), self.net(self.sari)), (Decimal("3000000"), Decimal("3000000")))
@@ -128,6 +129,7 @@ class HolidayTests(APITestCase):
 
     def test_who_worked_is_told(self):
         self.tap(self.sari, date(2026, 12, 25))
+        ClockEvent.objects.update(received_at=datetime(2026, 12, 26, 9, tzinfo=WIB))             # G55: the file has that day
         self.assertEqual({k: self.missing()[XMAS][k] for k in ("absent", "worked")}, {"absent": 1, "worked": 1})
 
     # ── the list ──
@@ -206,7 +208,7 @@ class HolidayTests(APITestCase):
     def test_the_open_periods_without_a_month(self):
         self.run_december()
         d = self.client.get(MISSING).data
-        self.assertEqual([(m["key"], m["absent"]) for m in d["missing"]], [(XMAS, 2), (NEW_YEAR, None), (ISRA, None)])
+        self.assertEqual([(m["key"], m["no_data"]) for m in d["missing"]], [(XMAS, 2), (NEW_YEAR, None), (ISRA, None)])
 
     def test_bad_input_and_who_may(self):
         for body in ({}, {"answers": {}}, {"answers": {XMAS: {"choice": "x"}}}, {"answers": {"2026-12-26": {"choice": "libur"}}}, {"answers": 3}):
