@@ -12,6 +12,7 @@
 // in the data are "not imported yet"; Kejadian from a suggestion confirm their own length.
 // G20-2: step "Tidak cocok": days where two things can't both be true (a tap or uang makan on a leave day,
 // overtime on a leave / absent day, ½ day cut with overtime paid). Fix the data, or "Sudah benar".
+// G55: ?month=YYYY-MM&step=overtime (from Ringkasan) opens that period, at that step and unfolded.
 // =============================================================================
 import FingerprintImport from "@/components/FingerprintImport";
 import OvertimeImport from "@/components/OvertimeImport";                       // G17-8
@@ -29,7 +30,7 @@ import HolidayReminder from "@/components/HolidayReminder";                     
 import HelpLink from "@/components/guide/HelpLink";                                    // G30-3
 import PhoneRequestsCard from "@/components/PhoneRequestsCard";                          // G36-8
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { isStaff } from "@/lib/staff";                                                        // G38-2
 
@@ -52,12 +53,12 @@ function StepIcon({ state }: { state: State }) {
   return <Circle size={22} style={{ color: "var(--steel)", flexShrink: 0 }} />;
 }
 
-function Step({ n, state, title, summary, ifNothing, children, open, onToggle, actions }: {
-  n: number; state: State; title: string; summary: ReactNode; ifNothing?: string; children?: ReactNode;
+function Step({ n, id, state, title, summary, ifNothing, children, open, onToggle, actions }: {
+  id: string; n: number; state: State; title: string; summary: ReactNode; ifNothing?: string; children?: ReactNode;
   open?: boolean; onToggle?: () => void; actions?: ReactNode;
 }) {
   return (
-    <div className="card" style={{ padding: 0, marginBottom: 12, borderColor: state === "todo" ? "var(--hazard-dark)" : undefined }}>
+    <div id={`langkah-${id}`} className="card" style={{ padding: 0, marginBottom: 12, scrollMarginTop: 80, borderColor: state === "todo" ? "var(--hazard-dark)" : undefined }}>
       <div style={{ display: "flex", gap: 14, padding: "16px 18px", alignItems: "flex-start" }}>
         <StepIcon state={state} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -292,7 +293,15 @@ function OvertimePerson({ p, rules, act, busy }: { p: CkOvertimePerson; rules: C
 
 export default function SiapGajianPage() {
   const staff = useStaff();                                                                  // G38-2
-  const [month, setMonth] = useState<string | undefined>(undefined);
+  // G55: a link from Ringkasan. null = the address isn't read yet (only an effect sees the new one after a click)
+  const [month, setMonth] = useState<string | undefined | null>(null);
+  const jump = useRef("");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const m = q.get("month") ?? "";
+    jump.current = q.get("step") ?? "";
+    setMonth(/^\d{4}-\d{2}$/.test(m) ? m : undefined);
+  }, []);
   const [data, setData] = useState<Checklist | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -306,10 +315,18 @@ export default function SiapGajianPage() {
   const [leftOn, setLeftOn] = useState<Record<string, string>>({});               // G17-7.2: Tanggal keluar
 
   const load = useCallback(async () => {
+    if (month === null) return;
     try { setData(await checklistApi.get(month)); setError(null); }
     catch (err) { setError(readErrors(err).summary); }
   }, [month]);
   useEffect(() => { setData(null); setOpen({}); setPerson(null); load(); }, [load]);
+  useEffect(() => {                                                                            // G55: once, when it is there
+    if (!data || !jump.current) return;
+    const step = jump.current;
+    jump.current = "";
+    setOpen({ [step]: true });
+    requestAnimationFrame(() => document.getElementById(`langkah-${step}`)?.scrollIntoView({ block: "start" }));
+  }, [data]);
 
   const act: Act = async (body, text) => {
     setBusy(true); setError(null);
@@ -455,7 +472,7 @@ export default function SiapGajianPage() {
       )}
       <PhoneRequestsCard key={data.month} data={data} />                                        {/* G36-8: lupa finger, izin terlambat, tugas luar */}
 
-      <Step n={++n} state={st.import} title="File mesin"
+      <Step n={++n} id="import" state={st.import} title="File mesin"
             summary={data.import.days ? <><b>{data.import.days} hari kerja</b> · {data.import.people} dari {data.import.employees} karyawan punya tap
                        {data.import.last_import ? ` · import terakhir ${dayText(data.import.last_import.slice(0, 10))} ${data.import.last_import.slice(11, 16)}` : ""}
                        {data.import.short && <div style={{ fontSize: 13, color: "var(--hazard-dark)", marginTop: 2 }}>
@@ -463,7 +480,7 @@ export default function SiapGajianPage() {
                      : "Belum ada tap di periode ini."}
             actions={<button className="btn-ghost" onClick={() => setImporting(true)} style={{ padding: "5px 12px", fontSize: 13 }}>Import file mesin</button>} />
 
-      <Step n={++n} state={st.events} title="Ada kejadian?"
+      <Step n={++n} id="events" state={st.events} title="Ada kejadian?"
             summary={data.events.suggestions.length
               ? <>Di tanggal ini banyak orang tidak tap atau hanya tap sekali. Mati lampu atau mesin rusak?</>
               : <>Tidak ada tanda gangguan absen.{data.events.existing.length ? " Sudah dicatat: " + data.events.existing.map((e) => `${rangeText(e.start, e.end)} ${e.reason}`).join(", ") : ""}</>}
@@ -485,7 +502,7 @@ export default function SiapGajianPage() {
         </div>
       ))}
 
-      <Step n={++n} state={st.track} title="Tidak perlu absen, atau sudah keluar?"
+      <Step n={++n} id="track" state={st.track} title="Tidak perlu absen, atau sudah keluar?"
             summary={data.no_track.length
               ? <>{[data.no_track.filter((p) => p.kind === "left").length ? `${data.no_track.filter((p) => p.kind === "left").length} orang berhenti tap (sudah keluar?)` : "",
                     data.no_track.filter((p) => p.kind === "notrack").length ? `${data.no_track.filter((p) => p.kind === "notrack").length} orang hampir tidak pernah tap lengkap (kerja di luar, sales, manajer, security?)` : ""]
@@ -531,13 +548,13 @@ export default function SiapGajianPage() {
       ))}
 
       {data.notes && (
-        <Step n={++n} state={st.notes} title="Catatan HR dari Excel"
+        <Step n={++n} id="notes" state={st.notes} title="Catatan HR dari Excel"
               summary={data.notes.todo ? <><b>{data.notes.todo} catatan</b> belum diterapkan (UL, izin, cuti, tugas luar…).</> : `Semua ${data.notes.total} catatan sudah diterapkan.`}
               ifNothing={data.notes.todo ? "catatan hanya tampil, gaji tidak ikut berubah." : undefined}
               actions={data.notes.todo ? <Link href="/dashboard/absensi/tinjau/catatan" className="btn-ghost" style={{ padding: "5px 12px", fontSize: 13, textDecoration: "none" }}>Terapkan per kelompok <ArrowRight size={13} style={{ verticalAlign: "-2px" }} /></Link> : undefined} />
       )}
 
-      <Step n={++n} state={st.overtime} title="Lembur"
+      <Step n={++n} id="overtime" state={st.overtime} title="Lembur"
             summary={<>{data.overtime.open_days
               ? <><b>{data.overtime.open_days} hari</b> dari {data.overtime.people.length} orang menunggu keputusan · lembur dibayar <b>{paidTotal(data.overtime.people, data.rules)}</b>
                   {" "}(dibulatkan seperti payroll). Cocokkan dengan SPL.</>
@@ -566,7 +583,7 @@ export default function SiapGajianPage() {
         ))}
       </Step>
 
-      <Step n={++n} state={st.missing} title="Lupa tap (tap sekali)"
+      <Step n={++n} id="missing" state={st.missing} title="Lupa tap (tap sekali)"
             summary={data.missing.days
               ? <><b>{data.missing.days} hari</b> dari {data.missing.people.length} orang.{" "}
                   {data.rules.single_tap_half_day ? <>{data.missing.cut_days} hari dipotong ½ hari{staff ? "" : <>, ± <b>{rupiah(data.missing.rupiah)}</b></>}.</>
@@ -590,7 +607,7 @@ export default function SiapGajianPage() {
         ))}
       </Step>
 
-      <Step n={++n} state={st.late} title="Terlambat & pulang cepat"
+      <Step n={++n} id="late" state={st.late} title="Terlambat & pulang cepat"
             summary={<>{data.late.count
               ? <><b>{data.late.people.filter((p) => p.count).length} orang</b> · {data.late.count} kali · {data.late.minutes} menit
                   {data.late.half_days ? <> · {halves(data.late.half_days)} hari dipotong</> : null}
@@ -630,7 +647,7 @@ export default function SiapGajianPage() {
         ))}
       </Step>
 
-      <Step n={++n} state={st.conflicts} title="Tidak cocok"
+      <Step n={++n} id="conflicts" state={st.conflicts} title="Tidak cocok"
             summary={data.conflicts.days
               ? <><b>{data.conflicts.days} hari</b> pada {data.conflicts.people.length} orang: dua hal yang tidak mungkin sama-sama benar
                   (masuk padahal cuti, lembur padahal cuti, dipotong ½ hari tapi lembur dibayar).</>
@@ -662,7 +679,7 @@ export default function SiapGajianPage() {
         ))}
       </Step>
 
-      <Step n={++n} state={st.saran} title="Saran SeeGaji"
+      <Step n={++n} id="saran" state={st.saran} title="Saran SeeGaji"
             summary={data.saran.count
               ? <><b>{data.saran.count} saran</b> di {data.saran.people.length} orang: SeeGaji menyambungkan titik (mis. tap 02:00 atau
                   06:54 yang sebenarnya jam pulang malam sebelumnya, atau jam pulang yang belum ada). HR yang memutuskan di Ringkasan karyawan.</>
